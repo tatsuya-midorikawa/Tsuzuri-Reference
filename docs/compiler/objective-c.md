@@ -10,7 +10,8 @@ macOS（Apple Silicon）ターゲットでは、Objective-C のクラスを Tsuz
 - 既定のクラスは生成元の OS スレッドに拘束されます（`extern type local` と同一の `pinned` 規則）。スレッド間で安全に共有できる不変クラスには `extern class sync`、AppKit の `NSWindow` や `NSView` のようにプロセスのメインスレッド専用となるクラスには `extern class main` を指定します。
 - メソッド呼び出し `C.member (ref receiver) args...` は適切な C 関数型を持つ `objc_msgSend` への直接呼び出しにコンパイルされます。`bool` は Objective-C の `BOOL`、`f32` / `f64` は浮動小数点レジスタ、`@c_layout` レコードは C 構造体の値渡し・値返しに対応します。
 - 戻り値オブジェクトの参照カウント管理は Cocoa の標準命名規則（`alloc`・`new`・`copy`・`mutableCopy`・`init` メソッドファミリ）に従って自動化され、必要に応じて `@returns_retained` / `@returns_not_retained` で明示的に上書きできます。
-- コンパイラ組み込みモジュール `ObjC` が、明示的な参照カウント増加 `retain`、ゼロコストの基底型変換 `upcast` / `upcast_owned`、実行時型検査付き変換 `downcast`、セレクタ定数 `sel`、および定数 `NSString` リテラル `literal` を提供します。
+- コンパイラ組み込みモジュール `ObjC` が、明示的な参照カウント増加 `retain`、ゼロコストの基底型変換 `upcast` / `upcast_owned`、実行時型検査付き変換 `downcast`、セレクタ定数 `sel`、定数 `NSString` リテラル `literal`、および autorelease pool のスコープ `with_autorelease_pool` を提供します。
+- Objective-C を使用する実行ファイルは `main` 全体を autorelease pool の中で実行し、`tzroutine` はワーカースレッドを手放すたびに、その実行区間で autorelease されたオブジェクトを解放します。長いループや OS スレッドに固定した処理では `ObjC.with_autorelease_pool` で明示的に区切ります。
 - Objective-C 連携を使用するコードは Apple ターゲット（`aarch64-apple-darwin`）でのみビルド可能です。リンク時には `-lobjc` が自動付与され、使用するシステムフレームワークは `--framework AppKit` 等で指定します。
 
 ## クラスとカテゴリの宣言
@@ -132,6 +133,55 @@ flowchart LR
 - **`init` 失敗時の安全性**: `init` メソッドが初期化失敗により `nil`（`Maybe.None`）を返した場合、渡した未初期化レシーバは Cocoa の規約どおり呼び出し先で解放済みであるため、Tsuzuri 側で二重に `release` されることはありません。
 - **オブジェクト引数の借用規則**: メソッドに渡すオブジェクト引数は共有借用 `ref C` または `Maybe<ref C>`（`+0` 渡し）で宣言します。所有値 `C` を引数に取る宣言は `E1008`（`objc_owned_object_argument`）となります。
 
+## Autorelease Pool（`ObjC.with_autorelease_pool`）
+
+Cocoa の多くの API は、オブジェクトを現在の OS スレッドの autorelease pool に積んで返すか、内部で一時オブジェクトを積みます。pool のないスレッドで autorelease されたオブジェクトは解放されません。Tsuzuri は次の 3 種類の pool を用意します。
+
+| pool | 設置される場所 | 解放のタイミング |
+| --- | --- | --- |
+| `ObjC.with_autorelease_pool f` | 利用者が書いた位置（入れ子可） | `f ()` が返り、`f` のクロージャを `Drop` した直後 |
+| 実行ファイルの `main` の pool | Objective-C を使用するプログラムの `main`（トップレベル式を含む）全体 | `main` が返り、`main` が起動した `tzroutine` の完了を待った後 |
+| `tzroutine` の実行区間の pool | Objective-C を使用するプログラムのワーカースレッド上の各 `tzroutine` | その `tzroutine` がワーカースレッドを手放した時（待機・`Routine.yield`・プリエンプション・終了） |
+
+```tsuzuri
+@trusted
+extern class NSObject : ObjC.Object
+
+@trusted
+extern class NSMutableArray : NSObject {
+    class array :: unit -> Self
+    count :: unit -> i64u
+}
+
+// 1,000 回ごとに pool を区切り、Foundation が内部で autorelease した一時オブジェクトを解放する。
+def churn :: i64 -> i64u = \rounds ->
+    let mut total = 0i64u
+    for _ in 1 ..= rounds do
+        total = total + ObjC.with_autorelease_pool (\() ->
+            let mut count = 0i64u
+            for _ in 1 ..= 1000 do
+                let items = NSMutableArray.array ()
+                count = count + NSMutableArray.count (ref items) + 1i64u
+            count)
+    total
+
+def main :: unit -> i32 = \() ->
+    tzroutine {
+        let _total = churn 100
+    }
+    0
+```
+
+- **`ObjC.with_autorelease_pool :: (unit -> 'a) -> 'a`**: `objc_autoreleasePoolPush` の後に `f ()` を 1 回呼び出し、`f` のクロージャを `Drop` してから `objc_autoreleasePoolPop` を呼び出して、`f` の戻り値を返します。戻り値に含まれる `extern class` の値は所有値（`+1`）であるため、pop の後も有効です。`f` の中でトラップした場合は pop を行わずにプロセスが終了します。
+- **OS スレッドへの固定**: autorelease pool は OS スレッドごとの LIFO スタックであり、push と異なるスレッドで pop するとランタイムが異常終了します。`tzroutine` は待機から別のワーカースレッドで再開することがあるため、`tzroutine` を起動する（または `Parallel.*` を呼び出す）プログラムでは、`ObjC.with_autorelease_pool` が push の前から pop の後まで、呼び出した `tzroutine` を [`Routine.with_locked_thread`](../stdlib/sync/routine.md) と同じ仕組みで OS スレッドに固定します。したがって `f` の中で待機（`Time.sleep`、チャネルの送受信など）してもかまいません。
+- **スレッド固定境界としての扱い**: `f` の中では `pinned` 効果を持つ関数（既定の `extern class` に触れる関数）を呼び出せ、その `pinned` は呼び出し元へ伝播しません。上の例の `churn` は、スレッド拘束クラス `NSMutableArray` を pool の中だけで扱うので、`tzroutine` から呼び出せます。`main_thread` 効果は `Routine.with_locked_thread` と同じく止まりません（`extern class main` の値を `tzroutine` 内の pool から扱うと `E1013` `main_thread_code_spawned`）。
+- **実行ファイルの `main` の pool**: Xcode が生成する `main` の `@autoreleasepool` と同じく、`main` の本体全体を包みます。`[NSApp run]` に入った後は AppKit がイベントごとに内側の pool を回します。ライブラリ出力の `tsuzuri_main`、`export def`、`test`、`bench`、ホストから呼ばれるコールバックの本体は包まれません（ホスト側の責務です。必要であれば本体を `ObjC.with_autorelease_pool` で包みます）。
+- **`tzroutine` の実行区間の pool**: ワーカースレッドで `tzroutine` を走らせる前にランタイムが pool を push し、その `tzroutine` がスレッドを手放した時に pop します。`Routine.yield` と終了では、`tzroutine` が先へ進む前（終了では、完了を待つ側へ終了が伝わる前）に解放が済みます。待機では、起こす側が速い場合に解放より先に再開することがあります。OS スレッドに固定された `tzroutine`（`ObjC.with_autorelease_pool`・`Routine.with_locked_thread`・ホストコールバックの中）はスレッドを手放さないため、その間は区間の pool も解放されません。長いループでは反復ごと、または一定回数ごとに `ObjC.with_autorelease_pool` で包んでください。プロセスのメインスレッドとホストが作成したスレッドには区間の pool はありません。
+- **解放されるのは所有していないオブジェクトのみ**: 型付きの宣言（`extern class` の値、メッセージ送信、オブジェクトを返す `extern def`）で受け取ったオブジェクトはすべて所有値であり、`+0` 戻り値の retain は `tzroutine` がスレッドを手放せない区間の中で完了するため、区間の pool によって解放されることはありません。
+- **手書きの `i64` の `id` に関する注意**: `extern "objc_msgSend"` などを手書きで宣言し、`+0` の戻り値を `i64` の `id` として保持する旧来の書き方は、Objective-C を使用するプログラムの `tzroutine` 上では、スレッドを手放した時点（プリエンプションを含むため位置は予測できません）で `id` が解放される可能性があります。この書き方は `ObjC.with_autorelease_pool`（または `Routine.with_locked_thread`）の中に置くか、型付きの宣言へ書き換えてください。なお、`objc_autoreleasePoolPush` / `objc_autoreleasePoolPop` を `extern def` で宣言しただけのプログラムは「Objective-C を使用するプログラム」には当たらず、`main` の pool も区間の pool も持ちません。
+- **区間の pool が呼び出す `dealloc`**: スケジューラのスタック（1 MiB）の上で、`tzroutine` の外（ホストのスレッドと同じ扱い）として実行されます。そこから呼び出される Tsuzuri のコールバックでは待機しないでください。
+- **効果・権限・ターゲット**: `ObjC.with_autorelease_pool` は `extern` 効果を持ち（`pure def` の中では `E1029`、`@no_alloc` などの検査付き属性の中では `E1031` `effect_extern_in_attribute`）、パッケージ権限 `ffi` の使用として扱われます。利用者の宣言を持たない組み込み関数であるため `W1010` の対象にはなりません。WebAssembly ターゲットでは `E1008`（`abi_native_only`）、Apple 以外のネイティブターゲットでは `E1008`（`abi_apple_only`）です。
+
 ## 型マッピングと `@c_layout` 構造体の値渡し
 
 `objc_msgSend` の呼び出しシグネチャはメソッド宣言の型から厳密に生成されます。`extern def`（C 関数 ABI で狭幅整数や `bool` を 32 ビットに正規化する規約）とは異なり、Objective-C メッセージ送信では `BOOL` や狭幅整数がプラットフォームの Objective-C ABI どおりの幅で渡されます。
@@ -176,7 +226,7 @@ extern class main NSWindow : NSObject {
 
 ## 組み込みモジュール `ObjC`
 
-`ObjC` は `std/` 配下にソースファイルを持たないコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。すべての関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`）になります。
+`ObjC` は `std/` 配下にソースファイルを持たないコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。`ObjC.with_autorelease_pool` を除く関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`）になります。
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
@@ -187,6 +237,7 @@ extern class main NSWindow : NSObject {
 | `ObjC.downcast` | `ref C -> Maybe<D>` | `isKindOfClass:` 相当の実行時型検査を行い、`D` のインスタンスであれば retain して `Some`、そうでなければ `None` を返す |
 | `ObjC.sel` | `string -> ObjC.Sel` | 文字列リテラルまたは `const` 文字列定数からセレクタ `ObjC.Sel` を取得する |
 | `ObjC.literal` | `string -> NSString` | 補間を含まない文字列リテラルから静的定数 `NSString`（Objective-C の `@"..."` 相当）を生成する |
+| `ObjC.with_autorelease_pool` | `(unit -> 'a) -> 'a` | コールバックを autorelease pool の中で 1 回呼び出して戻り値を返す。`tzroutine` 上では実行中の OS スレッドへの固定を兼ねる（[Autorelease Pool](#autorelease-poolobjcwith_autorelease_pool)）。関数値としても渡せる |
 
 `ObjC.upcast`・`ObjC.upcast_owned`・`ObjC.downcast`・`ObjC.literal` の戻り値型は、変数束縛や呼び出し先の型注釈（期待型）から決定されます（推論できない場合は `E1015`）。`upcast` / `upcast_owned` の変換先 `B` は元の型 `C` 自身または宣言チェーン上の祖先クラス（`ObjC.Object` を含む）でなければなりません（違反時は `E1003` `objc_not_superclass`）。また、`ObjC.literal` の期待型は実行時クラス名が `"NSString"` であるクラス、その祖先クラス、または `ObjC.Object` に限られます（違反時は `E1003` `objc_literal_type`）。
 
@@ -211,12 +262,12 @@ CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス型�
 
 - **ターゲット検査**: `tsuzuri check` はホスト OS を問わず Objective-C 宣言と使用箇所の型検査を行えます。`tsuzuri build` でエントリーポイントや公開関数から到達した Objective-C 機能は、WebAssembly ターゲットでは `E1008`（`abi_native_only`）、Apple 以外のネイティブターゲットでは `E1008`（`abi_apple_only`）として拒否されます（未使用の宣言のみであれば他ターゲットのビルドを妨げません）。
 - **リンク設定と `@weak` クラス**: Objective-C を使用するバイナリのリンク時にはコンパイラが自動的に `-lobjc` を付与します。Foundation や AppKit などのフレームワークを利用する場合は、CLI の `--framework Foundation --framework AppKit`、`Tsuzuri.toml` の `[native] frameworks`、またはシンボル単位の `@link(framework = "AppKit")` を指定します。また、新しい macOS バージョンで追加されたクラスには `@weak` を `extern class` の前に付与することで Mach-O の weak import とし、旧 OS 上でクラスが存在しない場合は参照時点で明確な診断メッセージを出してトラップさせることができます。
-- **効果・権限・`@trusted` 監査**: メッセージ送信、`ObjC.retain`、`ObjC.downcast`、およびオブジェクトの `Drop` は `extern` 効果とパッケージ権限 `ffi` の対象です。`@trusted` を付与していない `extern class` や `extern category` を使用すると `--warn untrusted-extern`（`W1010`）の警告対象となり、`tsuzuri audit` ではクラス・カテゴリ単位（シンボル名 `OBJC_CLASS_$_<実行時名>`）で使用回数が集計されます。基底クラスのメソッドを派生クラス名で呼び出した場合（`Derived.m`）は、派生クラスと宣言元基底クラスの双方の使用として計上されるため、基底クラス側に `@trusted` がなければ `W1010` が報告されます。
+- **効果・権限・`@trusted` 監査**: メッセージ送信、`ObjC.retain`、`ObjC.downcast`、`ObjC.with_autorelease_pool`、およびオブジェクトの `Drop` は `extern` 効果とパッケージ権限 `ffi` の対象です。`@trusted` を付与していない `extern class` や `extern category` を使用すると `--warn untrusted-extern`（`W1010`）の警告対象となり、`tsuzuri audit` ではクラス・カテゴリ単位（シンボル名 `OBJC_CLASS_$_<実行時名>`）で使用回数が集計されます。基底クラスのメソッドを派生クラス名で呼び出した場合（`Derived.m`）は、派生クラスと宣言元基底クラスの双方の使用として計上されるため、基底クラス側に `@trusted` がなければ `W1010` が報告されます。
 - **`tzroutine` スケジューラと LSP 統合**: `tzroutine` を使用するプログラムでは、ワーカー上のメッセージ送信（`main` クラス宛てを除く）は `extern def` と同じくブロッキング境界として扱われ、待機中も他の `tzroutine` の実行を妨げません。また、`tsuzuri lsp` は `Owner.member` の呼び出しに対して定義ジャンプ、参照検索、ドキュメントコメントのホバー表示、およびレシーバを含むシグネチャヘルプを提供します。
 
 ## 運用上の注意点と現在の制限事項
 
-- **Autorelease Pool と OS スレッド固定**: `+0` 戻り値自体は受領直後に自動 retain されますが、呼び出し先のフレームワーク内部で生成・autorelease された一時オブジェクトはスレッドの autorelease pool に積まれます。大量のオブジェクトを生成するループ等では `objc_autoreleasePoolPush` / `objc_autoreleasePoolPop` を `extern def` で宣言して囲みます。autorelease pool は OS スレッド固有のスタックであるため、`tzroutine` 内で使用する場合は push から pop までの全体を必ず 1 つの [`Routine.with_locked_thread`](../stdlib/sync/routine.md) コールバック内で実行してください（別スレッドで pop するとランタイムが異常終了します。また、pool のないワーカースレッドで滞留した一時オブジェクトは `tzroutine` 終了時ではなくワーカースレッド終了時まで解放されません）。
+- **Autorelease Pool の区切り方**: `+0` 戻り値自体は受領直後に自動 retain されますが、呼び出し先のフレームワーク内部で生成・autorelease された一時オブジェクトはスレッドの autorelease pool に積まれます。待機せずに大量のオブジェクトを生成するループ、および OS スレッドに固定した処理では、[`ObjC.with_autorelease_pool`](#autorelease-poolobjcwith_autorelease_pool) で反復ごと（または一定回数ごと）に区切ってください。`objc_autoreleasePoolPush` / `objc_autoreleasePoolPop` を `extern def` で手書きする必要はありません。
 - **`NSWindow` の二重解放防止（`releasedWhenClosed`）**: コードから生成した `NSWindow` は、Cocoa の既定動作では `close` 時に自身を一度 `release` します。Tsuzuri 側の所有権による `Drop` 時の `objc_release` と重なって二重解放になるのを防ぐため、`close` を呼ぶ前に必ず `setReleasedWhenClosed:` へ `false` を渡してください。
 - **セレクタ文字列の省略条件**: セレクタ文字列を省略できるのは Tsuzuri メソッド名と Objective-C セレクタ名が完全に一致する無引数メソッドに限られます。たとえばセレクタ文字列を書かずに `double_value :: unit -> f64` と宣言すると、実行時に未定義セレクタ `double_value` が送信されて例外終了するため、`"doubleValue" double_value :: unit -> f64` のように明記してください。
 - **借用バッファの長さ単位**: メソッドへ借用スライス `ref [T]` を渡した際に付随する長さ引数は、バイト数ではなく**要素数**です。バイト長を要求する `initWithBytes:length:` 等には `ref [ubyte]` を渡すか、バイト数を別途計算して渡してください。
