@@ -21,8 +21,8 @@
 | 所有権エラーや借用の競合・ライフタイムを解決したい | [所有権とムーブ](./ownership/ownership-and-move.md)・[借用と参照](./ownership/borrowing.md)・[ライフタイムとリージョン](./ownership/lifetimes.md) |
 | パイプライン `\|>` に合わせた標準ライブラリの引数順を確認したい | [標準ライブラリの設計規約と引数順序](./stdlib/conventions.md) |
 | C / C++ / C# / Python や WebAssembly（JS / TS）と連携したい | [ネイティブ連携と C ABI](./compiler/native-interop.md)・[WebAssembly 出力](./compiler/webassembly.md) |
-| macOS で AppKit・Foundation などの Objective-C の API を呼びたい | [Objective-C 連携（`extern class` と `ObjC`）](./compiler/objective-c.md) |
-| macOS のアプリ（`.app`）としてビルド・配置したい | [macOS のアプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md)・[Env](./stdlib/sys/env.md) |
+| macOS で AppKit・Foundation などの Objective-C API を呼び出したい | [Objective-C 連携（`extern class` と `ObjC`）](./compiler/objective-c.md)・[MainThread](./stdlib/sync/mainthread.md) |
+| macOS アプリケーションバンドル（`.app`）をビルド・署名・配布したい | [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md)・[Env](./stdlib/sys/env.md) |
 | 並行処理・チャネル通信・データ並列計算を書きたい | [tzroutine による軽量並行処理](./concurrency/tzroutine.md)・[select 式](./concurrency/select.md)・[Parallel](./stdlib/sync/parallel.md) |
 | AI エージェント（MCP・知識グラフ・ガイド）と連携したい | [MCP サーバー](./compiler/mcp.md)・[知識グラフ](./compiler/knowledge-graph.md)・[図表の自動生成](./compiler/diagrams.md) |
 
@@ -137,9 +137,9 @@
 - [Matrix](./stdlib/numeric/matrix.md) — 行優先連続バッファを持つ 2 次元行列 `Matrix<'a>` の生成・変換・決定的行列積
 - [MatrixView](./stdlib/numeric/matrix-view.md) — コピーなしで部分行列・行・列・転置を参照または排他更新するビュー
 - [Tensor](./stdlib/numeric/tensor.md) — 任意次元配列 `Tensor<'a>` のブロードキャスト演算・軸操作・ビュー・インプレースカーネル
-- [RandomTensor](./stdlib/numeric/random-tensor.md) — 乱数のテンソル生成（16 の分布）、ディリクレ分布・多変量正規分布、並べ替えと重み付き抽出（opt-in）
-- [Fft](./stdlib/numeric/fft.md) — 任意長の高速フーリエ変換（複素・実数・N 次元）、繰り返し用の計画 `Fft.Plan<'a>`、並列バッチ変換
-- [Polynomial](./stdlib/numeric/polynomial.md) — 多項式の評価・四則演算・微積分・最小二乗フィッティング・求根、Chebyshev / Legendre 級数
+- [RandomTensor](./stdlib/numeric/random-tensor.md) — 16 種の確率分布によるテンソル生成、ディリクレ分布・多変量正規分布、軸シャッフル・重み付き抽出
+- [Fft](./stdlib/numeric/fft.md) — 任意長の高速フーリエ変換（複素・実数・N 次元）、事前計算プラン `Fft.Plan<'a>`、マルチコア並列変換
+- [Polynomial](./stdlib/numeric/polynomial.md) — 多項式の評価・四則演算・微積分・最小二乗フィッティング・求根、チェビシェフ / ルジャンドル級数
 - [Simd](./stdlib/numeric/simd.md) — 128-bit / 256-bit 固定幅 SIMD ベクトル型のロード・ストア・レーン演算・水平リダクション
 - [Gpu](./stdlib/numeric/gpu.md) — WebGPU / Vulkan コンピュートカーネルのデバイス要求とデータ並列ディスパッチ（実験的）
 
@@ -156,7 +156,7 @@
 - [Channel、SendOnly、ReceiveOnly](./stdlib/sync/channel.md) — `tzroutine` 間で値を送受信する双方向/単方向チャネル（バッファなし・容量付き対応）
 - [DataChannel](./stdlib/sync/datachannel.md) — 送信端 `Sender` と受信端 `Receiver` を分離した容量付き MPMC キュー（WASM `threads` 対応）
 - [Routine](./stdlib/sync/routine.md) — `tzroutine` の動的起動、協調的 `yield`、借用共有スコープ `Routine.scope`、OS スレッド固定
-- [MainThread](./stdlib/sync/mainthread.md) — 処理をプロセスのメインスレッド（UI スレッド）へ戻す `post`・`after` とメインスレッド判定 `is_current`（macOS）
+- [MainThread](./stdlib/sync/mainthread.md) — プロセスのメインスレッド（UI スレッド）への非同期・遅延ディスパッチと現在スレッド判定（macOS）
 - [Atomic](./stdlib/sync/atomic.md) — 整数および `bool` に対するロックフリーなアトミック読み書き・CAS・算術更新
 - [Mutex](./stdlib/sync/mutex.md) — 共有借用越しに内部値を排他保護するミューテックス `Mutex<'a>`
 - [RwMutex](./stdlib/sync/rwmutex.md) — 複数同時読み取りと単一排他書き込みを制御する読み書きロック `RwMutex<'a>`
@@ -180,15 +180,15 @@
 - [Os](./stdlib/sys/os.md) — OS 種別・アーキテクチャ判定および統一システムエラー型 `Os.Error`
 - [Process](./stdlib/sys/process.md) — 外部プロセスの起動、引数・環境変数・標準入出力パイプの制御と終了ステータス取得
 - [Time](./stdlib/sys/time.md) — 単調増加クロック、UTC システム時刻、時間単位定数、`tzroutine` 対応スリープ
-- [Random](./stdlib/sys/random.md) — OS 暗号論的乱数取得と、シード再現性を持つ純粋擬似乱数生成器 `Random.Pcg`・`Random.Pcg64`（種の列 `SeedSequence`、独立なストリームの分岐、15 の確率分布）
+- [Random](./stdlib/sys/random.md) — OS 暗号論的乱数取得と、シード再現性を持つ純粋擬似乱数生成器 `Random.Pcg`・`Random.Pcg64`（シード列 `SeedSequence`、独立ストリーム分岐、15 種の確率分布）
 - [Net](./stdlib/sys/net.md) — IPv4 / IPv6 アドレス解析、DNS 名前解決、ノンブロッキング netpoller 統合の TCP / UDP ソケット
 
-### データシリアライズ (`docs/stdlib/encoding/`)
+### データシリアライズ・符号化 (`docs/stdlib/encoding/`)
 
 - [Json](./stdlib/encoding/json.md) — RFC 8259 準拠の JSON パーサー・シリアライザ、`Encode` / `Decode` 型クラス、ストリーミング処理
 - [Cbor](./stdlib/encoding/cbor.md) — RFC 8949 準拠のコンパクトなバイナリ表現 CBOR のエンコード・デコード
-- [TensorCodec](./stdlib/encoding/tensor-codec.md) — テンソルのファイル形式（NumPy の `.npy`・`.npz`、Safetensors、CSV）の純粋な変換、Deflate／Inflate、要素型の型クラス `TensorElement`
-- [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルのファイルの読み書きと、要素を複写しない読み取り専用のメモリーマップ
+- [TensorCodec](./stdlib/encoding/tensor-codec.md) — NumPy `.npy` / `.npz`・Safetensors・CSV / TSV の純粋シリアライズ変換、DEFLATE 圧縮、型クラス `TensorElement`
+- [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルファイルの読み書きと、コピー不要の読み取り専用メモリマップ `MappedTensor`
 
 ### テスト・プロパティ検証・ベンチマーク (`docs/stdlib/testing/`)
 
@@ -199,19 +199,30 @@
 
 ## 第9部: コンパイラとツールチェーン
 
+### CLI・ビルド設定・ターゲット環境
+
 - [CLI とサブコマンド](./compiler/cli.md) — 配布物の導入、全 26 サブコマンドの使い方、入力解決、ビルドキャッシュ、終了コード
-- [コンパイラオプションと環境変数](./compiler/options.md) — 全 87 フラグ・全環境変数、最適化、PGO、`--backend fast`、`TSUZURI_RANGE_FLAGS`、`TSUZURI_STRINGS`
+- [コンパイラオプションと環境変数](./compiler/options.md) — 全フラグ・全環境変数、最適化、PGO、`--backend fast`、`TSUZURI_RANGE_FLAGS`、`TSUZURI_STRINGS`
 - [コンパイラディレクティブと条件分岐の代替](./compiler/directives.md) — プリプロセッサ非採用の設計理由と、属性・`Tsuzuri.toml`（全 8 セクション）・CLI による代替手法
-- [対応プラットフォームとクロスコンパイル](./compiler/platforms.md) — サポート対象 5 環境、全 9 ネイティブトリプル、同梱ツールチェーン/`TSUZURI_SYSROOT` によるクロスビルド手順
-- [診断メッセージとエラーコード](./compiler/diagnostics.md) — テキスト/JSON Lines/LSP の診断形式、全 73 エラー・警告コード解説、全 `kind` カタログ
-- [デバッグ](./compiler/debugging.md) — DWARF / CodeView PDB 生成、LLDB 型フォーマッター、natvis、個別テストデバッグ、トラップバックトレース
-- [ネイティブ連携と C ABI](./compiler/native-interop.md) — `export` / `extern`、`extern type`、`@c_layout`、`tsuzuri bindgen`、`--emit shared`、C# / Python / C++ バインディング、ThinLTO
-- [Objective-C 連携（`extern class` と `ObjC`）](./compiler/objective-c.md) — macOS で Objective-C のクラスを型として宣言し、Cocoa のメソッドを型付きで呼び出す（所有・`Self`・構造体の値渡し・定数の NSString）
-- [macOS のアプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` のバンドルのキー、`Info.plist`、ad-hoc の署名、`.dSYM`、置き換えの規則
+- [対応プラットフォームとクロスコンパイル](./compiler/platforms.md) — サポート対象 5 環境、全 9 ネイティブトリプル、同梱ツールチェーン / `TSUZURI_SYSROOT` によるクロスビルド手順
+- [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` マニフェスト設定、`Info.plist`、ad-hoc コード署名、`.dSYM`、アトミック置換
+
+### 診断・デバッグ・互換性ポリシー
+
+- [診断メッセージとエラーコード](./compiler/diagnostics.md) — テキスト / JSON Lines / LSP の診断形式、全エラー・警告コード解説、全 `kind` カタログ
+- [デバッグ](./compiler/debugging.md) — DWARF / CodeView PDB 生成、LLDB 型フォーマッター、natvis、個別テストデバッグ、Unified Logging 連携
+- [仕様規則体系と適合性テスト](./compiler/conformance.md) — 全 15 領域の仕様規則 ID（`AREA-NNN`）と適合性テストスイートによる継続的検証の仕組み
+- [安定性と互換性ポリシー](./compiler/stability.md) — 安定性保証の対象と非保証範囲、エディション制度（2026 / 2027 / 2028）、`@deprecated`、`tsuzuri api-diff`
+
+### ホスト相互運用・FFI・WebAssembly
+
+- [ネイティブ連携と C ABI](./compiler/native-interop.md) — `export` / `extern`、`extern type`、`@c_layout` 構造体値渡し、`tsuzuri bindgen`、`--emit shared`、他言語バインディング、ThinLTO
+- [Objective-C 連携（`extern class` と `ObjC`）](./compiler/objective-c.md) — macOS における Objective-C クラス宣言、Cocoa メッセージ送信、参照カウント自動化、`Self`、定数 `NSString`
 - [WebAssembly 出力](./compiler/webassembly.md) — `wasm32` / `wasm64`、`--emit bindings-js`、`simd128`・`threads`・`tail-call`・`jspi`・`webgpu`・`net`、WASI
+
+### 知識グラフ・AI 連携
+
 - [知識グラフ](./compiler/knowledge-graph.md) — `target/tz/kg/` の自動生成、要約カード、`tsuzuri kg` によるシンボル照会・型検索・影響分析（`impact`）
 - [知識グラフのデータ形式](./compiler/knowledge-graph-format.md) — ノード・エッジ・事実・メモリレイアウト JSON Lines（`tz-kg/1` / `tz-facts/1`）の厳密スキーマ仕様
 - [図表の自動生成](./compiler/diagrams.md) — `tsuzuri kg diagram` による 7 種の図表（Mermaid / Graphviz DOT / Markdown）と自動ビュー生成
 - [MCP サーバー](./compiler/mcp.md) — AI エージェント向けの読み取り専用 Model Context Protocol サーバー（`tsuzuri mcp`）の全 12 ツールと設定方法
-- [仕様規則体系と適合性テスト](./compiler/conformance.md) — 全 15 領域の仕様規則 ID（`AREA-NNN`）と適合性テストスイートによる継続的検証の仕組み
-- [安定性と互換性ポリシー](./compiler/stability.md) — 安定性保証の対象と非保証範囲、エディション制度（2026 / 2027 / 2028）、`@deprecated`、`tsuzuri api-diff`

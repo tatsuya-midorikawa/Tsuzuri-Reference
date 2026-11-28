@@ -81,7 +81,7 @@ resources = ["assets/help"]
 - **`[wasm]`**: ルートパッケージの WebAssembly ビルド・テスト時の既定メモリ設定です。`max-memory`（既定 `"16MiB"`）と `stack-size`（既定 `"1MiB"`）をバイト数または `KiB` / `MiB` / `GiB` 単位の文字列で指定します（`"MB"` 等は `E0002`）。CLI フラグ `--wasm-max-memory` / `--wasm-stack-size` が優先されます。
 - **`[native]`**: C ABI 連携用のリンク入力を1行配列で指定します。`link`（C ソースやオブジェクトの相対パス）、`libraries`（`lib` 接頭辞や拡張子を除いたシステムライブラリ名、例: `["m"]`）、`search`（ライブラリ探索ディレクトリの相対パス）を合計 256 個まで記述できます。依存パッケージが `[native]` を持つ場合、親側の依存エントリで明示的に `native = true` を指定しなければ `E2000` で拒否されます。
 - **`[windows]`**: Windows 実行ファイル（`--emit exe`）の PE サブシステムとして `subsystem = "console"` または `"windows"` を指定します（非 Windows ターゲットやライブラリ出力では無視されます）。
-- **`[macos]`**: macOS 向けビルドの設定です。`min_version`（`"12.0"` 以降の最低 OS 版。Mach-O のコンパイルとリンクに使われ、省略時は `12.0`）と、アプリケーションバンドル（`tsuzuri build --emit app`）のキー `bundle_id`・`name`・`version`・`build`・`icon`・`resources`・`embed`・`info_plist`・`category`・`ui_element` を指定します。バンドルのキーの形は常に検査され（誤りは `E0002`）、値は `--emit app` だけが使います。`bundle_id` は `--emit app` で必須で、省略したキーを `[package]` から補うことはありません。パスはパッケージルートからの相対パスです。読まれるのはルートパッケージの節だけです（[macOS のアプリケーションバンドル](../compiler/macos-app-bundle.md)）。
+- **`[macos]`**: ルートパッケージにおける macOS 向けビルド設定です。Mach-O の最小対応 OS バージョンを指定する `min_version`（`"12.0"` 以降、省略時は `"12.0"`）と、アプリケーションバンドル出力（`tsuzuri build --emit app`）用のキー `bundle_id`・`name`・`version`・`build`・`icon`・`resources`・`embed`・`info_plist`・`category`・`ui_element` を記述します。値の構文検査は出力種別にかかわらず常時行われ（不正値は `E0002`）、バンドル用キーは `--emit app` でのみ使用されます。`bundle_id` は `--emit app` で必須であり、省略したキーを `[package]` から暗黙補完することはありません。ファイルパスはパッケージルートからの相対パスで指定します（詳細は [macOS アプリケーションバンドル](../compiler/macos-app-bundle.md) を参照）。
 
 ## 依存関係の3形態（`[dependencies]`）
 
@@ -173,7 +173,7 @@ flowchart LR
 | `gpu` | `Gpu.request`・`Gpu.init`・`Gpu.map` などのデバイス操作 |
 | `net` | `Net` モジュールのソケット接続・バインド・送受信・名前解決（純粋な `Net.parse_address` 等は不要） |
 | `process` | `Process.run` による外部プロセス起動 |
-| `random` | OS 乱数を使う `Random.bytes`・`Random.next_u64`、`HashMap.randomized`、`Array.random_*` 等・`Random.pcg64_from_os`（シード指定の `Random.pcg`・`Random.pcg64`、`pcg64_*` の分布、`RandomTensor` は不要） |
+| `random` | OS 乱数を使う `Random.bytes`・`Random.next_u64`・`Random.pcg64_from_os`、`HashMap.randomized`、`Array.random_*` 等（明示シードの `Random.pcg` / `Random.pcg64`・確率分布関数・`RandomTensor` は不要） |
 | `stdio` | `IO` の標準入出力、`Debug.print` / `Debug.trace`、および値を表示する `Main.tz` トップレベル式 |
 | `time` | `Time` モジュールの時刻取得・スリープ、`Bench` の計測 |
 

@@ -1,20 +1,20 @@
 # Random
 
-`Random` は、OS カーネルのエントロピー源から取得する暗号論的乱数（`IO` アクション）と、種から決定論的に乱数列を作る純粋な擬似乱数生成器を提供する標準モジュールです。純粋な生成器は 2 つあります。32 ビットずつ出力する `Random.Pcg`（PCG-XSH-RR 64/32）と、64 ビットずつ出力し、種の列 `Random.SeedSequence`・独立なストリームの分岐・15 の確率分布を備える `Random.Pcg64`（PCG-XSL-RR 128/64）です。暗黙のグローバル乱数状態は存在しません。
+`Random` は、OS カーネルのエントロピー源から取得する暗号論的乱数（`IO` アクション）と、明示シードから決定論的に乱数列を生成する純粋な擬似乱数生成器を提供する標準モジュールです。純粋な擬似乱数生成器として、32 ビット出力の軽量生成器 `Random.Pcg`（PCG-XSH-RR 64/32）と、64 ビット出力・シード列 `Random.SeedSequence` による独立ストリーム分岐・15 種類のスカラー確率分布サンプリングを備える `Random.Pcg64`（PCG-XSL-RR 128/64）の 2 系統を提供します。暗黙のグローバル乱数状態は一切存在しません。
 
-OS 乱数（`Random.bytes`・`Random.next_u64`・`Random.pcg64_from_os`）にはパッケージ権限 `random` が必要です。種を明示する関数（`Random.pcg`・`Random.pcg64`・`Random.seed_sequence` と、生成器を進める関数・分布のすべて）には権限は不要で、`pure def` の中や既定の `wasm32` でも使用できます。
+OS エントロピーを参照する関数（`Random.bytes`・`Random.next_u64`・`Random.pcg64_from_os`）にはパッケージ権限 `random` が必要です。一方、シードを明示して初期化する関数（`Random.pcg`・`Random.pcg64`・`Random.seed_sequence`）および生成器を進める全関数・確率分布関数には権限は不要であり、`pure def` 内や既定の `wasm32` / `wasm64` でもそのまま利用できます。
 
-乱数のテンソル、多変量分布、並べ替えは opt-in の [RandomTensor](../numeric/random-tensor.md) にあります。
+多次元テンソルの一括乱数生成、多変量分布（ディリクレ分布・多変量正規分布）、およびシャッフル・重み付き抽出については opt-in モジュール [`RandomTensor`](../numeric/random-tensor.md) を参照してください。
 
 ## 要点
 
-- 暗号鍵・トークン・予測不能な種の取得には OS エントロピー乱数 `Random.bytes` / `Random.next_u64` を使用します。
-- シミュレーション・統計・機械学習の初期化には `Random.Pcg64` を使用します。`Random.pcg64 seed` で作り、`pcg64_*` の関数で進めます。
-- 生成器は不変・不透明な `Copy` 値です。呼び出しのたびに「結果」と「次に使う生成器」の組が返るため、次の呼び出しには返ってきた生成器を渡します。同じ生成器をもう一度渡すと、同じ結果が返ります。
-- 同じ種からは、ネイティブと WASM、`-O0` と `-O3` のどれでもビット単位に同じ値が出ます。
-- 並列に走るタスクには、`Random.seed_sequence_spawn` で分けた子の種を 1 つずつ渡します。
-- 不正な分布パラメータ（負の標準偏差、`[0, 1]` の外の確率、NaN など）は、乱数を引く前にトラップします。
-- `Random.bytes` の要求バイト数が負または $2^{30}$（1 GiB）を超える場合は `Os.ErrorKind.InvalidInput` となります。
+- 暗号鍵・認証トークン・予測不能な初期シードの取得には OS エントロピー乱数 `Random.bytes` / `Random.next_u64` を使用します。
+- 数値シミュレーション・統計モデリング・機械学習の重み初期化には 128 ビット状態の `Random.Pcg64` を使用します（`Random.pcg64 seed` で構築し、`pcg64_*` 系関数で進めます）。
+- 生成器（`Pcg` および `Pcg64`）は不変・不透明な `Copy` 値です。各呼び出しは `(生成値 * 次の生成器状態)` のタプルを返すため、ループ等では返却された次の生成器を引き継ぎます（同一の生成器値を再度渡すと同一の出力が得られます）。
+- 同一シードと同一呼び出し列からは、ネイティブ 5 環境と WebAssembly、`-O0` と `-O3` のすべてにおいてビット単位で同一の乱数列・標本が得られます。
+- 複数の並列タスク（`tzroutine` や `Parallel.*`）へ独立な乱数ストリームを配布する際は、`Random.seed_sequence_spawn` で分岐させた子シード列から各タスクの `Pcg64` を初期化します。
+- 不正な分布パラメータ（負の標準偏差、`[0, 1]` 範囲外の確率、`NaN` 等）は乱数消費前に即座にトラップします。
+- `Random.bytes` の要求バイト数が負または $2^{30}$（1 GiB）を超える場合は `Os.ErrorKind.InvalidInput` が返ります。
 
 ## OS エントロピー乱数
 
@@ -76,13 +76,13 @@ def main :: unit -> i32 = \() ->
 
 > **補足**: `Random.Pcg` と `Random.Pcg64` は統計的品質と再現性を目的とした非暗号論的擬似乱数生成器です。セキュリティ用途には必ず `Random.bytes` または `Random.next_u64` を使用してください。
 
-## 64 ビット生成器 `Random.Pcg64`
+## 64 ビット擬似乱数生成器 `Random.Pcg64`
 
-`Random.pcg64 seed` は PCG-XSL-RR 128/64（状態 128 ビット、1 回の出力 64 ビット、周期 $2^{128}$）の生成器を 1 つの種から作ります。進める関数は次の 3 つです。
+`Random.pcg64 seed` は、128 ビット状態・64 ビット出力・周期 $2^{128}$ を持つ PCG-XSL-RR 128/64 生成器を単一の `i64u` シードから構築します。基本の一様出力関数は以下の 3 つです。
 
-- `Random.pcg64_next_u64` は 64 ビットの `i64u` を返します。
-- `Random.pcg64_next_f64` は `[0.0, 1.0)` の `f64` を返します。1 回の出力の上位 53 ビットに $2^{-53}$ を掛けた値なので、結果は必ず $2^{-53}$ の倍数で、`1.0` は出ません。
-- `Random.pcg64_next_i64_range low high` は半開区間 `[low, high)` の整数を、どの値も同じ確率で返します。積と棄却による Lemire の方法で、剰余の偏りがありません。`low >= high` はトラップします。幅は $2^{64} - 1$ まで取れます。
+- **`Random.pcg64_next_u64`**: 64 ビット符号なし整数 `i64u` を返します。
+- **`Random.pcg64_next_f64`**: 半開区間 `[0.0, 1.0)` の一様実数 `f64` を返します。64 ビット出力の上位 53 ビットに $2^{-53}$ を乗じるため、常に $2^{-53}$ 刻みの倍精度浮動小数点数となり、`1.0` ちょうどが返ることはありません。
+- **`Random.pcg64_next_i64_range low high`**: 半開区間 `[low, high)` の一様整数 `i64` を返します。Lemire の乗算棄却法を採用しており、剰余演算によるモジュロバイアスが発生しません（`low >= high` はトラップ。区間幅は最大 $2^{64} - 1$ まで対応）。
 
 ```tsuzuri run=14276969152011380360%208095878257575067585%0A0.7739560485559633%0A5
 def main :: unit -> i32 = \() ->
@@ -97,9 +97,9 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-種の混ぜ方は NumPy の `SeedSequence`、生成器の初期化は NumPy の `PCG64` と同じ算法です。そのため、`pcg64_next_u64` の列は同じ種の `numpy.random.PCG64(seed).random_raw()` と、`pcg64_next_f64` の列は `numpy.random.Generator(PCG64(seed)).random()` と一致します（上の例の値は NumPy 2.5.1 の出力と同じです）。一致するのはこの生の列だけで、[確率分布](#確率分布)の標本は NumPy の `Generator` と一致しません。
+エントロピーのミキシング手順は NumPy の `SeedSequence`、初期状態の設定は NumPy の `PCG64` と同一のアルゴリズムを採用しています。そのため、同一シードを与えた `pcg64_next_u64` の出力列は `numpy.random.PCG64(seed).random_raw()` と、`pcg64_next_f64` の出力列は `numpy.random.Generator(PCG64(seed)).random()` と厳密に一致します（上例の数値は NumPy 2.5.1 の出力と一致します）。なお、NumPy とビット一致するのは基底乱数列のみであり、後述する[確率分布](#確率分布)のサンプリングアルゴリズムは独自実装のため標本値自体は一致しません。
 
-`Random.pcg64_from_os ()` は OS の乱数 32 バイトを種にした生成器を `IO<Result<Random.Pcg64, Os.Error>>` で返します。再現する必要のない実行に使います（権限 `random`）。
+実行ごとに異なる乱数列が必要な場合は、OS の CSPRNG から 32 バイトのエントロピーを取得して初期化する `Random.pcg64_from_os ()`（要 `random` 権限）を使用します。
 
 ```tsuzuri run=true
 def main :: unit -> i32 = \() ->
@@ -112,11 +112,11 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-## 種の列 `Random.SeedSequence` と独立なストリーム
+## シード列 `Random.SeedSequence` と独立ストリームの分岐
 
-`Random.seed_sequence [a, b, ...]` は任意個の `i64u` から種の材料を作ります。同じ入力からは同じ列ができ、整数を 1 つも渡さない列は `[0i64u]` の列と同じです。`Random.pcg64_from_seed (ref sequence)` がそこから生成器を作り、`Random.pcg64 seed` は `Random.pcg64_from_seed (Random.seed_sequence [seed])` と同じです。
+`Random.seed_sequence [a, b, ...]` は任意長の `i64u` 配列をミキシングしてシード列 `Random.SeedSequence` を構築します（空配列 `[]` は `[0i64u]` と同等に扱われます）。`Random.pcg64_from_seed (ref sequence)` によって生成器へ変換でき、`Random.pcg64 seed` は `Random.pcg64_from_seed (Random.seed_sequence [seed])` の糖衣構文です。
 
-`Random.seed_sequence_spawn count sequence` は、`count` 個の子の列と、次に分岐するための親の組 `([SeedSequence] * SeedSequence)` を返します。子どうし、子と親、孫は互いに別のストリームになります。返ってきた親からもう一度分岐すると、前の子と重ならない新しい子ができます。負の `count` はトラップします。`SeedSequence` は配列を持つので `Copy` ではありません。
+`Random.seed_sequence_spawn count sequence` は、`count` 個の独立な子シード列と、次回以降の分岐カウンタを進めた親シード列の組 `([SeedSequence] * SeedSequence)` を返します。子ストリーム同士、親子間、および孫ストリームは統計的に独立となり、更新後の親から再度 `seed_sequence_spawn` を呼んでも以前の子と衝突することはありません（`count < 0` はトラップ。`SeedSequence` は内部配列を所有するため非 `Copy` 型です）。
 
 ```mermaid
 flowchart TD
@@ -124,7 +124,7 @@ flowchart TD
     spawn --> c0["children[0]"] --> g0["Random.pcg64_from_seed → タスク 0"]
     spawn --> c1["children[1]"] --> g1["Random.pcg64_from_seed → タスク 1"]
     spawn --> c2["children[2]"] --> g2["Random.pcg64_from_seed → タスク 2"]
-    spawn --> parent["親（次の分岐に使う）"]
+    spawn --> parent["更新後の親（次回の spawn に引き継ぐ）"]
 ```
 
 ```tsuzuri run=12368030237656201616%0A7059406205449988773%2012379846323123809911%2010161282174720015102%0Atrue
@@ -145,25 +145,25 @@ def main :: unit -> i32 = \() ->
 
 ## 確率分布
 
-分布の関数は、パラメータ、最後に `own Random.Pcg64` を取り、標本と次に使う生成器の組を返します。連続分布は `f64`、`pcg64_bernoulli` は `bool`、ほかの離散分布は `i64` の標本を返します。
+各確率分布関数は分布パラメータに続けて末尾引数に `own Random.Pcg64` を取り、`(標本値 * 次の生成器)` を返します。連続分布は `f64`、`pcg64_bernoulli` は `bool`、その他の離散分布は `i64` を返します。
 
-| 関数 | 分布 | 算法 |
+| 関数 | 対象分布 | 採用アルゴリズム |
 | --- | --- | --- |
-| `pcg64_uniform low high` | `[low, high)` の一様分布 | `low + (high - low) * u` |
-| `pcg64_standard_normal` | 標準正規分布 | Leva の一様乱数の比（表を持たず、対数は標本 80 個に 1 回ほど） |
-| `pcg64_normal loc scale` | 平均 `loc`、標準偏差 `scale` の正規分布 | `loc + scale * z` |
+| `pcg64_uniform low high` | 半開区間 `[low, high)` の連続一様分布 | 線形変換 `low + (high - low) * u` |
+| `pcg64_standard_normal` | 標準正規分布 $\mathcal{N}(0, 1)$ | Leva の一様比法（ルックアップテーブル不要、対数評価は約 80 回に 1 回） |
+| `pcg64_normal loc scale` | 正規分布 $\mathcal{N}(\text{loc}, \text{scale}^2)$ | アフィン変換 `loc + scale * z` |
 | `pcg64_exponential scale` | 平均 `scale` の指数分布 | 逆関数法 `-scale * log (1 - u)` |
-| `pcg64_gamma shape scale` | 形状 `shape`、尺度 `scale` のガンマ分布（平均 `shape * scale`） | Marsaglia-Tsang の方法。`shape < 1` は `shape + 1` の標本に `u ** (1 / shape)` を掛ける |
-| `pcg64_beta a b` | `[0, 1]` のベータ分布（平均 `a / (a + b)`） | `a`・`b` がともに 1 以下なら Jöhnk の方法、それ以外は 2 つのガンマの比 |
-| `pcg64_chisquare df` | 自由度 `df` のカイ二乗分布 | 形状 `df / 2`、尺度 2 のガンマ |
-| `pcg64_laplace loc scale` | ラプラス分布（分散 `2 * scale * scale`） | 逆関数法 |
-| `pcg64_lognormal mean sigma` | 対数正規分布 | `exp (normal mean sigma)` |
-| `pcg64_standard_t df` | 自由度 `df` のスチューデントの t 分布 | `sqrt (df / 2) * z / sqrt g`（`g` は形状 `df / 2` のガンマ） |
-| `pcg64_f_dist dfnum dfden` | F 分布 | 自由度で割った 2 つのカイ二乗の比 |
-| `pcg64_bernoulli p` | 確率 `p` で `true` | `u < p` |
-| `pcg64_binomial n p` | `n` 回の試行の成功の数 | `n * min p (1 - p) <= 30` なら逆関数法、それ以外は BTPE |
-| `pcg64_poisson lam` | 平均 `lam` のポアソン分布 | `lam < 10` なら一様乱数の積、それ以外は PTRS（変換棄却法） |
-| `pcg64_geometric p` | 最初に成功する試行の番号（1 以上、平均 `1 / p`） | 逆関数法 `ceil (log (1 - u) / log (1 - p))` |
+| `pcg64_gamma shape scale` | 形状 `shape`・尺度 `scale` のガンマ分布（平均 `shape * scale`） | Marsaglia–Tsang 法（`shape < 1` は `shape + 1` の標本に $u^{1/\text{shape}}$ を乗算） |
+| `pcg64_beta a b` | `[0, 1]` 上のベータ分布（平均 `a / (a + b)`） | `a <= 1` かつ `b <= 1` では Jöhnk 法、それ以外は独立な 2 つのガンマ変量の比 |
+| `pcg64_chisquare df` | 自由度 `df` のカイ二乗分布 | 形状 `df / 2`・尺度 `2` のガンマ分布へ帰着 |
+| `pcg64_laplace loc scale` | ラプラス分布（分散 $2 \cdot \text{scale}^2$） | 逆関数法 |
+| `pcg64_lognormal mean sigma` | 対数正規分布 | `exp (pcg64_normal mean sigma)` |
+| `pcg64_standard_t df` | 自由度 `df` のスチューデントの $t$ 分布 | $\sqrt{\text{df}/2} \cdot z / \sqrt{g}$（$g$ は形状 `df / 2` のガンマ変量） |
+| `pcg64_f_dist dfnum dfden` | 自由度 `(dfnum, dfden)` の $F$ 分布 | 自由度で正規化した独立な 2 つのカイ二乗変量の比 |
+| `pcg64_bernoulli p` | 成功確率 `p` のベルヌーイ試行 | `u < p` |
+| `pcg64_binomial n p` | 試行回数 `n`・成功確率 `p` の二項分布 | `n * min p (1 - p) <= 30` は逆関数法、それ以外は Kachitvichyanukul–Schmeiser の BTPE 法 |
+| `pcg64_poisson lam` | 強度（平均）`lam` のポアソン分布 | `lam < 10` は一様乱数の乗積法、それ以外は Hörmann の変換棄却法（PTRS） |
+| `pcg64_geometric p` | 初回成功までの試行回数（`1` 以上、平均 `1 / p`） | 逆関数法 `ceil (log (1 - u) / log (1 - p))` |
 
 ```tsuzuri run=9.729%203.912%201.506%200.418%0A404%203%208%20false
 def round3 :: own f64 -> f64
@@ -184,7 +184,7 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-ループで多くの標本を引くときは、`let mut` の生成器に、返ってきた次の生成器を代入します。どの関数も `pure def` なので、標本を使う計算も `pure def` に書けます。
+すべての確率分布関数は `pure def` であるため、モンテカルロ計算や統計シミュレーション全体も純粋関数として記述できます。
 
 ```tsuzuri run=10.021%0A4983
 pure def mean_of_normals :: own i64 -> own Random.Pcg64 -> f64
@@ -213,39 +213,40 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-### パラメータの検査
+### 分布パラメータの検証規則と数値境界
 
-不正なパラメータは、乱数を引く前に `assert` でトラップします（`assertion failed`）。NaN が黙って結果へ広がることはありません。
+定義域外のパラメータは乱数を消費する前に `assert` 検査でトラップします（`assertion failed`）。不正入力から `NaN` が後続の計算へサイレントに伝播することはありません。
 
-| パラメータ | 使える値 |
+| パラメータ | 有効な値の範囲 |
 | --- | --- |
-| `loc`・`mean`（位置） | 有限の値 |
-| `scale`・`sigma`（尺度） | 0 以上の有限の値。0 は退化した分布で、`pcg64_normal loc 0.0` は `loc` を返します |
-| `shape`・`a`・`b`・`df`・`dfnum`・`dfden` | 正の有限の値 |
-| `p`（確率） | `[0, 1]`。`pcg64_geometric` は `(0, 1]` |
-| `n`（試行の数） | 0 以上 |
-| `lam` | `[0, 9.223372006484771e18]`（それを超えると結果が `i64` に収まりません） |
-| `low`・`high` | `low < high`。`pcg64_uniform` は幅 `high - low` が有限であること |
+| `loc`・`mean`（位置母数） | 有限の実数値 |
+| `scale`・`sigma`（尺度母数） | `0.0` 以上の有限値（`0.0` は退化分布となり、たとえば `pcg64_normal loc 0.0` は確定値 `loc` を返す） |
+| `shape`・`a`・`b`・`df`・`dfnum`・`dfden` | 正（`> 0.0`）の有限値 |
+| `p`（成功確率） | `[0.0, 1.0]`（`pcg64_geometric` のみ `(0.0, 1.0]`） |
+| `n`（試行回数） | `0` 以上の整数 |
+| `lam`（ポアソン強度） | `[0.0, 9.223372006484771e18]`（超過時は標本が `i64` に収まらないため拒否） |
+| `low`・`high`（区間端点） | `low < high`（`pcg64_uniform` では区間幅 `high - low` も有限であること） |
 
-`pcg64_uniform` は、幅が `low` に比べて非常に大きいとき、丸めで `high` そのものを返すことがあります。`pcg64_geometric` の結果が `i64` に収まらないとき（`p` がおよそ `1e-17` より小さいとき）は `i64` の最大値を返します。 `pcg64_poisson` は、`lam` が非常に大きいとき（目安として `1e13` 以上）、棄却の判定に使う `k * log lam - lam - log (k!)` の丸め誤差が判定の幅に近づくため、裾の確率の精度が下がります（標本は平均 `lam` のまわりに分布します）。
+- `pcg64_uniform` では区間幅 `high - low` が `|low|` に比べて極端に大きい場合、浮動小数点加算の丸めによって上端 `high` に一致する値が返ることがあります。
+- `pcg64_geometric` で `p` が極めて小さい場合（目安として `1e-17` 未満）に結果が `i64` の上限を超えた際は、`Int.max_i64` に飽和します。
+- `pcg64_poisson` で `lam` が極めて大きい領域（目安として `1e13` 以上）では、対数尤度項 `k * log lam - lam - log (k!)` の浮動小数点丸め誤差により裾部分の棄却判定精度が低下します（標本自体は平均 `lam` の周囲に分布します）。
 
-### 再現性
+### プラットフォーム横断の再現性保証
 
-種を明示する関数は、四則演算と比較、ビット一致の契約を持つ [Math](../numeric/math.md) の関数（`log`・`log1p`・`exp`・`pow`・`sqrt`）、正確に求まる `floor`・`ceil`・`abs`・`min`・`max` だけで計算します。そのため、同じ種と同じ呼び出しの列からは、ネイティブと `wasm32`、`-O0` と `-O3` のどれでもビット単位に同じ標本が出ます。
+明示シードの純粋関数群はすべて、IEEE 754 四則演算・比較演算、全環境でビット一致の契約を持つ [`Math`](../numeric/math.md) の初等関数（`log`・`log1p`・`exp`・`pow`・`sqrt`）、および厳密演算の `floor`・`ceil`・`abs`・`min`・`max` のみで構成されています。そのため、同一シード・同一呼び出し順序からは、ネイティブ各環境と `wasm32` / `wasm64`、`-O0` と `-O3` のいずれでもビット単位で完全に同一の標本列が得られます。
 
 ## 対応環境
 
-- **`Random.Pcg`（純粋関数群）**: OS 呼び出しやホストインポートを一切行わないため、ネイティブ 5 環境と既定の `wasm32` / `wasm64`、`-O0` と `-O3` のすべてで完全に同一の乱数列を生成します。
-- **`Random.Pcg64`・`Random.SeedSequence` と分布（純粋関数群）**: 同じく OS 呼び出しやホストインポートを行いません。ネイティブと既定の `wasm32` の `-O0` と `-O3` で、同じ種から同じ標本が出ることを検査しています。
-- **`Random.bytes` / `Random.next_u64` / `Random.pcg64_from_os`**:
-  - ネイティブ環境では OS の CSPRNG（Linux `getrandom`、macOS `arc4random_buf` / システムエントロピー、Windows `BCryptGenRandom`）から取得します。
+- **`Random.Pcg`・`Random.Pcg64`・`Random.SeedSequence`・全確率分布（純粋関数群）**: OS 呼び出しやホストインポートを一切行わないため、ネイティブ 5 環境と既定の `wasm32` / `wasm64`、`-O0` と `-O3` のすべてで同一の結果を生成します。
+- **`Random.bytes` / `Random.next_u64` / `Random.pcg64_from_os`（OS エントロピー）**:
+  - ネイティブ環境では各 OS の CSPRNG（Linux `getrandom`、macOS システムエントロピー、Windows `BCryptGenRandom`）から取得します。
   - 既定の `wasm32` ターゲットでは到達時に `E2000` で拒否され、`--wasm-host wasi` 指定時は WASI preview1 の `random_get` にコンパイルされます（[WebAssembly](../../compiler/webassembly.md)）。
 
 ## 引数の順序
 
-標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、生成器を進める関数は対象の生成器を最後の引数に取ります。`pcg_next_u32`・`pcg_next_u64` は `Random.Pcg` を、`pcg64_next_*` と分布の関数は、分布のパラメータの後に `Random.Pcg64` を取ります（`Random.pcg64_normal loc scale rng`）。`Random.pcg64_from_seed` と `Random.seed_sequence_spawn count sequence` は対象の `Random.SeedSequence` を最後に取ります。`Random.pcg seed sequence`・`Random.pcg64 seed`・`Random.seed_sequence entropy` は値を新しく作るコンストラクタ関数です。
+[標準ライブラリの設計規約](../conventions.md)に従い、生成器の状態を進める関数はすべて対象の生成器（`Random.Pcg` または `Random.Pcg64`）を**最後の引数**に取ります（例: `Random.pcg64_normal loc scale rng`）。同様に、`Random.pcg64_from_seed` および `Random.seed_sequence_spawn count sequence` も対象の `Random.SeedSequence` を末尾引数に取ります（新規構築コンストラクタである `Random.pcg`・`Random.pcg64`・`Random.seed_sequence` は対象外です）。
 
-対象が最後なので、パイプラインで生成器を渡せます。
+この順序により、パイプライン演算子 `|>` で生成器をそのまま渡すことができます。
 
 ```tsuzuri run=true
 def main :: unit -> i32 = \() ->
@@ -259,20 +260,20 @@ def main :: unit -> i32 = \() ->
 ### 型定義
 
 ```text
-record Pcg          // 不透明（opaque）、Copy。PCG-XSH-RR 64/32
-record Pcg64        // 不透明（opaque）、Copy。PCG-XSL-RR 128/64
-record SeedSequence // 不透明（opaque）。種の材料と、分岐した子の数
+record Pcg          // 不透明（opaque）、Copy。PCG-XSH-RR 64/32 生成器
+record Pcg64        // 不透明（opaque）、Copy。PCG-XSL-RR 128/64 生成器
+record SeedSequence // 不透明（opaque）、非 Copy。エントロピーミキシングと子ストリーム分岐状態
 ```
 
-### OS エントロピー乱数（3 関数）
+### 1. OS エントロピー乱数（3 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Random.bytes` | `own i64 -> IO<Result<[ubyte], Os.Error>>` | OS から暗号論的乱数を `count` バイト取得（範囲 `0..=2^30` 外は `InvalidInput`） |
-| `Random.next_u64` | `own unit -> IO<Result<i64u, Os.Error>>` | OS の 8 バイト乱数をリトルエンディアンの `i64u` として取得 |
-| `Random.pcg64_from_os` | `own unit -> IO<Result<Random.Pcg64, Os.Error>>` | OS の 32 バイト乱数を種にした `Pcg64` |
+| `Random.bytes` | `own i64 -> IO<Result<[ubyte], Os.Error>>` | OS の CSPRNG から `count` バイトを取得（範囲 `0..=2^30` 外は `InvalidInput`） |
+| `Random.next_u64` | `own unit -> IO<Result<i64u, Os.Error>>` | OS の 8 バイト暗号論的乱数をリトルエンディアンの `i64u` として取得 |
+| `Random.pcg64_from_os` | `own unit -> IO<Result<Random.Pcg64, Os.Error>>` | OS の 32 バイト乱数をシードとして初期化した `Pcg64` を返す |
 
-### 決定論的 PCG 擬似乱数生成器（3 関数、`pure def`）
+### 2. 32 ビット生成器 `Random.Pcg`（3 関数、`pure def`）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -280,37 +281,37 @@ record SeedSequence // 不透明（opaque）。種の材料と、分岐した子
 | `Random.pcg_next_u32` | `own Random.Pcg -> (i32u * Random.Pcg)` | 次の 32 ビット符号なし整数と、1 ステップ進んだ `Pcg` を返す |
 | `Random.pcg_next_u64` | `own Random.Pcg -> (i64u * Random.Pcg)` | 2 回分の出力を結合した 64 ビット符号なし整数と、2 ステップ進んだ `Pcg` を返す |
 
-### 64 ビット生成器と種の列（7 関数、`pure def`）
+### 3. 64 ビット生成器 `Random.Pcg64` と `SeedSequence`（7 関数、`pure def`）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Random.pcg64` | `own i64u -> Random.Pcg64` | 1 つの種から PCG-XSL-RR 128/64 生成器を構築 |
-| `Random.seed_sequence` | `own [i64u] -> Random.SeedSequence` | 任意個の整数から種の材料を作る |
-| `Random.seed_sequence_spawn` | `own i64 -> own Random.SeedSequence -> ([Random.SeedSequence] * Random.SeedSequence)` | `count` 個の独立な子と、次に分岐する親を返す |
-| `Random.pcg64_from_seed` | `ref Random.SeedSequence -> Random.Pcg64` | 種の材料から生成器を構築 |
-| `Random.pcg64_next_u64` | `own Random.Pcg64 -> (i64u * Random.Pcg64)` | 次の 64 ビット符号なし整数 |
-| `Random.pcg64_next_f64` | `own Random.Pcg64 -> (f64 * Random.Pcg64)` | `[0.0, 1.0)` の `f64`（$2^{-53}$ の倍数） |
-| `Random.pcg64_next_i64_range` | `own i64 -> own i64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` | `[low, high)` の整数（偏りなし） |
+| `Random.pcg64` | `own i64u -> Random.Pcg64` | 単一の `i64u` シードから PCG-XSL-RR 128/64 生成器を構築 |
+| `Random.seed_sequence` | `own [i64u] -> Random.SeedSequence` | 任意長の整数配列をミキシングしてシード列を構築 |
+| `Random.seed_sequence_spawn` | `own i64 -> own Random.SeedSequence -> ([Random.SeedSequence] * Random.SeedSequence)` | `count` 個の独立な子シード列と、更新後の親シード列を返す |
+| `Random.pcg64_from_seed` | `ref Random.SeedSequence -> Random.Pcg64` | `SeedSequence` から `Pcg64` 生成器を構築 |
+| `Random.pcg64_next_u64` | `own Random.Pcg64 -> (i64u * Random.Pcg64)` | 次の 64 ビット符号なし整数を生成 |
+| `Random.pcg64_next_f64` | `own Random.Pcg64 -> (f64 * Random.Pcg64)` | `[0.0, 1.0)` の一様倍精度浮動小数点数（$2^{-53}$ の整数倍）を生成 |
+| `Random.pcg64_next_i64_range` | `own i64 -> own i64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` | 半開区間 `[low, high)` の偏りのない一様整数を生成 |
 
-### 確率分布（15 関数、`pure def`）
+### 4. スカラー確率分布（15 関数、`pure def`）
 
-| 関数 | シグネチャ |
-| --- | --- |
-| `Random.pcg64_uniform` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_standard_normal` | `own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_normal` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_exponential` | `own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_gamma` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_beta` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_chisquare` | `own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_laplace` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_lognormal` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_standard_t` | `own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_f_dist` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` |
-| `Random.pcg64_bernoulli` | `own f64 -> own Random.Pcg64 -> (bool * Random.Pcg64)` |
-| `Random.pcg64_binomial` | `own i64 -> own f64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` |
-| `Random.pcg64_poisson` | `own f64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` |
-| `Random.pcg64_geometric` | `own f64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` |
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `Random.pcg64_uniform` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 半開区間 `[low, high)` の連続一様乱数 |
+| `Random.pcg64_standard_normal` | `own Random.Pcg64 -> (f64 * Random.Pcg64)` | 平均 `0`・標準偏差 `1` の標準正規乱数 |
+| `Random.pcg64_normal` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 平均 `loc`・標準偏差 `scale` の正規乱数 |
+| `Random.pcg64_exponential` | `own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 尺度（平均）`scale` の指数乱数 |
+| `Random.pcg64_gamma` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 形状 `shape`・尺度 `scale` のガンマ乱数 |
+| `Random.pcg64_beta` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | パラメータ `(a, b)` のベータ乱数 |
+| `Random.pcg64_chisquare` | `own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 自由度 `df` のカイ二乗乱数 |
+| `Random.pcg64_laplace` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 位置 `loc`・尺度 `scale` のラプラス乱数 |
+| `Random.pcg64_lognormal` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 対数平均 `mean`・対数標準偏差 `sigma` の対数正規乱数 |
+| `Random.pcg64_standard_t` | `own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 自由度 `df` のスチューデントの $t$ 乱数 |
+| `Random.pcg64_f_dist` | `own f64 -> own f64 -> own Random.Pcg64 -> (f64 * Random.Pcg64)` | 自由度 `(dfnum, dfden)` の $F$ 乱数 |
+| `Random.pcg64_bernoulli` | `own f64 -> own Random.Pcg64 -> (bool * Random.Pcg64)` | 成功確率 `p` のベルヌーイ乱数 |
+| `Random.pcg64_binomial` | `own i64 -> own f64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` | 試行回数 `n`・成功確率 `p` の二項乱数 |
+| `Random.pcg64_poisson` | `own f64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` | 平均 `lam` のポアソン乱数 |
+| `Random.pcg64_geometric` | `own f64 -> own Random.Pcg64 -> (i64 * Random.Pcg64)` | 成功確率 `p` の幾何乱数（`1` 以上の試行回数） |
 
 ## 関連項目
 

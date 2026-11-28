@@ -21,10 +21,10 @@ Tsuzuri の標準ライブラリとコンパイラ組み込み関数は、モジ
 | 選択・結果・作用 | [Maybe](./core/maybe.md), [Result](./core/result.md), [IO](./sys/io.md) | `Maybe`、`Result`、`IO` アクション | `Maybe.bind f opt`, `Result.map_error f res`, `IO.bind f act` |
 | 文字列・正規表現 | [String](./text/string.md), [Utf8String](./text/utf8string.md), [Text](./text/text.md), [Format](./text/format.md), [Unicode](./text/unicode.md), [Regex](./text/regex.md), [Path](./sys/path.md), [ZString](./text/zstring.md) | 検査・加工対象の文字列（または文字列配列） | `String.slice 0 4 text`, `Regex.replace_all re rep text` |
 | 多次元配列・スライス | [Matrix](./numeric/matrix.md), [MatrixView](./numeric/matrix-view.md), [Tensor](./numeric/tensor.md), [Slice](./numeric/slice.md), [Gpu](./numeric/gpu.md) | 行列、ビュー、テンソル、スライス指定、GPU バッファ | `Matrix.get row col mat`, `MatrixView.write r c v view` |
-| 数値計算 | [Fft](./numeric/fft.md), [Polynomial](./numeric/polynomial.md) | 変換する窓 `Tensor.View`（`execute_into` は書き込む排他スライス）、多項式の係数の配列 | `Fft.fft_axis 0 view`, `Polynomial.eval 2.0 coefficients` |
-| メモリ領域・状態 | [Arena](./memory/arena.md), [Anchor](./memory/anchor.md), [Random](./sys/random.md), [RandomTensor](./numeric/random-tensor.md), [Alloc](./testing/alloc.md) | アリーナ、アンカートークン、乱数生成器（`Random.Pcg`・`Random.Pcg64`）と種の列、統計値 | `Arena.insert val arena`, `Anchor.read f token`, `Random.pcg64_normal loc scale rng`, `RandomTensor.normal loc scale shape rng`, `Alloc.since snap` |
-| 構造化データ | [Json](./encoding/json.md), [Gen](./testing/gen.md) | JSON 値・リーダー・ライター、ジェネレータ | `Json.write_bool true writer`, `Gen.map f gen` |
-| テンソルのファイル | [TensorCodec](./encoding/tensor-codec.md), [TensorIO](./encoding/tensor-io.md) | 窓、`Raw`、アーカイブ、バイト列・テキスト、マップしたファイル | `TensorCodec.archive_get name archive`, `TensorIO.save_npy path view` |
+| 数値変換・多項式 | [Fft](./numeric/fft.md), [Polynomial](./numeric/polynomial.md) | 変換対象の `Tensor.View`（`execute_into` 等は書き込み先スライス）、多項式の係数配列 | `Fft.fft_axis 0 view`, `Polynomial.eval 2.0 coefficients` |
+| メモリ領域・状態 | [Arena](./memory/arena.md), [Anchor](./memory/anchor.md), [Random](./sys/random.md), [RandomTensor](./numeric/random-tensor.md), [Alloc](./testing/alloc.md) | アリーナ、アンカートークン、乱数生成器（`Random.Pcg` / `Random.Pcg64`）・シード列 `SeedSequence`、確保統計値 | `Arena.insert val arena`, `Anchor.read f token`, `Random.pcg64_normal loc scale rng`, `RandomTensor.normal loc scale shape rng`, `Alloc.since snap` |
+| 構造化データ | [Json](./encoding/json.md), [Cbor](./encoding/cbor.md), [Gen](./testing/gen.md) | JSON 値・リーダー・ライター、CBOR バイト配列、ジェネレータ | `Json.write_bool true writer`, `Gen.map f gen` |
+| テンソル符号化・I/O | [TensorCodec](./encoding/tensor-codec.md), [TensorIO](./encoding/tensor-io.md) | テンソルビュー、`Raw`、`Archive`、バイト配列・テキスト、`MappedTensor` | `TensorCodec.archive_get name archive`, `TensorIO.save_npy path view` |
 
 ### 複数の対象をとる関数
 
@@ -131,7 +131,7 @@ String.join :: ref string -> ref [string] -> string
 | コンパイラプロトコル | コンピュテーション式ビルダーの大文字メソッド（`Bind`, `Return`, `Combine`, `For` 等）、`derive` が呼ぶ `Json.decode_field`・`Json.case_index` | 脱糖規則・コード生成プロトコルで規定された順序（例: `Maybe.Bind maybe next`） | コンパイラが構文展開時に呼び出す内部規約であり、ユーザーがパイプラインで直接合成する API ではないため |
 | テスト・ベンチマークハーネス | [Gen](./testing/gen.md)（`for_all`, `for_all_cases`, `for_all_where`, `check`, `check_where`）、[Test](./testing/test.md)、[Bench](./testing/bench.md) | ジェネレータや設定が先、テスト本体の複数行ラムダが最後 | 戻り値を次の処理へ流す関数ではなく、末尾に複数行のクロージャブロックを置いて可読性を高めるため |
 
-組み込みのモジュール `ObjC`（[Objective-C 連携](../compiler/objective-c.md)）の関数はどれも 1 引数で、その引数が対象です。`extern class` のメンバーは利用者が宣言する `extern` であり標準ライブラリの API ではないので、この規約の対象外です。Objective-C のメソッド呼び出しと同じく受け手を最初の引数に置きます（`NSString.length (ref text)`）。
+組み込みモジュール `ObjC`（[Objective-C 連携](../compiler/objective-c.md)）の全関数は単一引数を取り、その引数が操作対象です。また、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり標準ライブラリ API ではないため本規約の対象外となり、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます（例: `NSString.length (ref text)`）。同様に、[`MainThread.after d f`](./sync/mainthread.md) は [`Time.after_func d f`](./sys/time.md) と揃えて遅延ナノ秒 `d` の後にコールバック `f` を取ります。
 
 なお、純粋なデータ変換モジュールに例外は一切認められません。また、[Net](./sys/net.md) や [Json](./encoding/json.md) のような例外・複合モジュール内に含まれる純粋関数（`Net.parse_ip`、`Json.serialize_pretty` など）は、原則どおり対象を最後の引数にとります。
 

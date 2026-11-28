@@ -125,7 +125,7 @@
 - **`bindings-js`**: `--target wasm32` 専用の JavaScript モジュール（`<name>.mjs`）および TypeScript 型宣言（`<name>.d.mts`）を生成します（[WebAssembly 出力](./webassembly.md) 参照）。
 - **`bitcode`**: ホスト側の C/C++ コードと同一バージョンの Clang で `-flto=thin` リンクし、小さな公開関数を呼び出し元へインライン化するための ThinLTO ビットコード（`.bc`）を出力します（Windows と `wasm64` を除くネイティブおよび `wasm32` に対応）。
 - **`wgsl` / `wgsl-relaxed` / `spirv` / `spirv-relaxed`**: 単一の `export` カーネル関数から WebGPU 用 WGSL シェーダーまたは Vulkan 用 SPIR-V バイナリを生成します（実験的機能。`-O`・`--target`・`--cpu`・`-g` 等とは併用不可）。
-- **`app`**: macOS のアプリケーションバンドル `Name.app` を生成します。macOS のホストと Apple のターゲット専用で（それ以外は `E2000`）、ルートの `Tsuzuri.toml` に `[macos] bundle_id` が必要です。中の実行ファイルは同じオプションの `exe` と同じもので、ad-hoc で署名し、`-g` は `Name.app.dSYM` を作ります（[macOS のアプリケーションバンドル](./macos-app-bundle.md) 参照）。
+- **`app`**: macOS アプリケーションバンドル `Name.app` を生成します。macOS ホストかつ Apple ターゲット専用（他環境では `E2000`）であり、ルートの `Tsuzuri.toml` に `[macos] bundle_id` が必須です。内部の実行バイナリは同一オプションの `exe` と同一であり、内側から順に ad-hoc 署名を行い、`-g` 併用時は隣に `Name.app.dSYM` を出力します（[macOS アプリケーションバンドル](./macos-app-bundle.md) 参照）。
 
 ### 最適化レベルとサイズ削減
 

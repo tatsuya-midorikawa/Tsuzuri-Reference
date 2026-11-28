@@ -26,7 +26,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 | 共有借用バッファ（`ref [i64]`・`ref [f64]`・`ref [ubyte]`・`ref string`・`ref utf8string`） | `const T *arg_ptr, int64_t arg_len` | 呼び出し中のみ読み取り（複製も解放もしない）。`extern` では `@count` で長さ型を変更可能 |
 | 所有戻り値（配列・`string`・`utf8string`） | 先頭引数 `tsuzuri_*_buffer *out`、戻り値 `void` | `{ ptr, len }` を書き込む。使用後はホストが `tsuzuri_free(out.ptr)` で解放 |
 | スカラーレコード | 入力は `const tz_record_* *`、戻り値は先頭 out ポインタ | フィールドは宣言順に並び、狭い整数や `bool` は 32 bit に正規化 |
-| `@c_layout` レコード | `extern def` の `ref` なしは C の値渡し・値返し（`tz_record_*` そのもの）。`ref R` は `const tz_record_* *`、`ref mut R` は `tz_record_* *`。`export def` は入力が `const tz_record_* *`、結果が先頭の out ポインター | C の構造体とバイト単位で一致するフィールド型・アライメント・パディング |
+| `@c_layout` レコード | `extern def` の `ref` なしは C 構造体の値渡し・値返し（`tz_record_*`）。`ref R` は `const tz_record_* *`、`ref mut R` は `tz_record_* *`。`export def` は入力が `const tz_record_* *`、戻り値が先頭 out ポインタ | C の構造体とバイト単位で一致するフィールド型・アライメント・パディング |
 | 不透明ハンドル（`extern type`） | `typedef struct tz_handle_*_s *tz_handle_*` | 1 ポインタ値（`ref H` も二重ポインタではなく同じ 1 ポインタ） |
 
 `i128`・`f16`・`f128`・10 進浮動小数点（`d32`〜`d128`）・文字型（`char` / `utf8char`）・通常の `union`・タプル・連結リスト・クロージャ関数値・戻り値の借用は公開 ABI に直接載せることはできません（`E1008`）。
@@ -118,25 +118,25 @@ def helper :: i64 -> i64 = \x -> unused_ext x
 | `extern type Counter` | 非 Copy・`Send`（非 `Sync`） | `fopen` や独自オブジェクトなど、解放関数へムーブして 1 回だけ破棄すべき所有ハンドル |
 | `extern type copy Hwnd` | `Copy`・`Capture`・`Send`・`Sync` | Win32 の `HWND` やストックオブジェクトなど、呼び出し側が所有権を持たない識別子ハンドル |
 | `extern type local Hdc` | 非 Copy・非 `Capture`・非 `Send`・非 `Sync`（`pinned` 効果を誘導） | Win32 `HDC`、OpenGL コンテキスト、COM STA ポインタなど、取得した OS スレッド以外から触れてはならないスレッド拘束ハンドル |
-| `extern type main Window` | 非 Copy・非 `Capture`・非 `Send`・非 `Sync`（`pinned` と `main_thread` 効果を誘導） | AppKit のウィンドウやビューなど、プロセスのメインスレッドからしか触れてはならないハンドル |
+| `extern type main Window` | 非 Copy・非 `Capture`・非 `Send`・非 `Sync`（`pinned` と `main_thread` 効果を誘導） | AppKit のウィンドウやビューなど、プロセスのメインスレッド以外から触れてはならない UI ハンドル |
 
-Objective-C の物体（`id`）は、不透明ハンドルの代わりに `extern class` で宣言します。値が強い参照を所有し、drop で release されます（[Objective-C 連携](./objective-c.md)）。
+なお、Objective-C のオブジェクト（`id`）は不透明ハンドルではなく `extern class` で宣言します。値は強参照を所有し、スコープ終了時の `Drop` で自動的に `objc_release` されます（[Objective-C 連携](./objective-c.md)）。
 
 `local` ハンドルを直接または間接に扱う関数にはコンパイラが自動的に `pinned` 効果を推論し、`tzroutine { ... }` や `Parallel.*` での別スレッド起動および一般クロージャへの格納を `E1013` で静的に禁止します（`Routine.with_locked_thread` や同期ロックヘルパー `Mutex.with_lock` 等には渡せます）。
 
 #### メインスレッド専用ハンドル（`extern type main`）
 
-`main` は `copy`・`local` と同じ規則の文脈キーワードです（`type` の直後にあり、同じ行に型名が続くときだけ修飾として読まれます。2 つを並べると `E0002` `extern_type_modifier_conflict`）。`main` ハンドル（`ref H` や `Maybe<H>` を含む）を直接または間接に扱う関数には、`pinned` に加えて `main_thread` 効果が推論されます。`main_thread` は `Routine.with_locked_thread` では止まりません。固定する先は呼び出した OS スレッドであり、`tzroutine` の中ではワーカースレッドだからです。
+`main` は `copy`・`local` と同じ位置規則を持つ文脈キーワードです（`type` の直後に置かれ、同一行に型名が続く場合のみ修飾子として解釈されます。複数の修飾子を並べると `E0002` `extern_type_modifier_conflict`）。`main` ハンドル（`ref H` や `Maybe<H>` を含む）を直接または間接に扱う関数には、`pinned` に加えて `main_thread` 効果が推論されます。`Routine.with_locked_thread` が固定する先は呼び出し元のワーカースレッドでありメインスレッドではないため、`main_thread` 効果は `with_locked_thread` で打ち消すことはできません。
 
-`main_thread` 効果を持つ関数を実行できる場所は次のとおりです。
+`main_thread` 効果を持つ関数を呼び出せる文脈は次の 3 種類に限定されます。
 
-| 場所 | スレッドの保証 |
+| 呼び出し文脈 | メインスレッド実行の保証方法 |
 | --- | --- |
-| 実行ファイルの `main`（トップレベルのコード）から直接の呼び出しでたどれる本体。`main` の中の `Routine.with_locked_thread`・`Mutex.with_lock` などのコールバックを含む | `main` はメインスレッドで実行される |
-| [`MainThread.post`・`MainThread.after`](../stdlib/sync/mainthread.md) に `Owned.function` で直接渡した関数 | メインスレッドで呼ばれる（検査なし） |
-| コールバック `extern` の関数引数、`FnPtr.of`、`export def`、`test`、`bench`、ライブラリ出力の `tsuzuri_main` | 入口のラッパーが実行時にスレッドを検査する |
+| 実行ファイルのエントリーポイント `main`（トップレベル式を含む）から直接呼び出しで到達する本体（`main` 直下の `Routine.with_locked_thread`・`Mutex.with_lock` 等の同期コールバックを含む） | プロセス起動時のメインスレッド上で実行されることが静的に確定 |
+| [`MainThread.post` / `MainThread.after`](../stdlib/sync/mainthread.md) に `Owned.function` リテラルで直接渡したクロージャ | メインディスパッチキュー上で実行されることが確定（実行時検査なし） |
+| `extern` 関数のコールバック引数、`FnPtr.of`、`export def`、`test`、`bench`、ライブラリ出力の `tsuzuri_main` | 境界ラッパーの入口で実行時にメインスレッドかどうかを検査 |
 
-入口の検査は、本体が `main_thread` 効果を持つラッパーにだけ入ります。メインスレッド以外から呼ばれると、標準エラーに `Tsuzuri runtime: a callback that uses main-thread handles was called on another thread` を書いてトラップします。
+入口の実行時スレッド検査は、本体が `main_thread` 効果を持つ境界ラッパーにのみ挿入されます。メインスレッド以外から呼ばれた場合は標準エラーに `Tsuzuri runtime: a callback that uses main-thread handles was called on another thread` を出力して即座にトラップします。
 
 ```tsuzuri
 extern type main Window
@@ -150,23 +150,23 @@ extern "show_window" def show_window :: ref Window -> unit
 @trusted
 extern "on_click" def on_click :: (i64 -> unit) -> unit
 
-// Window に触れるので main_thread 効果を持つ
+// Window を扱うため main_thread 効果が推論される
 def clicked :: i64 -> unit = \_button ->
     let window = make_window ()
     show_window (ref window)
 
 def main :: unit -> i32 = \() ->
-    // コールバックの位置: ラッパーが入口でメインスレッドかどうかを検査する
+    // 外部コールバック位置: 境界ラッパーの入口でスレッド検査が行われる
     on_click clicked
     0
 ```
 
-それ以外の場所は `E1013` で拒否されます。
+上記以外の文脈はコンパイル時に `E1013` で拒否されます。
 
-- **`main_thread_code_spawned`**: `tzroutine { ... }` の本体、`Routine.go`・`WaitGroup.go`・`ErrGroup.go`・`Routine.scope`・`Time.after_func`・`Context.after_func`・`Parallel.*` の関数引数で起動した場合（`tzroutine` の中の `Routine.with_locked_thread` を経由しても同じです）。
-- **`main_thread_function_value`**: それ以外の位置で関数値にした場合（変数への束縛、レコードへの格納、`Dyn.of` など）。
+- **`main_thread_code_spawned`**: `tzroutine { ... }` 本体や、`Routine.go`・`WaitGroup.go`・`ErrGroup.go`・`Routine.scope`・`Time.after_func`・`Context.after_func`・`Parallel.*` のコールバックで起動した場合（内部で `Routine.with_locked_thread` を併用しても同様に拒否されます）。
+- **`main_thread_function_value`**: 変数束縛、レコードフィールドへの格納、`Dyn.of` など、一般の第一級関数値として取り出した場合。
 
-同じ関数値に `pinned_code_spawned`・`pinned_function_value` が重ねて報告されることはありません。入口の検査は Apple のターゲットでだけ生成できます。検査が必要なプログラムを他のネイティブターゲットへビルドすると `E2002`（`platform_unsupported_api`）、WebAssembly では `E2000`（`wasm_main_thread_unsupported`）です。`main` ハンドルを `main` の本体でだけ使い、検査の必要な入口を持たないプログラムは、どのターゲットでもビルドできます。Objective-C のクラスには同じ意味の `extern class main` を使います（[Objective-C 連携](./objective-c.md)）。
+なお、これらの違反箇所に対して `pinned_code_spawned` や `pinned_function_value` が重複報告されることはありません。入口のスレッド検査コードは Apple ターゲット専用であり、検査ラッパーを要するプログラムを他のネイティブターゲット向けにビルドすると `E2002`（`platform_unsupported_api`）、WebAssembly 向けにビルドすると `E2000`（`wasm_main_thread_unsupported`）となります（`main` 本体からの直接呼び出しのみで完結し、入口検査ラッパーを生成しないコードは全ターゲットでビルド可能です）。Objective-C クラスに対しても同一の規則を持つ `extern class main` を指定できます（[Objective-C 連携](./objective-c.md)）。
 
 ネイティブターゲットでは、非 `Maybe` の `H` および `ref H` は常に非 Null ポインタであることが境界で検査され、`NULL` が渡されると即座に `null extern handle` トラップとなります。`NULL` を取り得る引数や戻り値には **`Maybe<H>`・`Maybe<ref H>`・`Maybe<ref Record>`** を使用します。これらはタグを持たない 1 ポインタ（8 バイト、`None` = `NULL`、`Some` = 非 `NULL`）にゼロコストで表現されます。
 
@@ -199,7 +199,7 @@ width (ref rect)
 
 #### 構造体の値渡しと値返し
 
-`@c_layout` レコード `R` を `ref` なしで `extern def` の引数に書くと C の構造体の値渡し（C の `T`）、結果に書くと値返しになります。`ref R` は `const T *`、`ref mut R` は `T *` です。`@c_layout` のないレコードは、`ref` の有無によらず正規化した一時構造体へのポインターのままです。`export def` は `@c_layout` のレコードもポインターで受け渡します。静的コールバックと `FnPtr<F>` の引数と結果には、`ref` の有無によらずレコードを書けません（スカラーとハンドルだけです。書くと `E1008`）。
+`@c_layout` レコード `R` を `ref` なしで `extern def` の引数または戻り値に指定すると、C 構造体の値渡し・値返し（C の `struct T` そのもの）として扱われます。ポインタ渡しを行う場合は、読み取り専用ポインタ `const T *` には `ref R`、書き込み可能ポインタ `T *` には `ref mut R` を指定します。なお、`@c_layout` を持たない通常レコードは `ref` の有無にかかわらず正規化済み一時構造体へのポインタ渡しとなり、`export def` も常にポインタ経由でレコードを受け渡します。静的コールバックおよび `FnPtr<F>` の引数・戻り値には `ref` の有無を問わずレコード型を指定できません（スカラーとハンドルのみ許可され、違反時は `E1008`）。
 
 ```tsuzuri
 @c_layout
@@ -213,21 +213,18 @@ record Point { x: i32, y: i32 }
 extern "PtInRect" def pt_in_rect :: ref Rect -> Point -> i32
 ```
 
-コンパイラはターゲットごとに C コンパイラ（Clang）と同じ分類を行います。
+コンパイラは各ネイティブターゲットのプラットフォーム ABI（Clang と同一の構造体分類規則）に従ってレジスタ割り当てとスタック配置を行います。
 
-| ターゲット | 引数 | 結果 |
+| ターゲット ABI | 値渡し引数の分類 | 値返し戻り値の分類 |
 | --- | --- | --- |
-| Windows x64（MSVC・MinGW） | 大きさが 1・2・4・8 バイトなら整数レジスター 1 つ（`{ f32, f32 }` も整数レジスター）。ほかは複写へのポインター | 同じ大きさなら整数レジスター。ほかは先頭の隠れた引数 |
-| AArch64（Windows・Linux・macOS） | 同じ浮動小数点型のフィールド 1〜4 個からなる構造体（HFA）は浮動小数点レジスター。ほかは 16 バイト以下なら整数レジスター、それより大きければ複写へのポインター | HFA は浮動小数点レジスター。ほかは 16 バイト以下なら整数レジスター、大きければ呼び出し側が渡す領域 |
-| System V x86-64（Linux） | 16 バイト以下で各フィールドが自然な整列にある構造体は、8 バイトごとの全部が残りのレジスターに収まるときに、8 バイトごとに整数レジスターか SSE レジスター。レジスターが足りない構造体は全体がスタックに回り（後ろのスカラーは残りのレジスターを使います）、ほか（`pack` でフィールドが整列から外れたものを含む）もスタック上の複写 | 同じ分類で `rax`・`rdx`・`xmm0`・`xmm1`。ほかは先頭の隠れた引数 |
+| Windows x64（MSVC / MinGW） | サイズが 1・2・4・8 バイトなら汎用整数レジスタ 1 本（`{ f32, f32 }` も整数レジスタにパック）。それ以外のサイズは呼び出し側が確保した一時複製へのポインタ | 1・2・4・8 バイトなら整数レジスタ `rax`。それ以外は第 1 引数の隠れた出力ポインタ |
+| AArch64（macOS / Linux / Windows） | 同一浮動小数点型の 1〜4 要素からなる同種浮動小数点集成体（HFA）は浮動小数点レジスタ。それ以外は 16 バイト以下なら整数レジスタ、16 バイト超なら一時複製へのポインタ | HFA は浮動小数点レジスタ、16 バイト以下は整数レジスタ、16 バイト超は間接結果レジスタ `x8` |
+| System V AMD64（Linux x64） | 16 バイト以下かつ全フィールドが自然境界に整列した構造体は 8 バイト単位（eightbyte）で汎用整数レジスタまたは SSE レジスタへ分類（全 eightbyte が残りレジスタに収まる場合のみレジスタ渡しとなり、不足時は構造体全体をスタック渡しにして後続スカラーに残りレジスタを開放）。16 バイト超や `pack` による非整列フィールドを含む構造体はスタック上の複製 | 同じ eightbyte 分類に従い `rax` / `rdx` / `xmm0` / `xmm1` で返却。収まらない構造体は先頭の隠れた出力ポインタ（`sret`） |
 
-- 引数は左から右へ評価され、メモリーで渡す構造体は呼び出しごと・引数ごとの新しい複写です。呼び出し先が書き換えても Tsuzuri の値は変わりません。
-- `FnPtr` や `ref ZString` のフィールドを持つ `@c_layout` レコードは入力専用で、結果にすると `E1008` です。
-- WebAssembly で到達した値渡しは `E1008`（`abi_native_only`）です（`ref R` は WebAssembly でも使えます）。x86-64 と AArch64 以外のターゲットは `E1008`（`abi_record_by_value_target`）です。`tsuzuri check` はターゲットを知らないので受け付け、誤りは `build` で報告されます。
-- リンク名のない `extern def` の C ヘッダーのプロトタイプは、値渡しを `tz_record_… f(tz_record_… arg0)` の形で出力します。
-- 高速バックエンド（`--backend fast`）は、そのターゲットでスカラー 1 つ（整数か浮動小数点数）に下がる構造体だけを値で受け渡します。表のほかの形（複数のレジスター、HFA、ポインター、隠れた引数）になる構造体は `E2002` で、既定の `--backend llvm` でビルドします。
-- 宣言が C 側の構造体と一致することは、ほかの `extern` と同じく宣言を書く人の責任です。可変長引数の関数と、16 バイト以上の整列を持つ構造体は扱いません。
-- **互換性**: 以前の版は `ref` のない `@c_layout` レコードも `const T *`（結果は先頭の out 引数）で受け渡していました。ポインターを取る C の関数の宣言は、引数を `ref R` に、out 引数を `ref mut R` に書き直します（[安定性と互換性ポリシー](./stability.md#c-abi-の既知の変更)）。
+- **評価順序と値セマンティクス**: 実引数は左から右へ評価され、メモリ経由で渡される構造体も呼び出しごと・引数ごとに独立した一時複製が作られるため、C 関数側が引数メモリを書き換えても呼び出し元の Tsuzuri 値は変化しません。
+- **入力専用フィールドとターゲット制約**: `FnPtr` や `ref ZString` フィールドを含む `@c_layout` レコードは入力専用であり、値返しの戻り値に指定すると `E1008` になります。また、値渡し・値返しに到達するコードを WebAssembly 向けにビルドすると `E1008`（`abi_native_only`。`ref R` は WebAssembly でも利用可能）、x86-64 / AArch64 以外のターゲットでは `E1008`（`abi_record_by_value_target`）となります（ターゲット非依存の `tsuzuri check` では受理され、`build` 時に検査されます）。
+- **ヘッダー出力と高速バックエンド**: リンク名なしの `extern def` に対して `--emit header` を実行すると、`tz_record_... f(tz_record_... arg0)` の値渡しプロトタイプが出力されます。なお、開発用の高速バックエンド（`--backend fast`）がサポートする値渡しは単一スカラー（整数または浮動小数点 1 個）へ下がる構造体に限られ、複数レジスタ・HFA・間接ポインタを伴う構造体は `E2002` となるため既定の `--backend llvm` を使用してください。可変長引数 C 関数および 16 バイト超のアライメントを要求する構造体は対象外です。
+- **旧仕様からの移行**: 旧仕様では `ref` なしの `@c_layout` レコードもポインタ（`const T *` および先頭 out 引数）として渡されていました。ポインタを受け取る C 関数を `ref` なしで宣言していた既存コードは、入力引数を `ref R`、出力引数を `ref mut R` に更新してください（[安定性と互換性ポリシー](./stability.md#c-abi-の既知の変更)）。
 
 ### `@trusted` とリンク入力
 
@@ -303,7 +300,7 @@ clang -O3 -flto=thin host.c add.bc -o host
 
 - **`--allocator host`**: ヒープ確保をホスト定義の `void *tsuzuri_host_alloc(uint64_t size, uint64_t align)`・`tsuzuri_host_free`・`tsuzuri_host_realloc`（`align` は常に `16`、先頭 16 バイトは内部サイズヘッダー）へ委譲します。複数の tzroutine や `Parallel.*` スレッドから同時に呼ばれ得るため、ホスト側でスレッドセーフに実装し、ホストへ返った所有バッファの解放には引き続き `tsuzuri_free` を使用してください。
 - **イベントループとブロッキング呼び出し**: `export def` の呼び出しは内部で起動したすべての tzroutine が完了するまでホストへ戻りません。GUI の UI スレッドやイベントループをブロックしたくない場合は、ホスト側のワーカースレッドから `tz_*` を呼び出します。また、tzroutine 内から `extern` を呼ぶとスケジューラは自動的に論理プロセッサ `P` を他スレッドへ譲渡可能にし、コールバックで再入した際は元の OS スレッド上で継続します。
-- **報告の出力先**: `--emit object` や `--emit shared` の出力を組み込んだホストでは、tzroutine ランタイムなどの報告はホストの標準エラーへ書かれ、標準エラーの行き先はホストが決めます。macOS の実行ファイルが行う unified logging への送信（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）は、object と共有ライブラリでは行いません。
+- **ランタイム報告の出力先**: `--emit object` や `--emit shared` の成果物をリンクしたホストアプリケーションでは、`tzroutine` ランタイム等のエラー報告はホストプロセスの標準エラー出力へそのまま書き込まれ、出力先の制御はホスト側に委ねられます。macOS 実行ファイルが備える Unified Logging への自動フォールバック（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）は、オブジェクトおよび共有ライブラリ出力では行われません。
 
 ## 関連項目
 

@@ -1,49 +1,49 @@
 # TensorCodec
 
-`TensorCodec` は、テンソルをファイルの形式（NumPy の `.npy`・`.npz`、Safetensors、CSV／TSV）のバイト列やテキストと相互に変換する opt-in 標準モジュールです。ファイルには触れず、`[ubyte]` と `utf8string` だけを扱う純粋な変換なので、パッケージ権限は不要で、WebAssembly でも import を足さずに動きます。ファイルの読み書きと読み取り専用のメモリーマップは [`TensorIO`](./tensor-io.md) が担当します（[`Json`](./json.md) と `File` の関係と同じです）。
+`TensorCodec` は、多次元配列 [`Tensor`](../numeric/tensor.md) と標準的な交換フォーマット（NumPy の `.npy` / `.npz`、Hugging Face の Safetensors、および CSV / TSV）の間でインメモリのバイト列（`[ubyte]`）や UTF-8 テキスト（`utf8string`）を相互変換する opt-in 標準モジュールです。ファイルシステムには直接触れず純粋なデータ変換のみを担うため、パッケージ権限は不要であり、ホスト import を持たない既定の WebAssembly（`wasm32` / `wasm64`）でもそのまま動作します。実ファイルの読み書きや読み取り専用メモリマップについては [`TensorIO`](./tensor-io.md) が担当します（[`Json`](./json.md) と [`File`](../sys/file.md) の役割分担と同じ設計です）。
 
-ソースコード中に `TensorCodec`（または型クラスの名前 `TensorElement`）が現れたときだけ、`Complex`・`Json`・[`Tensor`](../numeric/tensor.md)・`TensorElement` とともに読み込まれます。
+ソースコード中に `TensorCodec` または型クラス名 `TensorElement` が現れたときにのみ、`Complex`・`Json`・`Tensor`・`TensorElement` とともに自動ロードされます。
 
 ## 要点
 
-- `encode_npy` が書く `.npy` は、同じ配列に NumPy の `np.save` が書くファイルと**バイト単位で同じ**です。読む側は形式 1.0・2.0・3.0、little-endian・big-endian、行優先・列優先（Fortran 順）を受け付けます。
-- `.npz` は無圧縮（`np.savez`）と Deflate 圧縮（`np.savez_compressed`）の両方を読み書きします。Deflate／Inflate と CRC-32 は Tsuzuri だけで実装してあり、`deflate`・`inflate`・`crc32` として単独でも使えます。
-- 要素型は 14 個（`bool`、8〜64 bit の整数、`f16`・`f32`・`f64`、`Complex<f32>`・`Complex<f64>`）です。読む関数は**結果の型から要素型を決める**ので、型注釈を書きます。
-- 壊れた・切り詰められた・悪意のある入力は必ず `Result.Error` になります。入力によってトラップせず、入力が正当化する以上のメモリーを確保しません。`.npy` の `object`（pickle）dtype は読まず、何も評価しません。
-- 浮動小数点はビットをそのまま写すので、NaN の符号と payload、`-0.0`、非正規化数が変わりません。出力は target と最適化水準によらず同じです。
+- `TensorCodec.encode_npy` が出力する `.npy` バイト列は、同一配列に対して NumPy の `np.save` が出力するファイルと**バイト単位で完全に一致**します。デコード側は `.npy` フォーマットバージョン 1.0・2.0・3.0、リトルエンディアン / ビッグエンディアン、および行優先（C 順）/ 列優先（Fortran 順）のすべてを受理します。
+- `.npz` アーカイブは無圧縮（`np.savez` 互換）と DEFLATE 圧縮（`np.savez_compressed` 互換）の双方に対応します。RFC 1951 の純粋 Tsuzuri 実装による `deflate`・`inflate` および `crc32` は単独のユーティリティ関数としても利用できます。
+- サポートされる要素型は全 14 型（`bool`、8〜64 ビット符号付き/符号なし整数、`f16`・`f32`・`f64`、`Complex<f32>`・`Complex<f64>`）です。型付きデコード関数は**呼び出し文脈の期待型から要素型を決定**します。
+- 破損データ・途中切断・悪意ある過大サイズ宣言はすべて `Result.Error`（`TensorCodec.Error`）として安全に拒否され、入力データに起因する実行時トラップや過剰なメモリ確保は発生しません。また `.npy` の `object`（Python pickle）dtype は一切評価せず `UnsupportedDtype` として拒否します。
+- 浮動小数点値は IEEE 754 ビット表現をそのまま保存・復元するため、`NaN` の符号ビットやペイロード、`-0.0`、非正規化数も欠損なく保持されます。エンコード出力はターゲットや最適化レベルによらず決定論的に同一です。
 
-## 基本例
+## 基本的な使い方
 
 ```tsuzuri run=160%20[2,%202]%20[1.5,%202.5,%203.5,%204.5]%0Aexpected%20dtype%20int32,%20found%20float64
 let t = Tensor.of_array [2, 2] [1.5, 2.5, 3.5, 4.5]
 let bytes = Result.get (TensorCodec.encode_npy (Tensor.view t))
 
-// 読む側は、結果の型から要素型を決める。
+// デコード結果の型注釈から期待する要素型（f64）が決定される
 let decoded: Result<Tensor<f64>, TensorCodec.Error> = TensorCodec.decode_npy bytes
 let back = Result.get decoded
-let window = Tensor.view back
-do! IO.writeln $"{bytes.length} {Tensor.shape window} {Tensor.as_array back}"
+let view = Tensor.view back
+do! IO.writeln $"{bytes.length} {Tensor.shape view} {Tensor.as_array back}"
 
-// ファイルの dtype が違えば DtypeMismatch。
+// ファイル側の dtype と期待型が一致しない場合は DtypeMismatch となる
 let wrong: Result<Tensor<i32>, TensorCodec.Error> = TensorCodec.decode_npy bytes
 match wrong with
 | Result.Ok _ -> IO.writeln "ok"
 | Result.Error error -> IO.writeln (Display.display error)
 ```
 
-## 要素型と `TensorElement`
+## 対応要素型（`Dtype`）と型クラス `TensorElement`
 
-`union TensorCodec.Dtype = Bool | I8 | I16 | I32 | I64 | U8 | U16 | U32 | U64 | F16 | F32 | F64 | Complex64 | Complex128`（`Eq`・`Display`）がファイルの要素型です。
+格納データの要素型は判別共用体 `union TensorCodec.Dtype = Bool | I8 | I16 | I32 | I64 | U8 | U16 | U32 | U64 | F16 | F32 | F64 | Complex64 | Complex128`（`Eq`・`Display` 実装）で表されます。
 
-| Tsuzuri の型 | `Dtype` | `dtype_name` | `.npy` の型文字列 | Safetensors |
+| Tsuzuri の型 | `Dtype` ケース | `dtype_name` | `.npy` 型記述子 | Safetensors 表記 |
 | --- | --- | --- | --- | --- |
-| `bool` | `Bool` | `bool` | `\|b1` | `BOOL` |
-| `i8`／`i16`／`i32`／`i64` | `I8`〜`I64` | `int8`〜`int64` | `\|i1`、`<i2`、`<i4`、`<i8` | `I8`〜`I64` |
-| `i8u`／`i16u`／`i32u`／`i64u` | `U8`〜`U64` | `uint8`〜`uint64` | `\|u1`、`<u2`、`<u4`、`<u8` | `U8`〜`U64` |
-| `f16`／`f32`／`f64` | `F16`・`F32`・`F64` | `float16`〜`float64` | `<f2`、`<f4`、`<f8` | `F16`・`F32`・`F64` |
-| `Complex<f32>`／`Complex<f64>` | `Complex64`・`Complex128` | `complex64`・`complex128` | `<c8`、`<c16` | （書けない） |
+| `bool` | `Bool` | `"bool"` | `\|b1` | `"BOOL"` |
+| `i8` / `i16` / `i32` / `i64` | `I8` / `I16` / `I32` / `I64` | `"int8"`〜`"int64"` | `\|i1`, `<i2`, `<i4`, `<i8` | `"I8"`〜`"I64"` |
+| `i8u` / `i16u` / `i32u` / `i64u` | `U8` / `U16` / `U32` / `U64` | `"uint8"`〜`"uint64"` | `\|u1`, `<u2`, `<u4`, `<u8` | `"U8"`〜`"U64"` |
+| `f16` / `f32` / `f64` | `F16` / `F32` / `F64` | `"float16"`〜`"float64"` | `<f2`, `<f4`, `<f8` | `"F16"`, `"F32"`, `"F64"` |
+| `Complex<f32>` / `Complex<f64>` | `Complex64` / `Complex128` | `"complex64"` / `"complex128"` | `<c8`, `<c16` | （非対応） |
 
-要素型ごとの入口（`encode_npy_f64` のような関数）はありません。型クラス `TensorElement`（`std/TensorElement.tt`。利用者のコードでは `TensorElement.TensorElement<'a>` と書きます）の instance が要素型を決めます。
+要素型ごとの個別関数（`encode_npy_f64` 等）を設ける代わりに、opt-in 型クラス `TensorElement`（`std/TensorElement.tt`、ユーザーコードからの修飾名は `TensorElement.TensorElement<'a>`）によって多相的にディスパッチします。
 
 ```tsuzuri run=float32%2012
 def describe :: (TensorElement.TensorElement<'a>, Copy<'a>) => ref Tensor.View<'a> -> string
@@ -55,11 +55,11 @@ let t = Tensor.of_array [3] [1.0f32, 2.0f32, 3.0f32]
 describe (Tensor.view t)
 ```
 
-`TensorElement` の instance は上の 14 個だけで、**利用者は足せません**。メソッド `element_type` の結果 `TensorCodec.ElementType<'a>` が不透明なレコードで、`TensorCodec` の外では作れないからです（`E1022`）。[`TensorIO.view`](./tensor-io.md) はマップしたメモリーをその要素型として読むので、ポインターを持つ型が要素型になると安全でなくなります。メソッドは `element_type`・`to_le_bytes`・`of_le_bytes` の 3 つで、ふつうは直接呼ばず、このモジュールの関数を使います。
+`TensorElement` のインスタンスは上表の 14 型のみに固定されており、**ユーザー定義型に対する新規インスタンス追加は禁止（封印）**されています。これはクラスメソッド `element_type` の戻り値型 `TensorCodec.ElementType<'a>` がモジュール外から構築できない不透明レコード（`E1022`）になっているためであり、[`TensorIO.view`](./tensor-io.md) がメモリマップ領域を直接 `'a` として参照する際のメモリ安全性（ポインタや不正ビットパターンを含み得る型の排除）を静的に保証しています。なお、クラスメソッド `element_type`・`to_le_bytes`・`of_le_bytes` は内部変換用であり、通常のアプリケーションコードでは `TensorCodec` の公開関数を使用します。
 
-### `Raw`: 要素型を消したテンソル
+### 型消去表現 `TensorCodec.Raw`
 
-`record TensorCodec.Raw { dtype: Dtype, shape: [i64], data: [ubyte] }` は、dtype・形・行優先で little-endian の要素のバイト列です。dtype が実行時にしか分からないファイルを読むとき（`decode_npy_raw`）と、要素型の違うテンソルを 1 つのアーカイブにまとめるとき（`encode_npz`・`encode_safetensors` の入力）に使います。`data.length` が「形の積 × 要素の大きさ」に合わない `Raw` は、使う関数が `InvalidHeader` で拒否します。
+`record TensorCodec.Raw { dtype: Dtype, shape: [i64], data: [ubyte] }`（`Eq` 実装）は、要素型を実行時タグ `dtype` と行優先・リトルエンディアンの生バイト列 `data` として保持する型消去コンテナです。読み込み前にファイルの要素型が不明な場合（`decode_npy_raw`）や、要素型の異なる複数のテンソルを単一の `.npz` / Safetensors アーカイブへ格納する場合（`encode_npz` / `encode_safetensors`）に使用します。`data.length` が「`shape` の要素積 × 要素バイトサイズ」と一致しない不正な `Raw` は、利用時に `InvalidHeader` として拒否されます。
 
 ```tsuzuri run=int16%20[2]%20[1,%200,%202,%201]%0A[1,%20258]
 let t = Tensor.of_array [2] [1i16, 258i16]
@@ -69,13 +69,11 @@ let again: Result<Tensor<i16>, TensorCodec.Error> = TensorCodec.of_raw raw
 IO.writeln (Tensor.to_array (Result.get again))
 ```
 
-## `.npy`
+## `.npy` フォーマットの読み書きとヘッダー検査
 
-- **書く**: `encode_npy`（窓から）と `encode_npy_raw`。形式 1.0、little-endian、行優先で、辞書の後ろに先頭の軸の大きさが伸びるための予備、64 バイトの倍数までの空白、改行が続きます（`np.save` と同じ）。連続でない窓（転置・反転・間引き）は行優先に詰め直します。
-- **調べる**: `inspect_npy` は要素を読まずにヘッダーを検査し、`Header { dtype, shape, fortran_order, big_endian, data_offset }` を返します。
-- **読む**: `decode_npy`（要素型は結果の型から）と `decode_npy_raw`（dtype はファイルから）。結果は常に行優先・little-endian です。big-endian は要素ごと（複素数は実部・虚部ごと）にバイトを入れ替え、列優先は並べ替えます。データの後ろに余ったバイトは無視します。
-
-ヘッダーは、キー `descr`・`fortran_order`・`shape` がちょうど 1 回ずつ現れる辞書だけを受け付ける専用の解析器で読みます。`object`（pickle）・構造化 dtype・文字列・日時・その他の数値（`<f16`、`<c32` など）は `UnsupportedDtype` です。
+- **エンコード（`encode_npy` / `encode_npy_raw`）**: `.npy` バージョン 1.0（ヘッダー長が 65,535 バイトを超える場合のみ 2.0）、リトルエンディアン、行優先（C 順）で出力します。Python 辞書リテラルの直後に軸長追記用の余白と 64 バイト境界整列用の空白パディングおよび改行 `\n` を配置し、`np.save` と完全に同一のバイト列を生成します。非連続なストライドビュー（転置・スライス反転・間引き等）を渡した場合は自動的に行優先へ詰め直して出力します。
+- **ヘッダー検査（`inspect_npy`）**: 要素データを走査せずにヘッダーのみを解析し、`Header { dtype, shape, fortran_order, big_endian, data_offset }` を返します。
+- **デコード（`decode_npy` / `decode_npy_raw`）**: ビッグエンディアン入力は要素単位（複素数は実部・虚部単位）でバイトスワップし、列優先（`fortran_order = true`）入力は行優先へ転置・再配置したうえで返します（データ領域末尾の余剰バイトは無視されます）。ヘッダー解析にはコード実行を伴わない専用パーサーを用い、`descr`・`fortran_order`・`shape` の 3 キーが各 1 回ずつ現れる辞書のみを受理します（`object` pickle・構造体 dtype・文字列・日時・128 ビット浮動小数点等は `UnsupportedDtype`）。
 
 ```tsuzuri run=float64%20[2,%203]%20128%0Aint16%20[2]
 let t = Tensor.init [2, 3] (\i -> to_float i)
@@ -84,7 +82,6 @@ match TensorCodec.inspect_npy bytes with
 | Result.Ok header -> do! IO.writeln $"{TensorCodec.dtype_name header.dtype} {header.shape} {header.data_offset}"
 | Result.Error error -> do! IO.writeln (Display.display error)
 
-// dtype を知らずに読む。
 let small = Tensor.of_array [2] [7i16, 9i16]
 let unknown = Result.get (TensorCodec.encode_npy (Tensor.view small))
 match TensorCodec.decode_npy_raw unknown with
@@ -94,18 +91,18 @@ match TensorCodec.decode_npy_raw unknown with
 
 ## `.npz` と `Archive`
 
-`.npz` は、テンソル `x` を `x.npy` というファイルとして持つ ZIP アーカイブです。
+`.npz` は各テンソル `name` を `name.npy` エントリとして格納した ZIP アーカイブです。`TensorCodec` は `.npz` と Safetensors の双方を共通のランダムアクセス型 `TensorCodec.Archive` として読み取ります。
 
-- **書く**: `encode_npz`（無圧縮）、`encode_npz_compressed`（Deflate）、`encode_npz_with`（`NpzOptions { compress: bool, zip64: bool }`）。同じ入力からは常に同じバイト列で、時刻は 1980-01-01 00:00:00 の固定です（`np.savez` は現在時刻を書くので、アーカイブ全体は一致しません。中の `.npy` が一致します）。大きさや個数が従来の欄に収まらないときと `zip64: true` のときは ZIP64 の記録を書きます。空・重複・整形式でない名前は `InvalidArchive` です。
-- **読む**: `decode_npz` はバイト列を**受け取って所有し**（`File.read_bytes` の結果を複写せずに渡せます）、中央ディレクトリー（ZIP64 を含む）を検査した `Archive` を返します。テンソルは名前で取り出し、そのときに展開して大きさと CRC-32 を確かめます。
+- **`.npz` エンコード（`encode_npz` / `encode_npz_compressed` / `encode_npz_with`）**: 無圧縮（Stored）または DEFLATE 圧縮で出力します。決定論的出力を保証するため DOS タイムスタンプは `1980-01-01 00:00:00` に固定されており（`np.savez` は現在時刻を記録するため ZIP ヘッダーのみ異なりますが、格納される各 `.npy` ペイロードは一致します）、サイズやエントリ数が 32 ビット上限を超える場合や `NpzOptions { compress, zip64: true }` 指定時には自動的に ZIP64 レコードを出力します。空名・重複名・不正なパス文字を含むエントリ名は `InvalidArchive` になります。
+- **遅延展開付きの `Archive` デコード（`decode_npz`）**: アーカイブ全体のバイト配列を所有権ムーブで受け取り（`File.read_bytes` の結果をコピーなしで渡せます）、セントラルディレクトリ（ZIP64 対応）のみを検証して `Archive` を構築します。個々のテンソルの伸長・CRC-32 検証・デコードは `archive_get` または `archive_raw` で名前指定された時点でオンデマンドに実行されます。
 
-| 関数 | 説明 |
+| `Archive` 操作関数 | 説明 |
 | --- | --- |
-| `archive_names` | ファイルの順の名前（`.npz` では `.npy` を除く） |
-| `archive_get` | 結果の型の要素型でテンソルを取り出す。dtype が違えば `DtypeMismatch`、名前が無ければ `EntryNotFound` |
-| `archive_raw` | dtype を問わず `Raw` として取り出す |
-| `archive_inspect` | テンソルを作らずに dtype と形を返す。`data_offset` はアーカイブのバイト列の中での要素の位置（Deflate の要素は -1） |
-| `archive_metadata` | Safetensors の `__metadata__`（`.npz` では空） |
+| `archive_names` | 格納順に並んだテンソル名配列を返す（`.npz` では末尾の `.npy` 拡張子を除いた論理名） |
+| `archive_get` | 指定名のテンソルを期待型 `'a` としてデコードする（型不一致は `DtypeMismatch`、未登録名は `EntryNotFound`） |
+| `archive_raw` | 指定名のテンソルを要素型消去表現 `Raw` として取得する |
+| `archive_inspect` | 要素を展開・コピーせずに `Header`（`dtype`・`shape`・アーカイブ内 `data_offset`）を取得する（DEFLATE 圧縮エントリの `data_offset` は `-1`） |
+| `archive_metadata` | Safetensors の `__metadata__` キー・バリュー配列を返す（`.npz` アーカイブでは常に空配列 `[]`） |
 
 ```tsuzuri run=["weights",%20"labels"]%0A[1.5,%202.5]%20[7,%208,%209]%0Atrue
 let weights = Tensor.of_array [2] [1.5, 2.5]
@@ -123,32 +120,15 @@ do! IO.writeln $"{Tensor.to_array (Result.get first)} {Tensor.to_array (Result.g
 IO.writeln sizes
 ```
 
-暗号化・分割されたアーカイブ、範囲外や重なった位置、名前の重複、Deflate が広げられる倍率（1032 倍）を超える大きさの申告は `InvalidArchive`、展開の失敗と CRC-32 の不一致は `CorruptData`、Deflate 以外の圧縮は `UnsupportedCompression` です。
+暗号化アーカイブ・マルチディスク分割・範囲外オフセットやエントリ領域の重なり・エントリ名重複・DEFLATE の理論最大膨張率（1,032 倍）を超えるサイズ宣言（ZIP 爆弾）はすべて確保前に `InvalidArchive` で拒否され、ストリーム破損や CRC-32 不一致は `CorruptData`、DEFLATE 以外の圧縮方式は `UnsupportedCompression` となります。
 
-## Deflate・Inflate・CRC-32
+## Safetensors フォーマット
 
-生の DEFLATE（RFC 1951。zlib・gzip の包みなし。Python では `zlib.decompress(data, -15)` が読む形）です。
+Safetensors は「先頭 8 バイトのリトルエンディアン JSON ヘッダー長 + UTF-8 JSON ヘッダー（最大 100 MB） + 連続データバッファ」で構成されるゼロコピー指向のフォーマットです。
 
-- `deflate` は 32,768 バイトの窓の貪欲な一致と、ブロックごとに「無圧縮・固定符号・動的符号」のうち最小の形を選びます。出力は入力だけで決まります。
-- `inflate limit bytes` の `limit` は受け入れる出力の上限です。それを超える流れは `CorruptData` になり、出力の確保は上限（と入力の 1032 倍）を超えません。正しくない流れは `CorruptData`、途中で終わる流れは `TruncatedData` です。
-- `crc32` は ZIP・PNG・zlib の CRC-32 です。
-
-```tsuzuri run=true%20true%0A3421780262
-let text = Utf8String.to_bytes (Utf8String.repeat 100 u8"tensor ")
-let packed = TensorCodec.deflate text
-let back = Result.get (TensorCodec.inflate text.length packed)
-do! IO.writeln $"{packed.length < 40} {back == text}"
-IO.writeln (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
-```
-
-## Safetensors
-
-8 バイトのヘッダー長、JSON のヘッダー（`{"名前": {"dtype": "F32", "shape": [2, 3], "data_offsets": [0, 24]}, "__metadata__": {...}}`。100 MB まで）、バッファーの順のファイルです。
-
-- `decode_safetensors` はバイト列を受け取って所有し、`.npz` と同じ `Archive` を返します。ヘッダーは完全に検査します: `{` で始まる JSON のオブジェクトであること、キーの重複がないこと、各テンソルの dtype・形・位置がそろって大きさが合うこと、テンソルがバッファーを**隙間も重なりもなく**覆うこと。
-- `inspect_safetensors name bytes` は、バイト列を受け取らずに同じ検査をして、1 つのテンソルの dtype・形・位置を返します。
-- `encode_safetensors`・`encode_safetensors_with metadata tensors` は、要素の大きい型から（同じ型の中では名前の UTF-8 のバイト順に）並べて各テンソルを整列させ、ヘッダーを空白で 8 バイトの倍数にします。
-- 読み書きする dtype は `BOOL`・`U8`・`I8`・`I16`・`U16`・`F16`・`I32`・`U32`・`F32`・`F64`・`I64`・`U64` です。それ以外の名前（`BF16` など）は索引には残り、取り出すと `UnsupportedDtype` になります。複素数のテンソルは書けません。
+- **デコードとヘッダー検証（`decode_safetensors` / `inspect_safetensors`）**: JSON ヘッダーが `{` で始まるオブジェクトであること、重複キーがないこと、各エントリの `dtype`・`shape`・`data_offsets` が整合し、かつ全テンソルのデータ区間がデータバッファ全体を**隙間も重なりもなく被覆**していることを厳格に検査します。
+- **エンコード（`encode_safetensors` / `encode_safetensors_with`）**: 要素アライメントの大きい型から順（同一サイズ内ではテンソル名の UTF-8 辞書順）に配置し、JSON ヘッダー末尾を空白で 8 バイト境界にパディングして出力します。
+- **対応 `dtype`**: `BOOL`・`U8`・`I8`・`I16`・`U16`・`F16`・`I32`・`U32`・`F32`・`F64`・`I64`・`U64` の 12 種を読み書きします。`BF16` などの未対応 dtype を含むファイルも `Archive` のインデックス構築自体は成功し、該当エントリを取り出そうとした時点で `UnsupportedDtype` を返します（複素数テンソルの書き出しも `UnsupportedDtype` となります）。
 
 ```tsuzuri run=["w"]%20[("format",%20"pt")]%0Afloat32%20[2]%20true
 let t = Tensor.of_array [2] [1.0f32, 2.0f32]
@@ -160,12 +140,12 @@ do! IO.writeln $"{TensorCodec.archive_names archive} {TensorCodec.archive_metada
 IO.writeln $"{TensorCodec.dtype_name place.dtype} {place.shape} {aligned}"
 ```
 
-## CSV・TSV
+## CSV / TSV テキスト変換
 
-`record CsvOptions { delimiter: utf8string, skip_rows: i64, comment: utf8string }` が区切りを決めます。`csv ()` は `,` と `#` のコメント、`tsv ()` はタブと `#` です。`delimiter` が空なら、読むときは空白とタブの並び、書くときは空白 1 つを使います（NumPy の `loadtxt`・`savetxt` の既定）。
+区切り文字・先頭スキップ行数・行コメント開始文字列は `record CsvOptions { delimiter: utf8string, skip_rows: i64, comment: utf8string }` で指定します。既定設定として `TensorCodec.csv ()` はカンマ `,` 区切り・`#` コメント、`TensorCodec.tsv ()` はタブ `\t` 区切り・`#` コメントを返します（`delimiter` に空文字列 `u8""` を指定した場合は、NumPy の `loadtxt` / `savetxt` と同じく読み込み時は連続する空白・タブ、書き出し時は半角空白 1 文字として動作します）。
 
-- `encode_csv options view` は、2 階の窓を 1 行 1 行に、1 階の窓を 1 行 1 要素に、0 階の窓を 1 行に書き、各行を LF で終えます（3 階以上は `UnsupportedRank`）。要素は `Display` の表記で、整数と `f32`・`f64` は `decode_csv` と `np.loadtxt` が同じビットへ読み戻します（`nan`・`inf`・`-inf` を含む）。
-- `decode_csv options text` は、`Parse` が読める型（整数・浮動小数点・`bool`）の 2 階のテンソル（行, 列）を返します。行は LF で終わり（前の CR は無視）、先頭の `skip_rows` 行・コメント・空行を飛ばします。英字の大文字小文字は区別せず、`Infinity` も読みます。列の数が違う行・空のフィールド・値でないフィールドは `CsvParseError (行番号, 理由)` で、1 行もなければ形は `[0, 0]` です。
+- **書き出し（`encode_csv options view`）**: 2 次元ビューは行ごと、1 次元ビューは 1 行 1 要素、0 次元スカラービューは 1 行として LF（`\n`）改行で出力します（ランク 3 以上は `UnsupportedRank`）。整数および `f32` / `f64` の `Display` 出力は最短往復表現（`nan`・`inf`・`-inf` を含む）となるため、`decode_csv` や `np.loadtxt` でビット単位に元の値へ復元できます。
+- **読み込み（`decode_csv options text`）**: 型クラス `Parse<'a>` を満たす要素型（整数・浮動小数点数・`bool`）の 2 次元テンソル（形状 `[行数, 列数]`）へ変換します。CRLF / LF の双方に対応し、先頭 `skip_rows` 行・コメント部分・空行を除外したうえで解析します（`inf` / `Infinity` / `nan` は大文字・小文字非依存）。列数の不揃い・空セル・数値変換失敗は 1 始まりの行番号を伴う `CsvParseError (line, reason)` となり、有効データ行が 0 行の場合は形状 `[0, 0]` の空テンソルを返します。
 
 ```tsuzuri run=1.5,-2%0A0.25,inf%0A[2,%203]%20[1,%202,%203,%204,%205,%206]%0Aline%202:%20expected%202%20fields,%20found%201
 let t = Tensor.of_array [2, 2] [1.5, -2.0, 0.25, 1.0 / 0.0]
@@ -174,8 +154,8 @@ do! IO.write (Result.get (TensorCodec.encode_csv (TensorCodec.csv ()) (Tensor.vi
 let text = u8"# x,y,z\n1,2,3\n\n4, 5, 6 # last\n"
 let decoded: Result<Tensor<i64>, TensorCodec.Error> = TensorCodec.decode_csv (TensorCodec.csv ()) text
 let table = Result.get decoded
-let window = Tensor.view table
-do! IO.writeln $"{Tensor.shape window} {Tensor.as_array table}"
+let view = Tensor.view table
+do! IO.writeln $"{Tensor.shape view} {Tensor.as_array table}"
 
 let ragged: Result<Tensor<f64>, TensorCodec.Error> = TensorCodec.decode_csv (TensorCodec.tsv ()) u8"1\t2\n3\n"
 match ragged with
@@ -183,69 +163,113 @@ match ragged with
 | Result.Error error -> IO.writeln (Display.display error)
 ```
 
-## エラー
+## DEFLATE 圧縮・展開と CRC-32
 
-`union TensorCodec.Error`（`Eq`・`Display`）:
+zlib / gzip ラッパーを持たない生 DEFLATE ストリーム（RFC 1951、Python の `zlib.decompress(data, -15)` と互換）および IEEE 802.3 CRC-32 チェックサムを単独関数としても公開しています。
 
-| case | 意味 |
+- **`TensorCodec.deflate bytes`**: 32 KiB スライディングウィンドウの貪欲一致探索を行い、ブロックごとに「無圧縮・固定ハフマン・動的ハフマン」の中から最小ビット長の形式を選択して決定論的に圧縮します。
+- **`TensorCodec.inflate limit bytes`**: 出力バイト数の上限 `limit` を課して展開します。展開結果が `limit` を超える場合は途中で `CorruptData` として打ち切られ、上限（および入力長の 1,032 倍）を超えるメモリ確保は行いません。不正なビットストリームは `CorruptData`、終端ブロック到達前の途切れは `TruncatedData` となります。
+- **`TensorCodec.crc32 bytes`**: ZIP・PNG・gzip 標準の 32 ビット CRC-32 値を返します。
+
+```tsuzuri run=true%20true%0A3421780262
+let text = Utf8String.to_bytes (Utf8String.repeat 100 u8"tensor ")
+let packed = TensorCodec.deflate text
+let back = Result.get (TensorCodec.inflate text.length packed)
+do! IO.writeln $"{packed.length < 40} {back == text}"
+IO.writeln (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
+```
+
+## エラー型（`TensorCodec.Error`）
+
+| エラーケース | 発生条件 |
 | --- | --- |
-| `InvalidMagic` | 先頭がその形式のファイルではない |
-| `UnsupportedVersion (major, minor)` | `.npy` の形式の版が 1.0・2.0・3.0 以外 |
-| `InvalidHeader reason` | ヘッダーの内容が正しくない（`.npy` の辞書、Safetensors の JSON、食い違う `Raw`、書けない名前） |
-| `DtypeMismatch (expected, found)` | 求めた要素型とファイルの dtype が違う |
-| `UnsupportedDtype name` | 扱わない dtype（pickle・構造化・文字列・日時、Safetensors の `BF16`、複素数の書き出し） |
-| `TruncatedData` | ヘッダーの言う長さより前にデータが終わる |
-| `ShapeOverflow` | 形の積かバイト数が大きすぎる（2^62 以上） |
-| `EntryNotFound name` | アーカイブにその名前がない |
-| `UnsupportedCompression method` | `.npz` の要素が無圧縮でも Deflate でもない |
-| `CsvParseError (line, reason)` | テキストの表のその行が読めない |
-| `InvalidArchive reason` | ZIP の構造が正しくない、または書けない名前 |
-| `CorruptData reason` | Deflate の流れが壊れている、CRC-32 が合わない、展開後が申告より大きい |
-| `UnsupportedRank rank` | 3 階以上の窓は表の形にならない |
+| `InvalidMagic` | 先頭マジックバイトが対象フォーマットと一致しない |
+| `UnsupportedVersion (major, minor)` | `.npy` のフォーマットバージョンが `1.0`・`2.0`・`3.0` 以外 |
+| `InvalidHeader reason` | ヘッダー構文・スキーマの不正（`.npy` 辞書、Safetensors JSON、サイズ不整合な `Raw`、不正なテンソル名） |
+| `DtypeMismatch (expected, found)` | 型付きデコードで要求した要素型とファイル内の `dtype` が一致しない |
+| `UnsupportedDtype name` | 非対応の `dtype`（pickle・構造体・文字列・日時、Safetensors の `BF16`、複素数の Safetensors 書き出し等） |
+| `TruncatedData` | ヘッダーやブロックが要求するバイト数に達する前にデータが終了している |
+| `ShapeOverflow` | 形状の要素積または必要バイト数が上限（$2^{62}$ 以上）を超過している |
+| `EntryNotFound name` | `Archive` や Safetensors 内に指定された名前のテンソルが存在しない |
+| `UnsupportedCompression method` | `.npz` エントリの ZIP 圧縮方式が無圧縮（0）でも DEFLATE（8）でもない |
+| `CsvParseError (line, reason)` | CSV / TSV の指定行（1 始まり）で列数不一致または要素パース失敗が発生した |
+| `InvalidArchive reason` | ZIP アーカイブ構造の破損、オフセット重複、重複エントリ名、または上限超過の膨張率 |
+| `CorruptData reason` | DEFLATE ストリームの破損、`inflate` 上限超過、または CRC-32 チェックサム不一致 |
+| `UnsupportedRank rank` | ランク 3 以上のテンソルビューを CSV / TSV へ書き出そうとした |
 
 ## 引数の順序
 
-読む・変換する対象（窓、`Raw`、アーカイブ、バイト列、テキスト）が最後の引数です。名前・上限・オプションはその前に置きます: `archive_get name archive`、`inspect_safetensors name bytes`、`inflate limit bytes`、`encode_csv options view`、`decode_csv options text`、`encode_npz_with options tensors`、`encode_safetensors_with metadata tensors`（[標準ライブラリの規約](../conventions.md)）。
+[標準ライブラリの設計規約](../conventions.md)に従い、読み取り・変換の対象となるビュー・`Raw`・`Archive`・バイト配列・テキストが常に**最後の引数**となります。エントリ名・展開上限・各種オプションやメタデータはその前に置きます（例: `archive_get name archive`、`inspect_safetensors name bytes`、`inflate limit bytes`、`encode_csv options view`、`decode_csv options text`、`encode_npz_with options tensors`、`encode_safetensors_with metadata tensors`）。
 
-## 公開 API
+## 公開関数一覧（全 31 関数）
+
+### 1. 要素型クエリと型消去変換 `Raw`（6 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `TensorCodec.dtype_name` | `ref Dtype -> string` | NumPy の名前（`float64` など） |
-| `TensorCodec.dtype_size` | `ref Dtype -> i64` | 1 要素のバイト数 |
-| `TensorCodec.element_dtype` | `TensorElement<'a> => ref ['a] -> Dtype` | 配列の要素型の dtype（配列は読まない） |
-| `TensorCodec.dtype_of` | `TensorElement<'a> => ref Tensor.View<'a> -> Dtype` | 窓の要素型の dtype |
-| `TensorCodec.to_raw` | `(TensorElement<'a>, Copy<'a>) => ref Tensor.View<'a> -> Raw` | 窓を `Raw` へ複写 |
-| `TensorCodec.of_raw` | `TensorElement<'a> => ref Raw -> Result<Tensor<'a>, Error>` | `Raw` からテンソルを作る |
-| `TensorCodec.inspect_npy` | `ref [ubyte] -> Result<Header, Error>` | `.npy` のヘッダーを検査して返す |
-| `TensorCodec.decode_npy` | `TensorElement<'a> => ref [ubyte] -> Result<Tensor<'a>, Error>` | `.npy` を結果の型の要素型で読む |
-| `TensorCodec.decode_npy_raw` | `ref [ubyte] -> Result<Raw, Error>` | `.npy` をファイルの dtype のまま読む |
-| `TensorCodec.encode_npy` | `(TensorElement<'a>, Copy<'a>) => ref Tensor.View<'a> -> Result<[ubyte], Error>` | 窓を `.npy` にする |
-| `TensorCodec.encode_npy_raw` | `ref Raw -> Result<[ubyte], Error>` | `Raw` を `.npy` にする |
-| `TensorCodec.crc32` | `ref [ubyte] -> i32u` | CRC-32 |
-| `TensorCodec.inflate` | `own i64 -> ref [ubyte] -> Result<[ubyte], Error>` | 生の DEFLATE を、上限つきで展開 |
-| `TensorCodec.deflate` | `ref [ubyte] -> [ubyte]` | 生の DEFLATE に圧縮 |
-| `TensorCodec.decode_npz` | `own [ubyte] -> Result<Archive, Error>` | `.npz` の索引を読む |
-| `TensorCodec.decode_safetensors` | `own [ubyte] -> Result<Archive, Error>` | Safetensors の索引を読む |
-| `TensorCodec.archive_names` | `ref Archive -> [string]` | テンソルの名前 |
-| `TensorCodec.archive_metadata` | `ref Archive -> [(string * string)]` | Safetensors の `__metadata__` |
-| `TensorCodec.archive_inspect` | `ref string -> ref Archive -> Result<Header, Error>` | テンソルの dtype・形・位置 |
-| `TensorCodec.archive_raw` | `ref string -> ref Archive -> Result<Raw, Error>` | テンソルを `Raw` で取り出す |
-| `TensorCodec.archive_get` | `TensorElement<'a> => ref string -> ref Archive -> Result<Tensor<'a>, Error>` | テンソルを取り出す |
-| `TensorCodec.inspect_safetensors` | `ref string -> ref [ubyte] -> Result<Header, Error>` | Safetensors の 1 つのテンソルの dtype・形・位置 |
-| `TensorCodec.encode_safetensors_with` | `ref [(string * string)] -> ref [(string * Raw)] -> Result<[ubyte], Error>` | メタデータつきで Safetensors にする |
-| `TensorCodec.encode_safetensors` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | Safetensors にする |
-| `TensorCodec.encode_npz_with` | `own NpzOptions -> ref [(string * Raw)] -> Result<[ubyte], Error>` | オプションつきで `.npz` にする |
-| `TensorCodec.encode_npz` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 無圧縮の `.npz` にする |
-| `TensorCodec.encode_npz_compressed` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | Deflate の `.npz` にする |
-| `TensorCodec.csv` | `unit -> CsvOptions` | `,` 区切り、`#` コメント |
-| `TensorCodec.tsv` | `unit -> CsvOptions` | タブ区切り、`#` コメント |
-| `TensorCodec.encode_csv` | `Display<'a> => own CsvOptions -> ref Tensor.View<'a> -> Result<utf8string, Error>` | 窓をテキストの表にする |
-| `TensorCodec.decode_csv` | `Parse<'a> => own CsvOptions -> ref utf8string -> Result<Tensor<'a>, Error>` | テキストの表を 2 階のテンソルにする |
+| `TensorCodec.dtype_name` | `ref Dtype -> string` | NumPy 互換の型名文字列（`"float64"` 等）を返す |
+| `TensorCodec.dtype_size` | `ref Dtype -> i64` | 1 要素あたりのバイト数を返す |
+| `TensorCodec.element_dtype` | `TensorElement<'a> => ref ['a] -> Dtype` | 配列の要素型 `'a` に対応する `Dtype` を返す（配列の中身は走査しない） |
+| `TensorCodec.dtype_of` | `TensorElement<'a> => ref Tensor.View<'a> -> Dtype` | テンソルビューの要素型 `'a` に対応する `Dtype` を返す |
+| `TensorCodec.to_raw` | `(TensorElement<'a>, Copy<'a>) => ref Tensor.View<'a> -> Raw` | ビューを行優先・リトルエンディアンの型消去表現 `Raw` へコピー変換 |
+| `TensorCodec.of_raw` | `TensorElement<'a> => ref Raw -> Result<Tensor<'a>, Error>` | `Raw` を検証して期待型 `'a` の所有テンソルを構築 |
 
-## 制限
+### 2. `.npy` エンコード・デコード・ヘッダー検査（5 関数）
 
-- `.npy` の `object`（pickle）・構造化・文字列・日時の dtype、`f128` や 128 bit の整数は扱いません。
-- 対応する target（x86-64、arm64、wasm32、wasm64）はすべて little-endian です。big-endian のファイルは読めますが、書くのは little-endian だけです。
-- `encode_npz`・`decode_npz` はアーカイブ全体をメモリー上で扱います。メモリーに載せずに大きなファイルを読むには [`TensorIO.open_mmap_npy`](./tensor-io.md) を使います。
-- Deflate は貪欲な一致で、zlib の既定（遅延一致）とは出力が違います（どちらの出力も互いに読めます）。
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `TensorCodec.inspect_npy` | `ref [ubyte] -> Result<Header, Error>` | `.npy` のヘッダーのみを検証・解析して返す |
+| `TensorCodec.encode_npy` | `(TensorElement<'a>, Copy<'a>) => ref Tensor.View<'a> -> Result<[ubyte], Error>` | テンソルビューを `.npy` バイト配列へ符号化 |
+| `TensorCodec.encode_npy_raw` | `ref Raw -> Result<[ubyte], Error>` | 型消去表現 `Raw` を `.npy` バイト配列へ符号化 |
+| `TensorCodec.decode_npy` | `TensorElement<'a> => ref [ubyte] -> Result<Tensor<'a>, Error>` | `.npy` バイト配列を期待型 `'a` のテンソルへ復号 |
+| `TensorCodec.decode_npy_raw` | `ref [ubyte] -> Result<Raw, Error>` | `.npy` バイト配列をファイル側の `dtype` のまま `Raw` へ復号 |
+
+### 3. `.npz`・Safetensors・`Archive` 操作（13 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `TensorCodec.encode_npz` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 名前付きテンソル列を無圧縮 `.npz` バイト配列へ符号化 |
+| `TensorCodec.encode_npz_compressed` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 名前付きテンソル列を DEFLATE 圧縮 `.npz` バイト配列へ符号化 |
+| `TensorCodec.encode_npz_with` | `own NpzOptions -> ref [(string * Raw)] -> Result<[ubyte], Error>` | 圧縮有無・ZIP64 強制を指定して `.npz` へ符号化 |
+| `TensorCodec.decode_npz` | `own [ubyte] -> Result<Archive, Error>` | `.npz` バイト配列のセントラルディレクトリを検証して `Archive` を構築 |
+| `TensorCodec.encode_safetensors` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 名前付きテンソル列を Safetensors バイト配列へ符号化 |
+| `TensorCodec.encode_safetensors_with` | `ref [(string * string)] -> ref [(string * Raw)] -> Result<[ubyte], Error>` | `__metadata__` 付きで Safetensors バイト配列へ符号化 |
+| `TensorCodec.decode_safetensors` | `own [ubyte] -> Result<Archive, Error>` | Safetensors バイト配列のヘッダーと領域整合性を検証して `Archive` を構築 |
+| `TensorCodec.inspect_safetensors` | `ref string -> ref [ubyte] -> Result<Header, Error>` | Safetensors 内の単一テンソルの `Header` をバイト列借用のまま取得 |
+| `TensorCodec.archive_names` | `ref Archive -> [string]` | アーカイブ内の全テンソル名を格納順に取得 |
+| `TensorCodec.archive_metadata` | `ref Archive -> [(string * string)]` | Safetensors の `__metadata__` 一覧を取得（`.npz` では空配列） |
+| `TensorCodec.archive_inspect` | `ref string -> ref Archive -> Result<Header, Error>` | 指定名テンソルの `dtype`・`shape`・データオフセットを取得 |
+| `TensorCodec.archive_raw` | `ref string -> ref Archive -> Result<Raw, Error>` | 指定名テンソルを展開・検証して `Raw` として取得 |
+| `TensorCodec.archive_get` | `TensorElement<'a> => ref string -> ref Archive -> Result<Tensor<'a>, Error>` | 指定名テンソルを期待型 `'a` の所有テンソルとして取得 |
+
+### 4. CSV / TSV テキスト変換（4 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `TensorCodec.csv` | `unit -> CsvOptions` | カンマ `,` 区切り・`#` コメントの既定 CSV オプションを返す |
+| `TensorCodec.tsv` | `unit -> CsvOptions` | タブ `\t` 区切り・`#` コメントの既定 TSV オプションを返す |
+| `TensorCodec.encode_csv` | `Display<'a> => own CsvOptions -> ref Tensor.View<'a> -> Result<utf8string, Error>` | 0〜2 次元ビューを区切りテキスト（UTF-8）へ整形 |
+| `TensorCodec.decode_csv` | `Parse<'a> => own CsvOptions -> ref utf8string -> Result<Tensor<'a>, Error>` | 区切りテキストを解析して 2 次元テンソルへ変換 |
+
+### 5. DEFLATE 圧縮・展開・CRC-32（3 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `TensorCodec.deflate` | `ref [ubyte] -> [ubyte]` | バイト配列を生 DEFLATE ストリーム（RFC 1951）へ決定論的に圧縮 |
+| `TensorCodec.inflate` | `own i64 -> ref [ubyte] -> Result<[ubyte], Error>` | 出力サイズ上限 `limit` 付きで生 DEFLATE ストリームを展開 |
+| `TensorCodec.crc32` | `ref [ubyte] -> i32u` | バイト配列の IEEE 802.3 CRC-32 チェックサムを算出 |
+
+## 現在の制限事項
+
+- `.npy` の `object`（pickle）・構造体・文字列・日時 dtype、ならびに 128 ビット整数・`f128`・10 進浮動小数点型は対象外です。
+- Tsuzuri が対象とする全アーキテクチャ（x86-64・Arm64・`wasm32`・`wasm64`）に合わせて書き出しは常にリトルエンディアンで行われます（ビッグエンディアン `.npy` の読み込みには対応しています）。
+- `encode_npz` / `decode_npz` はアーカイブ全体のバイト列をメモリ上で扱います。大容量ファイルをヒープへ読み込まずに参照する場合は [`TensorIO.open_mmap_npy` / `open_mmap_safetensors`](./tensor-io.md) を使用してください。
+
+## 関連項目
+
+- [TensorIO](./tensor-io.md)
+- [Tensor](../numeric/tensor.md)
+- [Complex](../numeric/complex.md)
+- [Json](./json.md)
+- [Cbor](./cbor.md)
+- [標準ライブラリの設計規約と引数順序](../conventions.md)

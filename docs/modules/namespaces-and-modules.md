@@ -152,24 +152,24 @@ flowchart TD
 `std` で始まる名前空間（`namespace std` や `namespace std::Util`）は標準ライブラリ専用であり、ユーザーコードで宣言すると `E1011` になります。また、以下の標準ライブラリモジュール名は予約されており、**ルート直下のファイル名**・**ディレクトリパスの先頭要素**・**名前空間の先頭要素**には使用できません（`E1011`）。サブディレクトリ配下のファイル名（`Domain/Result.tz`）や第2階層以降の名前空間（`namespace App::Result`）には使用できます。
 
 ```text
-Alloc       Anchor      Arc         Arena       Array       Atomic
-Bench       BigInt      Cbor        Channel     Char        Complex
-Cond        Context     DataChannel Debug       Dir         Domain
-Dyn         Env         ErrGroup    Exception   ExternAddr  Fft
-File        FixedArray  FnPtr       Format      Gen         Gpu
-HashMap     HashSet     IO          Int         Json        Linalg
-List        MainThread  Map         Math        Matrix      MatrixView
-Maybe       Monoid      Monoids     Mutex       Net         ObjC
-Once        OnceValue   Os          Owned       Parallel    Path
-Polynomial  Process     Random      RandomTensorRc          ReceiveOnly
-Regex       RegexText   Result      Routine     RwMutex     Semaphore
-SendOnly    Seq         Set         Simd        Slice       String
-SyncMap     Tensor      TensorCodec TensorElementTensorIO    Test
-Text        Ticker      Time        Timer       Unicode     Utf8Char
-Utf8String  Vec         WaitGroup   ZString     ZUtf8String
+Alloc           Anchor          Arc             Arena           Array           Atomic
+Bench           BigInt          Cbor            Channel         Char            Complex
+Cond            Context         DataChannel     Debug           Dir             Domain
+Dyn             Env             ErrGroup        Exception       ExternAddr      Fft
+File            FixedArray      FnPtr           Format          Gen             Gpu
+HashMap         HashSet         IO              Int             Json            Linalg
+List            MainThread      Map             Math            Matrix          MatrixView
+Maybe           Monoid          Monoids         Mutex           Net             ObjC
+Once            OnceValue       Os              Owned           Parallel        Path
+Polynomial      Process         Random          RandomTensor    Rc              ReceiveOnly
+Regex           RegexText       Result          Routine         RwMutex         Semaphore
+SendOnly        Seq             Set             Simd            Slice           String
+SyncMap         Tensor          TensorCodec     TensorElement   TensorIO        Test
+Text            Ticker          Time            Timer           Unicode         Utf8Char
+Utf8String      Vec             WaitGroup       ZString         ZUtf8String
 ```
 
-`ObjC`（Objective-C 連携）・`Routine`・`FnPtr` などは、ソースファイルを持たない組み込みのモジュールです。
+なお、`ObjC`（[Objective-C 連携](../compiler/objective-c.md)）・`MainThread`・`Routine`・`FnPtr`・`Dyn`・`FixedArray` などは、`std/` 配下のソースファイルを持たずコンパイラが直接解決する組み込みモジュールです。
 
 > 補足: 旧バージョンに存在した `Task` および `Async` は予約から外れており、ユーザー定義のモジュール名・型名・名前空間として自由に使用できます。
 
