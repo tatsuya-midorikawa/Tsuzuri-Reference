@@ -105,6 +105,7 @@ $"pinned total={sum} procs_ok={procs_ok}"
 
 - スレッド固定はコールバックが返るまでのスコープに限定され、入れ子呼び出しにも対応しています（解除忘れが起きないスコープ設計）。
 - 固定先は呼び出し時点で実行中の OS スレッド（`tzroutine` 内ではスケジューラのワーカースレッド）であり、プロセスのメインスレッドへ移動するものではありません。macOS の AppKit などメインスレッド専用の API は `main` 本体やメインスレッドコールバックから呼び出し、`tzroutine` からは [`MainThread.post`](./mainthread.md) でディスパッチします。なお、`extern type main` / `extern class main` で宣言されたメインスレッド専用ハンドルは、`tzroutine` 内の `with_locked_thread` から触れた場合も `E1013`（`main_thread_code_spawned`）で静的に拒否されます（[ネイティブ連携と C ABI](../../compiler/native-interop.md#メインスレッド専用ハンドルextern-type-main)）。
+- Cocoa（Foundation・AppKit）のオブジェクトを扱う処理には、OS スレッドへの固定と autorelease pool を兼ねる [`ObjC.with_autorelease_pool`](../../compiler/objective-c.md#autorelease-poolobjcwith_autorelease_pool) を使用します。`with_locked_thread` で固定している間、`tzroutine` はワーカースレッドを手放さないため、その間に autorelease されたオブジェクトは固定を解いた後の最初の待機・`Routine.yield`・終了まで解放されません。
 - 固定中の `tzroutine` が待機に入るとその OS スレッドもスリープしますが、論理プロセッサ `P` は別スレッドへ引き渡されるため、`TSUZURI_MAXPROCS=1` であっても他の `tzroutine` の進行は妨げられません。
 
 ## WebAssembly での動作

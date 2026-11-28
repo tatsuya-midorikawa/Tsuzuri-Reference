@@ -122,7 +122,7 @@ def helper :: i64 -> i64 = \x -> unused_ext x
 
 なお、Objective-C のオブジェクト（`id`）は不透明ハンドルではなく `extern class` で宣言します。値は強参照を所有し、スコープ終了時の `Drop` で自動的に `objc_release` されます（[Objective-C 連携](./objective-c.md)）。
 
-`local` ハンドルを直接または間接に扱う関数にはコンパイラが自動的に `pinned` 効果を推論し、`tzroutine { ... }` や `Parallel.*` での別スレッド起動および一般クロージャへの格納を `E1013` で静的に禁止します（`Routine.with_locked_thread` や同期ロックヘルパー `Mutex.with_lock` 等には渡せます）。
+`local` ハンドルを直接または間接に扱う関数にはコンパイラが自動的に `pinned` 効果を推論し、`tzroutine { ... }` や `Parallel.*` での別スレッド起動および一般クロージャへの格納を `E1013` で静的に禁止します（`Routine.with_locked_thread`、Objective-C の autorelease pool を兼ねる `ObjC.with_autorelease_pool`、同期ロックヘルパー `Mutex.with_lock` 等には渡せます）。
 
 #### メインスレッド専用ハンドル（`extern type main`）
 
