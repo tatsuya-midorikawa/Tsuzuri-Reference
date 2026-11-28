@@ -4,6 +4,8 @@
 
 2 次元専用の固定ランク型および決定論的行列積については[`Matrix`](matrix.md)・[`MatrixView`](matrix-view.md)、ブラケット窓構文が用いるセレクタ型については[`Slice`](slice.md)を参照してください。
 
+テンソルのフーリエ変換については[`Fft`](fft.md)、データへの多項式の当てはめと求根については[`Polynomial`](polynomial.md)を参照してください。
+
 ## 要点
 
 - `Tensor<'a>`・`Tensor.View<'a>`・`Tensor.Mut<'a>` はいずれも非 `Copy` の不透明レコードであり、暗黙のバッファ複製を防ぎつつ借用検査（`E1012` / `E1013` / `E1014`）によってダングリング参照やデータ競合を静的に排除します。
@@ -372,6 +374,7 @@ $"out={scratch}"
 - [MatrixView](matrix-view.md)
 - [Math](math.md)
 - [Complex](complex.md)
+- [RandomTensor](random-tensor.md)
 - [型クラス](../../types/type-classes.md)
 - [借用と参照](../../ownership/borrowing.md)
 - [標準ライブラリの設計規約](../conventions.md)

@@ -137,6 +137,9 @@
 - [Matrix](./stdlib/numeric/matrix.md) — 行優先連続バッファを持つ 2 次元行列 `Matrix<'a>` の生成・変換・決定的行列積
 - [MatrixView](./stdlib/numeric/matrix-view.md) — コピーなしで部分行列・行・列・転置を参照または排他更新するビュー
 - [Tensor](./stdlib/numeric/tensor.md) — 任意次元配列 `Tensor<'a>` のブロードキャスト演算・軸操作・ビュー・インプレースカーネル
+- [RandomTensor](./stdlib/numeric/random-tensor.md) — 乱数のテンソル生成（16 の分布）、ディリクレ分布・多変量正規分布、並べ替えと重み付き抽出（opt-in）
+- [Fft](./stdlib/numeric/fft.md) — 任意長の高速フーリエ変換（複素・実数・N 次元）、繰り返し用の計画 `Fft.Plan<'a>`、並列バッチ変換
+- [Polynomial](./stdlib/numeric/polynomial.md) — 多項式の評価・四則演算・微積分・最小二乗フィッティング・求根、Chebyshev / Legendre 級数
 - [Simd](./stdlib/numeric/simd.md) — 128-bit / 256-bit 固定幅 SIMD ベクトル型のロード・ストア・レーン演算・水平リダクション
 - [Gpu](./stdlib/numeric/gpu.md) — WebGPU / Vulkan コンピュートカーネルのデバイス要求とデータ並列ディスパッチ（実験的）
 
@@ -177,13 +180,15 @@
 - [Os](./stdlib/sys/os.md) — OS 種別・アーキテクチャ判定および統一システムエラー型 `Os.Error`
 - [Process](./stdlib/sys/process.md) — 外部プロセスの起動、引数・環境変数・標準入出力パイプの制御と終了ステータス取得
 - [Time](./stdlib/sys/time.md) — 単調増加クロック、UTC システム時刻、時間単位定数、`tzroutine` 対応スリープ
-- [Random](./stdlib/sys/random.md) — OS 暗号論的乱数取得と、シード再現性を持つ純粋擬似乱数生成器 `Random.Pcg`
+- [Random](./stdlib/sys/random.md) — OS 暗号論的乱数取得と、シード再現性を持つ純粋擬似乱数生成器 `Random.Pcg`・`Random.Pcg64`（種の列 `SeedSequence`、独立なストリームの分岐、15 の確率分布）
 - [Net](./stdlib/sys/net.md) — IPv4 / IPv6 アドレス解析、DNS 名前解決、ノンブロッキング netpoller 統合の TCP / UDP ソケット
 
 ### データシリアライズ (`docs/stdlib/encoding/`)
 
 - [Json](./stdlib/encoding/json.md) — RFC 8259 準拠の JSON パーサー・シリアライザ、`Encode` / `Decode` 型クラス、ストリーミング処理
 - [Cbor](./stdlib/encoding/cbor.md) — RFC 8949 準拠のコンパクトなバイナリ表現 CBOR のエンコード・デコード
+- [TensorCodec](./stdlib/encoding/tensor-codec.md) — テンソルのファイル形式（NumPy の `.npy`・`.npz`、Safetensors、CSV）の純粋な変換、Deflate／Inflate、要素型の型クラス `TensorElement`
+- [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルのファイルの読み書きと、要素を複写しない読み取り専用のメモリーマップ
 
 ### テスト・プロパティ検証・ベンチマーク (`docs/stdlib/testing/`)
 
