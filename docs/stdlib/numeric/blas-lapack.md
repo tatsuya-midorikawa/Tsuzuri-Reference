@@ -139,7 +139,7 @@ match Lapack.eigh (ref va) with
 ## 効果と権限
 
 - 関数は `extern` の効果を持ちます。`pure def` から呼ぶと `E1029` です。
-- 権限は `ffi` です（[`tsuzuri audit`](../../compiler/cli.md) が、呼び出しの位置と `extern` の宣言を報告します）。宣言は `@trusted` です。
+- 権限は `ffi` です。`[capabilities]` で `ffi` を許可していないパッケージが `Blas`・`Lapack` の関数を参照すると `E1036` になります。[`tsuzuri audit`](../../compiler/cli.md) は、関数を参照した位置を `ffi` の使用として報告します（宣言は標準ライブラリのもので `@trusted` なので、パッケージの `extern` の行には出ません）。
 - tzroutine の中から呼ぶと、呼び出しの間、その OS スレッドはブロッキングの境界の中に入ります（ほかの `extern` と同じ）。ライブラリが内部で使うスレッドの数は、ライブラリの設定（`VECLIB_MAXIMUM_THREADS`・`OPENBLAS_NUM_THREADS` など）で決まります。
 
 ## 現在の制限事項
