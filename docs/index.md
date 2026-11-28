@@ -140,6 +140,7 @@
 - [RandomTensor](./stdlib/numeric/random-tensor.md) — 16 種の確率分布によるテンソル生成、ディリクレ分布・多変量正規分布、軸シャッフル・重み付き抽出
 - [Fft](./stdlib/numeric/fft.md) — 任意長の高速フーリエ変換（複素・実数・N 次元）、事前計算プラン `Fft.Plan<'a>`、マルチコア並列変換
 - [Polynomial](./stdlib/numeric/polynomial.md) — 多項式の評価・四則演算・微積分・最小二乗フィッティング・求根、チェビシェフ / ルジャンドル級数
+- [Blas / Lapack](./stdlib/numeric/blas-lapack.md) — プログラムがリンクする外部の BLAS・LAPACK を呼ぶ明示バックエンド（`gemm`・`gesv`・`potrf`・`gesdd`・`syevd`。ネイティブ専用）
 - [Simd](./stdlib/numeric/simd.md) — 128-bit / 256-bit 固定幅 SIMD ベクトル型のロード・ストア・レーン演算・水平リダクション
 - [Gpu](./stdlib/numeric/gpu.md) — WebGPU / Vulkan コンピュートカーネルのデバイス要求とデータ並列ディスパッチ（実験的）
 

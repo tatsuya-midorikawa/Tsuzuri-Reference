@@ -24,6 +24,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 | `bool` | `int32_t` | 入力は `0` が `false`、非ゼロが `true`。戻り値は `0` または `1` |
 | `unit`（戻り値のみ） | `void` | `export def` は `unit` 引数を取れない（`E1008`）。引数なしの `export def f :: i64` は `int64_t tz_f(void)` となり、`extern def` の `unit` 引数は C 側で省略される |
 | 共有借用バッファ（`ref [i64]`・`ref [f64]`・`ref [ubyte]`・`ref string`・`ref utf8string`） | `const T *arg_ptr, int64_t arg_len` | 呼び出し中のみ読み取り（複製も解放もしない）。`extern` では `@count` で長さ型を変更可能 |
+| ネイティブの数値配列（`ref [i8]`・`ref [i16]`・`ref [i32]`・`ref [i16u]`・`ref [i32u]`・`ref [i64u]`・`ref [f32]`） | `const T *arg_ptr, int64_t arg_len`（`T` は `int8_t`・`int16_t`・`int32_t`・`uint16_t`・`uint32_t`・`uint64_t`・`float`） | `export def` と `extern def` の入力。ネイティブ専用で、WebAssembly は `E1008`（`abi_native_only`）。`extern def` は `Complex<f32>`・`Complex<f64>` の配列と可変の配列も渡せる（[数値バッファ](#数値バッファblaslapackfftw-との接続)） |
 | 所有戻り値（配列・`string`・`utf8string`） | 先頭引数 `tsuzuri_*_buffer *out`、戻り値 `void` | `{ ptr, len }` を書き込む。使用後はホストが `tsuzuri_free(out.ptr)` で解放 |
 | スカラーレコード | 入力は `const tz_record_* *`、戻り値は先頭 out ポインタ | フィールドは宣言順に並び、狭い整数や `bool` は 32 bit に正規化 |
 | `@c_layout` レコード | `extern def` の `ref` なしは C 構造体の値渡し・値返し（`tz_record_*`）。`ref R` は `const tz_record_* *`、`ref mut R` は `tz_record_* *`。`export def` は入力が `const tz_record_* *`、戻り値が先頭 out ポインタ | C の構造体とバイト単位で一致するフィールド型・アライメント・パディング |
@@ -174,10 +175,47 @@ def main :: unit -> i32 = \() ->
 
 ネイティブの `extern def` ではさらに以下の C 連携機能を利用できます。
 
-- **入出力引数（`ref mut`）**: スカラー・レコード・`copy` ハンドルの `ref mut` は一時領域へのコピーのポインタを渡して呼び出し後に書き戻します。可変スライス `ref mut [T]`（`i64`・`f64`・`ubyte`・`i16u`・`i32`・`i32u`）は排他借用のもとでゼロコピーの書き込みポインタと長さを渡します。
+- **入出力引数（`ref mut`）**: スカラー・レコード・`copy` ハンドルの `ref mut` は一時領域へのコピーのポインタを渡して呼び出し後に書き戻します。可変スライス `ref mut [T]`・`ref mut [T..]`（`T` はすべての数値型と `Complex<f32>`・`Complex<f64>`。[数値バッファ](#数値バッファblaslapackfftw-との接続)）は排他借用のもとでゼロコピーの書き込みポインタと長さを渡します。
 - **長さ引数の型指定（`@count`）**: `@count(1, i32u)` のように指定すると、1 始まりの引数番号のスライス・文字列バッファに付随する長さ引数を `i32`・`i32u`・`i64`・`i64u` に合わせるか、`none` で省略できます。
 - **NUL 終端 UTF-16 文字列（`ZString`）**: `LPCWSTR`（`const uint16_t *`）を要求する API には `ref ZString` または `Maybe<ref ZString>` を渡せます（リテラルからは `ZString.literal "text"` でヒープ確保なしに生成可能）。
 - **静的コールバックと `FnPtr` / `Anchor`**: `extern` の引数にスカラー・ハンドルを入出力とする関数型を書くと、型パラメーターを持たないトップレベル関数を C 関数ポインタとして渡せます。関数ポインタ自体を構造体フィールド等で保持する場合は [`FnPtr.of`](../stdlib/memory/fnptr.md)、コールバック内から Tsuzuri 側の状態へ安全にアクセスする場合は [`Anchor`](../stdlib/memory/anchor.md) を使用します。`main` が終了した後にホストスレッドからコールバックが呼ばれた場合は未定義動作に陥らず即座にフェイルファストで停止します。
+
+### 数値バッファ（BLAS・LAPACK・FFTW との接続）
+
+ネイティブの `extern def` は、数値の配列を写さずに C の関数へ渡します。C の関数が受け取るのは、配列の要素の領域の先頭のポインターと要素の数です。
+
+| 引数の型 | 要素型 `T` | C の引数 |
+| --- | --- | --- |
+| `ref [T]`（共有借用） | `i8`・`i16`・`i32`・`i64`・`ubyte`・`i16u`・`i32u`・`i64u`・`f32`・`f64`・`Complex<f32>`・`Complex<f64>` | `const C *arg_ptr, <長さ> arg_len` |
+| `ref mut [T]`・`ref mut [T..]`（排他借用） | 同じ 12 種類 | `C *arg_ptr, <長さ> arg_len` |
+
+- 要素の C の型は、同じ幅の `int8_t`〜`uint64_t`・`float`・`double` です。`bool`・`char`・`f16`・`i128`、標準でないレコード、入れ子の配列は要素にできません（`E1008`）。
+- **複素数**: `Complex<f32>`・`Complex<f64>`（標準の [`Complex`](../stdlib/numeric/complex.md) に限ります）の要素は、実部・虚部の順に並んだ 2 つの `float`・`double` です（大きさ 8・16 バイト、アライメント 4・8 バイト）。C99 の `float _Complex`・`double _Complex`、CBLAS・LAPACK・FFTW の複素数の配列と同じ配置です。生成ヘッダーは `const float *`・`const double *` と書き、長さは複素数の個数です。複素数 1 個を渡す引数（CBLAS の `const void *alpha`）は `ref Complex<f64>` と書きます。
+- **窓**: 排他スライス `ref mut values[start..<end]` は配列の一部だけを渡します。C の関数が書いた値は、戻った後の配列にそのまま現れます（書き戻しの複写はありません）。
+- **長さを取らない関数**: `@count(位置, none)` を付けると、長さの引数を渡しません。CBLAS のように、大きさを別の整数の引数で受け取る関数の宣言に使います。C の関数が読み書きする範囲が配列に収まることは、宣言と呼び出しを書く人の責任です（`@trusted`）。長さを検査する Tsuzuri の関数で包むと安全に公開できます。
+- バッファの戻り値は、従来どおり `[i64]`・`[f64]`・`[ubyte]`・`string`・`utf8string` です。
+
+```tsuzuri
+// void cblas_dgemm(CBLAS_ORDER, CBLAS_TRANSPOSE, CBLAS_TRANSPOSE, int M, int N, int K, double alpha,
+//                  const double *A, int lda, const double *B, int ldb, double beta, double *C, int ldc);
+@trusted
+@count(8, none)
+@count(10, none)
+@count(13, none)
+extern "cblas_dgemm" def dgemm :: i32 -> i32 -> i32 -> i32 -> i32 -> i32 -> f64 -> ref [f64] -> i32 -> ref [f64] -> i32 -> f64 -> ref mut [f64..] -> i32 -> unit
+
+// 2 x 3 と 3 x 2 の行優先の行列の積。大きさを確かめてから呼び出します。
+def product :: ref [f64] -> ref [f64] -> [f64]
+fn product a b =
+    assert (a.length == 6 && b.length == 6)
+    let mut c = [0.0, 0.0, 0.0, 0.0]
+    dgemm 101i32 111i32 111i32 2i32 2i32 3i32 1.0 a 3i32 b 2i32 0.0 (ref mut c) 2i32
+    c
+```
+
+行列積と主な分解には、この仕組みの上に用意された標準モジュール [`Blas` / `Lapack`](../stdlib/numeric/blas-lapack.md) を使えます。
+
+`export def` は、ネイティブ環境で、すべての数値型（`Complex` を除く）の配列を共有借用の引数として受け取ります。ホストの配列を写さずに借用し、入口で `NULL`・長さ・要素のアライメントを検査します。可変の配列、`Complex` の配列、新しい要素型の配列の戻り値は `export def` に書けません（`E1008`）。
 
 ### C 構造体レイアウト（`@c_layout`）とメモリビュー（`extern view`）
 
@@ -282,6 +320,8 @@ tsuzuri build quote --emit bindings-cpp --trap-mode return -o quote.hpp
 | `bindings-cs` | C#（.NET 8 以降、`AllowUnsafeBlocks`） | `[LibraryImport]` と `ReadOnlySpan<T>` によるゼロコピー入力、所有結果は `SafeHandle` 派生クラス（`OwnedBuffer<T>`・`OwnedString`）で自動 `tsuzuri_free` |
 | `bindings-py` | Python 3（標準 `ctypes`） | 整数範囲と UTF-8 妥当性を事前検査し、所有結果は `str` / `bytes` / `array.array` へ複製して即座に `tsuzuri_free` |
 | `bindings-cpp` | C++20（生成した `.h` を併用） | `tsuzuri::<name>` 名前空間の `inline` 関数、`std::span` / `std::u16string_view` / `std::string_view` 入力、ムーブ専用 RAII バッファ（デストラクタで自動 `tsuzuri_free`） |
+
+数値の配列の引数（`ref [i8]`〜`ref [i64u]`・`ref [f32]`・`ref [f64]`）は、C# では `ReadOnlySpan<sbyte>`〜`ReadOnlySpan<ulong>`・`ReadOnlySpan<float>`・`ReadOnlySpan<double>`、C++ では `std::span<const T>`、Python では数値の列か同じ要素型のバッファ（`array.array`・`memoryview`）になります。Python は、要素型の違うバッファを `TypeError`、範囲外の整数を `OverflowError` にし、黙って変換しません。
 
 ライブラリとバインディングの双方に `--trap-mode return` を付与すると、`tsuzuri_try_<name>` が使用され、Tsuzuri 内のゼロ除算や境界外アクセスでホストプロセス全体が終了する代わりに各言語の例外（`TsuzuriTrapException` / `TsuzuriTrap` / `tsuzuri::<name>::trap_error`）へ安全に変換されます。
 
