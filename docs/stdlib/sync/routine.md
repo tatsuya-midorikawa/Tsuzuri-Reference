@@ -104,7 +104,7 @@ $"pinned total={sum} procs_ok={procs_ok}"
 ```
 
 - スレッド固定はコールバックが返るまでのスコープに限定され、入れ子呼び出しにも対応しています（解除忘れが起きないスコープ設計）。
-- 固定する先は呼び出した OS スレッドです。`tzroutine` の中ではワーカースレッドであり、プロセスのメインスレッドへは移しません。メインスレッドでしか呼べない API（macOS の AppKit など）は `main` かメインスレッドが呼ぶコールバックの中で呼び、`tzroutine` からは [`MainThread.post`](./mainthread.md) で処理をメインスレッドへ戻します。メインスレッド専用のハンドルは `extern type main`・`extern class main` で宣言すると、`tzroutine` の中の `with_locked_thread` で触れるコードも `E1013`（`main_thread_code_spawned`）としてコンパイル時に拒否されます（[ネイティブ連携](../../compiler/native-interop.md)）。
+- 固定先は呼び出し時点で実行中の OS スレッド（`tzroutine` 内ではスケジューラのワーカースレッド）であり、プロセスのメインスレッドへ移動するものではありません。macOS の AppKit などメインスレッド専用の API は `main` 本体やメインスレッドコールバックから呼び出し、`tzroutine` からは [`MainThread.post`](./mainthread.md) でディスパッチします。なお、`extern type main` / `extern class main` で宣言されたメインスレッド専用ハンドルは、`tzroutine` 内の `with_locked_thread` から触れた場合も `E1013`（`main_thread_code_spawned`）で静的に拒否されます（[ネイティブ連携と C ABI](../../compiler/native-interop.md#メインスレッド専用ハンドルextern-type-main)）。
 - 固定中の `tzroutine` が待機に入るとその OS スレッドもスリープしますが、論理プロセッサ `P` は別スレッドへ引き渡されるため、`TSUZURI_MAXPROCS=1` であっても他の `tzroutine` の進行は妨げられません。
 
 ## WebAssembly での動作

@@ -1,18 +1,36 @@
 # RandomTensor
 
-`RandomTensor` は、乱数の [Tensor](./tensor.md) を一度に作る関数、多変量分布（ディリクレ分布・多変量正規分布）、ランダムな並べ替えと重み付きの抽出を提供する opt-in の標準モジュールです。乱数の源は [Random](../sys/random.md) の 64 ビット生成器 `Random.Pcg64` で、どの関数も生成器を値で受け取り、結果と次に使う生成器を返します。暗黙のグローバル乱数状態は存在しません。
+`RandomTensor` は、16 種類のスカラー確率分布に基づく多次元 [`Tensor`](./tensor.md) の一括生成、多変量確率分布（ディリクレ分布・多変量正規分布）、ランダム順列生成・軸に沿ったシャッフル、および重み付きサンプリングを提供する opt-in 標準モジュールです。乱数源には [`Random`](../sys/random.md) モジュールの 64 ビット擬似乱数生成器 `Random.Pcg64` を用い、すべての関数が生成器を値で受け取って生成結果とともに進行後の生成器状態を返します。暗黙のグローバル乱数状態は存在しません。
 
-ソースが `RandomTensor` という名前を書いたときだけ読み込まれ、そのとき `Tensor` と `Linalg`（`multivariate_normal` の Cholesky 分解とエラー型に使います）も読み込まれます。常時読み込まれる `Random` は `Tensor` を参照しないので、`RandomTensor` を使わないプログラムの型検査と生成コードは変わりません。権限は不要で、既定の `wasm32` でも使用できます。
+ソースコード中に `RandomTensor` 識別子が現れたときにのみ、`Tensor` および `Linalg`（`multivariate_normal` のコレスキー分解とエラー型に使用）とともに自動ロードされます。常時ロードされる `Random` 自体は `Tensor` に依存しないため、`RandomTensor` を使わないプログラムの型検査速度やバイナリサイズには影響しません。パッケージ権限は一切不要であり、ネイティブと既定の `wasm32` / `wasm64` の全環境で動作します。
 
 ## 要点
 
-- 生成関数は「分布のパラメータ、形状、生成器」の順に引数を取り、`(テンソル * 次の生成器)` を返します。
-- テンソルは、`Random` の同じ名前のスカラー関数を行優先の順に 1 要素につき 1 回呼んだ結果とビット単位で同じです。2 回に分けて作っても、1 回で作っても同じ列になります。
-- 同じ種からは、ネイティブと `wasm32`、`-O0` と `-O3` のどれでもビット単位に同じテンソルが出ます。
-- 不正な分布パラメータは、形状に要素がなくてもトラップします。数学的な失敗（共分散が正定値でないなど）は `Result` で返します。
-- `shuffle_axis` だけが書き込み窓 `Tensor.Mut` をその場で書き換えます。ほかの関数はすべて `pure def` です。
+- 分布テンソル生成関数は「分布パラメータ → 出力形状 `shape` → 生成器 `Random.Pcg64`」の順に引数を取り、`(Tensor * Random.Pcg64)` のタプルを返します。
+- 各要素は [`Random`](../sys/random.md#確率分布) の対応するスカラー分布関数を行優先（C 順）で 1 要素ずつ呼び出した結果と**ビット単位で完全に一致**します。大きなテンソルを 1 回で生成しても、前半・後半の 2 回に分割して生成しても同一の乱数列になります。
+- 同一シードからは、ネイティブと WebAssembly、`-O0` と `-O3` のすべてにおいてビット単位で同一のテンソルが生成されます。
+- 定義域外の分布パラメータや負の軸長は、要素数が `0` の空形状であっても乱数消費前に即座にトラップします。一方、共分散行列が対称正定値でない等の数値代数上のエラーは `Result.Error`（`Linalg.Error`）として返却されます。
+- 可変ビュー `Tensor.Mut` をインプレースで書き換える `shuffle_axis` を除き、全公開関数は `pure def` です。
 
-## テンソルの生成
+## 引数の順序
+
+[標準ライブラリの設計規約](../conventions.md)に従い、関数が読み取って状態を進める対象、または書き換え・抽出の対象となるコレクションが常に**最後の引数**となります。
+
+- **分布テンソル生成関数・多変量分布・`permutation`**: 状態を進める `Random.Pcg64` が最後の引数です（例: `RandomTensor.normal loc scale shape rng`）。
+- **`shuffle_axis axis rng target`**: インプレースで並べ替える可変ビュー `ref mut Tensor.Mut<'a>` が最後の引数です。
+- **`choice_weighted count replace weights rng source`**: 抽出元の読み取りビュー `ref Tensor.View<'a>` が最後の引数です。
+
+```tsuzuri run=[3]
+def main :: unit -> i32 = \() ->
+    let (samples, _) = Random.pcg64 42i64u |> RandomTensor.standard_normal [3]
+    let view = Tensor.view (ref samples)
+    do! IO.writeln $"{Tensor.shape (ref view)}"
+    0
+```
+
+## 確率分布テンソルの一括生成
+
+連続分布は `Tensor<f64>`、離散整数分布（`integers`・`binomial`・`poisson`・`geometric`）は `Tensor<i64>`、`bernoulli` は `Tensor<bool>` を返します。形状配列 `shape` に `[]` を渡すと 1 要素のスカラーテンソル（ランク 0）、長さ `0` の軸を含む形状を渡すと生成器を進めずに空テンソルを返します（負の軸長や要素積の `i64` オーバーフローはトラップ）。
 
 ```tsuzuri run=[-0.135,%200.394,%200.645,%20-0.664,%201.975,%200.86]%0A[3,%202,%204,%201,%205,%204,%205,%203]%0A[5,%200,%201,%203,%204,%202]
 def main :: unit -> i32 = \() ->
@@ -27,32 +45,7 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-連続分布は `Tensor<f64>`、`integers`・`binomial`・`poisson`・`geometric` は `Tensor<i64>`、`bernoulli` は `Tensor<bool>` を返します。形状は `own [i64]` で、`[]` は 1 要素のランク 0 のテンソル、要素数が 0 の形状は乱数を引かずに空のテンソルを返します。負の軸長はトラップします。
-
-| 関数 | 分布 | 対応するスカラー関数 |
-| --- | --- | --- |
-| `uniform low high` | `[low, high)` の一様分布 | `Random.pcg64_uniform` |
-| `standard_normal` | 標準正規分布 | `Random.pcg64_standard_normal` |
-| `normal loc scale` | 正規分布 | `Random.pcg64_normal` |
-| `exponential scale` | 指数分布 | `Random.pcg64_exponential` |
-| `gamma k scale` | ガンマ分布（形状 `k`） | `Random.pcg64_gamma` |
-| `beta a b` | ベータ分布 | `Random.pcg64_beta` |
-| `chisquare df` | カイ二乗分布 | `Random.pcg64_chisquare` |
-| `laplace loc scale` | ラプラス分布 | `Random.pcg64_laplace` |
-| `lognormal mean sigma` | 対数正規分布 | `Random.pcg64_lognormal` |
-| `standard_t df` | スチューデントの t 分布 | `Random.pcg64_standard_t` |
-| `f_dist dfnum dfden` | F 分布 | `Random.pcg64_f_dist` |
-| `integers low high` | `[low, high)` の整数 | `Random.pcg64_next_i64_range` |
-| `bernoulli p` | 確率 `p` で `true` | `Random.pcg64_bernoulli` |
-| `binomial n p` | 二項分布 | `Random.pcg64_binomial` |
-| `poisson lam` | ポアソン分布 | `Random.pcg64_poisson` |
-| `geometric p` | 幾何分布（1 以上） | `Random.pcg64_geometric` |
-
-算法とパラメータの条件は [Random の確率分布](../sys/random.md#確率分布)と同じです。
-
-### スカラーの生成との一致
-
-テンソルの要素は、スカラー関数を行優先の順に呼んだ結果そのものです。次の例は、`[2, 3]` のテンソルと 6 回のスカラー生成が一致し、返ってきた生成器も同じ位置にあることを確かめます。
+サンプリングアルゴリズムとパラメータの有効範囲は、すべて [`Random` の確率分布仕様](../sys/random.md#確率分布)と共通です。次の例は、形状 `[2, 3]` の一括生成と 6 回のスカラー逐次生成が要素値・進行後の生成器状態ともに完全一致することを示しています。
 
 ```tsuzuri run=true%20true
 def main :: unit -> i32 = \() ->
@@ -70,11 +63,10 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-## 多変量分布
+## 多変量確率分布（ディリクレ分布・多変量正規分布）
 
-`dirichlet alpha shape rng` はディリクレ分布のベクトルを作ります。結果の形状は `shape` に `alpha` の長さを続けたもので、最後の軸に沿った各ベクトルは非負で和が 1、平均は `alpha / sum alpha` です。ガンマ分布の標本を和で割って作り、パラメータがすべて 0.1 未満のときはベータ分布の連鎖で作ります（ガンマの標本がすべて 0 に丸まるのを避けます）。`alpha` がランク 1 でない、要素がない、要素が正の有限値でないときはトラップします。
-
-`multivariate_normal mean cov shape rng` は、平均 `mean`（ランク 1、長さ `n`）と共分散 `cov`（`[n, n]`、対称正定値）の多変量正規分布のベクトルを作ります。結果の形状は `shape` に `n` を続けたもので、各ベクトルは `cov` の Cholesky 因子 `L` と `n` 個の標準正規乱数 `z` から `mean + L z` で作ります。形状が合わないときは `Linalg.Error.ShapeMismatch`、`cov` が対称正定値でないときは `Linalg.Error.NotPositiveDefinite` を返し、そのとき乱数は引きません。
+- **`RandomTensor.dirichlet alpha shape rng`**: 濃度パラメータ `alpha`（長さ $k \ge 1$ の正の有限値からなる 1 次元ビュー）に従うディリクレ分布標本を生成します。出力形状は `shape` の末尾に軸長 $k$ を連結した形状となり、最終軸に沿った各確率ベクトルは非負かつ総和 $1$（期待値 $\alpha / \sum \alpha_i$）を満たします。独立なガンマ変量の正規化により生成し、全要素が $0.1$ 未満の微小パラメータ領域ではアンダーフローによるゼロ潰れを防ぐためスティックブレイキング（ベータ変量の連鎖）へ自動切り替えします（`alpha` がランク 1 でない場合や非正・非有限要素を含む場合はトラップ）。
+- **`RandomTensor.multivariate_normal mean cov shape rng`**: 平均ベクトル `mean`（長さ $n$ の 1 次元ビュー）と対称正定値共分散行列 `cov`（形状 `[n, n]` の 2 次元ビュー）を持つ多変量正規分布 $\mathcal{N}(\mu, \Sigma)$ の標本を生成します。出力形状は `shape` の末尾に $n$ を連結した形状となり、コレスキー分解 $\Sigma = L L^\top$ と独立な標準正規ベクトル $z$ から $\mu + L z$ として計算されます。次元不一致は `Linalg.Error.ShapeMismatch`、`cov` が対称正定値でない場合は `Linalg.Error.NotPositiveDefinite` を返し、エラー時には生成器の状態を消費しません。
 
 ```tsuzuri run=[4,%203]%20true%0A[5,%202]%0Ashape%20mismatch:%20[3]%20vs%20[2,%202]%0Amatrix%20is%20not%20symmetric%20positive%20definite
 def describe :: own Result<(Tensor<f64> * Random.Pcg64), Linalg.Error> -> string
@@ -102,13 +94,14 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-## 並べ替えと抽出
+## ランダム順列・軸シャッフル・重み付き抽出
 
-- `permutation count rng` は `0 ..< count` の並べ替えを、どの順序も同じ確率で返します（Fisher-Yates）。負の `count` はトラップします。
-- `shuffle_axis axis rng target` は、書き込み窓 `target` の `axis` に沿った切片をその場で並べ替え、次に使う生成器を返します。切片は丸ごと動きます。行列の軸 0 なら行が入れ替わり、各行の中身は変わりません。順序は同じ生成器の `permutation` と同じで、`i` 番目の切片は元の `order[i]` 番目になります。負の `axis` は末尾から数え、ランクの外の軸はトラップします。要素数に比例する作業領域を 1 つ使います。
-- `choice_weighted count replace weights rng source` は、`source` の軸 0 の切片を `weights / sum weights` の確率で `count` 個取り出します。結果の形状は `source` の最初の軸を `count` にしたものです。重みの合計は 1 でなくて構いません。重み 0 の切片は選ばれません。
-  - `replace` が `true` のときは、同じ切片が何度も出ることがあります。1 回の抽出に一様乱数を 1 つ使います。
-  - `replace` が `false` のときは、各切片は高々 1 回で、残った切片からその重みで順に取ります。重みが正の切片ごとに一様乱数を 1 つ使い、`count` には依りません。
+- **`RandomTensor.permutation count rng`**: Fisher–Yates アルゴリズムにより `0 ..< count` の一様ランダム順列を 1 次元 `Tensor<i64>` として返します（`count < 0` はトラップ）。
+- **`RandomTensor.shuffle_axis axis rng target`**: 可変ビュー `target`（`Tensor.Mut<'a>`）の指定軸 `axis`（負値は末尾からの相対指定）に沿った部分テンソル群をインプレースでシャッフルし、更新後の生成器を返します。たとえば 2 次元行列で `axis = 0` を指定すると、各行の内部順序を保ったまま行同士が入れ替わります。並び順は同一シードの `permutation` と一致し、シャッフル後の `i` 番目には元の `order[i]` 番目の要素群が入ります（範囲外の `axis` はトラップ。要素数に比例する一時作業バッファを 1 回確保します）。
+- **`RandomTensor.choice_weighted count replace weights rng source`**: 入力ビュー `source` の第 0 軸に沿った要素群から、非負重みベクトル `weights`（正規化不要、重み `0.0` の要素は選出確率 `0`）に比例する確率で `count` 個を抽出し、先頭軸長を `count` に置き換えた新テンソルを返します。
+  - **復元抽出（`replace = true`）**: 同一要素が重複して選ばれることを許容し、1 回の抽出あたり一様乱数を 1 個消費します。
+  - **非復元抽出（`replace = false`）**: 各要素は高々 1 回のみ選出され、残存要素の重み比に従って順次抽出します（正の重みを持つ候補要素ごとに一様乱数を 1 個消費し、乱数消費数は `count` に依存しません）。
+  - `weights` がランク 1 でない・長さが `source` の第 0 軸長と不一致・負値や非有限値を含む・重み総和が `0`・`count < 0`・または `replace = false` で `count` が正の重みの要素数を超える場合はトラップします。
 
 ```tsuzuri run=[3,%204,%205,%206,%201,%202]%0A[1,%202,%200]%0A[20,%2020,%2020]%0A[10,%2030]
 def main :: unit -> i32 = \() ->
@@ -128,74 +121,50 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-`choice_weighted` は、`weights` がランク 1 でない、長さが `source` の最初の軸と違う、要素が負・NaN・無限大、合計が 0、`count` が負、`replace` が `false` で `count` が正の重みの個数を超える、のどれかのときトラップします。
+## エラーとトラップの分類
 
-## エラーとトラップ
-
-| 状況 | 結果 |
+| 異常条件 | 挙動 |
 | --- | --- |
-| 不正な分布パラメータ（`Random` のスカラー関数と同じ条件）、負の軸長、ランクの外の軸、不正な重みや `alpha` | トラップ（`assertion failed`）。要素数が 0 の形状でも検査します |
-| `multivariate_normal` の `mean` と `cov` の形状が合わない | `Result.Error (Linalg.Error.ShapeMismatch (mean の形状, cov の形状))` |
-| `multivariate_normal` の `cov` が対称正定値でない | `Result.Error Linalg.Error.NotPositiveDefinite` |
+| 定義域外の分布パラメータ、負の軸長、範囲外の `axis`、不正な `alpha` / `weights`、非復元抽出の個数超過 | 実行時トラップ（`assertion failed`。空形状 `shape` であっても検証される） |
+| `multivariate_normal` における `mean` と `cov` の形状不整合 | `Result.Error (Linalg.Error.ShapeMismatch (mean_shape, cov_shape))` |
+| `multivariate_normal` における `cov` の非対称または非正定値 | `Result.Error Linalg.Error.NotPositiveDefinite` |
 
-## 対応環境
+## 公開関数一覧（全 21 関数）
 
-OS 呼び出しやホストインポートを行わないため、ネイティブと既定の `wasm32` で使用できます。`-O0` と `-O3` のどちらでも、同じ種から同じテンソルが出ることを検査しています。OS の乱数を種にするときは、`Random.pcg64_from_os`（権限 `random`）で作った生成器を渡します。
-
-## 引数の順序
-
-[標準ライブラリの設計規約](../conventions.md)に従い、関数が読み、進める対象を最後の引数に取ります。
-
-- **生成関数**（`uniform`〜`geometric`、`dirichlet`、`multivariate_normal`、`permutation`）: 対象は生成器 `Random.Pcg64` で、分布のパラメータと形状の後に置きます（`RandomTensor.normal loc scale shape rng`）。
-- **`shuffle_axis axis rng target`**: 書き換える窓 `Tensor.Mut` が最後です。
-- **`choice_weighted count replace weights rng source`**: 取り出す元の `Tensor.View` が最後です。
-
-対象が最後なので、パイプラインで生成器を渡せます。
-
-```tsuzuri run=[3]
-def main :: unit -> i32 = \() ->
-    let (samples, _) = Random.pcg64 42i64u |> RandomTensor.standard_normal [3]
-    let view = Tensor.view (ref samples)
-    do! IO.writeln $"{Tensor.shape (ref view)}"
-    0
-```
-
-## 公開 API
-
-### 分布（16 関数、`pure def`）
-
-| 関数 | シグネチャ |
-| --- | --- |
-| `RandomTensor.uniform` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.standard_normal` | `own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.normal` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.exponential` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.gamma` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.beta` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.chisquare` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.laplace` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.lognormal` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.standard_t` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.f_dist` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` |
-| `RandomTensor.integers` | `own i64 -> own i64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` |
-| `RandomTensor.bernoulli` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<bool> * Random.Pcg64)` |
-| `RandomTensor.binomial` | `own i64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` |
-| `RandomTensor.poisson` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` |
-| `RandomTensor.geometric` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` |
-
-### 多変量分布・並べ替え・抽出（5 関数）
+### 1. スカラー分布テンソル生成（16 関数、`pure def`）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `RandomTensor.dirichlet` | `ref Tensor.View<f64> -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | ディリクレ分布のベクトル（`pure def`） |
-| `RandomTensor.multivariate_normal` | `ref Tensor.View<f64> -> ref Tensor.View<f64> -> own [i64] -> own Random.Pcg64 -> Result<(Tensor<f64> * Random.Pcg64), Linalg.Error>` | 多変量正規分布のベクトル（`pure def`） |
-| `RandomTensor.permutation` | `own i64 -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` | `0 ..< count` の並べ替え（`pure def`） |
-| `RandomTensor.shuffle_axis` | `Copy<'a> => own i64 -> own Random.Pcg64 -> ref mut Tensor.Mut<'a> -> Random.Pcg64` | 窓の切片をその場で並べ替える |
-| `RandomTensor.choice_weighted` | `Copy<'a> => own i64 -> own bool -> ref Tensor.View<f64> -> own Random.Pcg64 -> ref Tensor.View<'a> -> (Tensor<'a> * Random.Pcg64)` | 重み付きの抽出（`pure def`） |
+| `RandomTensor.uniform` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 半開区間 `[low, high)` の一様分布テンソル（`Random.pcg64_uniform` 対応） |
+| `RandomTensor.standard_normal` | `own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 標準正規分布 $\mathcal{N}(0, 1)$ テンソル（`Random.pcg64_standard_normal` 対応） |
+| `RandomTensor.normal` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 平均 `loc`・標準偏差 `scale` の正規分布テンソル（`Random.pcg64_normal` 対応） |
+| `RandomTensor.exponential` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 尺度 `scale` の指数分布テンソル（`Random.pcg64_exponential` 対応） |
+| `RandomTensor.gamma` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 形状 `k`・尺度 `scale` のガンマ分布テンソル（`Random.pcg64_gamma` 対応） |
+| `RandomTensor.beta` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | パラメータ `(a, b)` のベータ分布テンソル（`Random.pcg64_beta` 対応） |
+| `RandomTensor.chisquare` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 自由度 `df` のカイ二乗分布テンソル（`Random.pcg64_chisquare` 対応） |
+| `RandomTensor.laplace` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 位置 `loc`・尺度 `scale` のラプラス分布テンソル（`Random.pcg64_laplace` 対応） |
+| `RandomTensor.lognormal` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 対数正規分布テンソル（`Random.pcg64_lognormal` 対応） |
+| `RandomTensor.standard_t` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 自由度 `df` のスチューデントの $t$ 分布テンソル（`Random.pcg64_standard_t` 対応） |
+| `RandomTensor.f_dist` | `own f64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 自由度 `(dfnum, dfden)` の $F$ 分布テンソル（`Random.pcg64_f_dist` 対応） |
+| `RandomTensor.integers` | `own i64 -> own i64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` | 半開区間 `[low, high)` の一様整数テンソル（`Random.pcg64_next_i64_range` 対応） |
+| `RandomTensor.bernoulli` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<bool> * Random.Pcg64)` | 成功確率 `p` のベルヌーイ試行テンソル（`Random.pcg64_bernoulli` 対応） |
+| `RandomTensor.binomial` | `own i64 -> own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` | 試行回数 `n`・成功確率 `p` の二項分布テンソル（`Random.pcg64_binomial` 対応） |
+| `RandomTensor.poisson` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` | 平均 `lam` のポアソン分布テンソル（`Random.pcg64_poisson` 対応） |
+| `RandomTensor.geometric` | `own f64 -> own [i64] -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` | 成功確率 `p` の幾何分布テンソル（`Random.pcg64_geometric` 対応） |
+
+### 2. 多変量分布・順列・シャッフル・重み付き抽出（5 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `RandomTensor.dirichlet` | `ref Tensor.View<f64> -> own [i64] -> own Random.Pcg64 -> (Tensor<f64> * Random.Pcg64)` | 濃度ベクトル `alpha` に従うディリクレ分布テンソルを生成（`pure def`） |
+| `RandomTensor.multivariate_normal` | `ref Tensor.View<f64> -> ref Tensor.View<f64> -> own [i64] -> own Random.Pcg64 -> Result<(Tensor<f64> * Random.Pcg64), Linalg.Error>` | 平均 `mean`・共分散 `cov` の多変量正規分布テンソルを生成（`pure def`） |
+| `RandomTensor.permutation` | `own i64 -> own Random.Pcg64 -> (Tensor<i64> * Random.Pcg64)` | `0 ..< count` の一様ランダム順列テンソルを生成（`pure def`） |
+| `RandomTensor.shuffle_axis` | `Copy<'a> => own i64 -> own Random.Pcg64 -> ref mut Tensor.Mut<'a> -> Random.Pcg64` | 可変ビューの指定軸に沿った部分テンソル群をインプレースでシャッフル |
+| `RandomTensor.choice_weighted` | `Copy<'a> => own i64 -> own bool -> ref Tensor.View<f64> -> own Random.Pcg64 -> ref Tensor.View<'a> -> (Tensor<'a> * Random.Pcg64)` | 第 0 軸から重み比例確率で `count` 個（復元・非復元）を抽出（`pure def`） |
 
 ## 関連項目
 
 - [Random](../sys/random.md)
 - [Tensor](./tensor.md)
 - [Math](./math.md)
-- [標準ライブラリの規約](../conventions.md)
+- [標準ライブラリの設計規約と引数順序](../conventions.md)

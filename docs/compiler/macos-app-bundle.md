@@ -1,17 +1,17 @@
-# macOS のアプリケーションバンドル（`--emit app`）
+# macOS アプリケーションバンドル（`--emit app`）
 
-macOS（Apple Silicon）では、`tsuzuri build --emit app` が、Finder・Dock・LaunchServices が扱うアプリケーションバンドル `Name.app` を直接出力します。実行ファイル・`Info.plist`・`PkgInfo`・資源・埋め込みライブラリを組み立て、内側から ad-hoc で署名し、`-g` ではデバッガーが自動で読む `Name.app.dSYM` を横に作ります。シェルで手組みするときに必ず当たる罠（署名のやり直し、bundle の中の `.dwarf`、資源の拡張属性）を、コンパイラが 1 つの出力の種類として引き受けます。
+macOS（Apple Silicon）環境では、`tsuzuri build --emit app` によって Finder・Dock・LaunchServices がネイティブに認識するアプリケーションバンドル `Name.app` を単一コマンドで生成できます。実行ファイル本体・`Info.plist`・`PkgInfo`・バンドルリソース・埋め込みフレームワークを一貫して組み立て、内側から順に ad-hoc コード署名を行い、`-g` 指定時には LLDB が自動認識する `Name.app.dSYM` バンドルを出力します。シェルスクリプト等で手動構築する際に発生しやすい問題（署名順序の破綻、バンドル内への不要な `.dwarf` 混入、リソースの拡張属性による `codesign` エラー、失敗時の不完全な出力残存）をコンパイラ側で標準出力種別として解決します。
 
 ## 要点
 
-- `tsuzuri build <入力> --emit app -o Name.app` と書きます。`Name` が実行ファイルの名前（`Contents/MacOS/Name`）になります。
-- ルートパッケージの `Tsuzuri.toml` の `[macos]` に `bundle_id` が必要です。`name`・`version`・`build`・`icon`・`resources`・`embed`・`info_plist`・`category`・`ui_element` は任意で、省略したキーは `Info.plist` に書きません。
-- 中の実行ファイルは、同じオプションの `--emit exe` と同じものです。リンク行もビルドキャッシュの鍵も変わりません。
-- 署名は ad-hoc です。`codesign --verify --deep --strict` を通り、署名の Identifier は `bundle_id` になります。Developer ID の署名・hardened runtime・公証には、まだ対応していません。
-- 既存の `Name.app` は、前回の同じアプリ（`bundle_id` と実行ファイルの名前が一致するもの）のときだけ置き換えます。失敗したビルドは、前のバンドルをそのまま残します。
-- macOS のホストと Apple のターゲットでだけ使えます。
+- `tsuzuri build <入力> --emit app -o Name.app` でビルドします。出力ディレクトリ名から `.app` を除いた `Name` がバンドル内実行ファイル（`Contents/MacOS/Name`）の名前になります。
+- ルートパッケージの `Tsuzuri.toml` 内 `[macos]` セクションに `bundle_id`（逆 DNS 識別子）の指定が必須です。`name`・`version`・`build`・`icon`・`resources`・`embed`・`info_plist`・`category`・`ui_element` は任意項目であり、省略された項目は `Info.plist` に出力されません。
+- バンドル内の実行バイナリ自体は同一オプションの `--emit exe` と完全に同一であり、リンク設定や実行ファイル部分のビルドキャッシュキーも共通です。
+- 署名は ad-hoc 署名（`codesign --force --sign -`、Identifier は `bundle_id`）で行われ、`codesign --verify --deep --strict` を通過します（Developer ID 署名・Hardened Runtime・公証は現時点では未対応）。
+- 出力先に既存の `Name.app` がある場合は、`CFBundleIdentifier` と `CFBundleExecutable` が一致する同一アプリの前回出力であるときのみアトミックに置換します。ビルドや署名が途中で失敗した場合、既存のバンドルはそのまま保全されます。
+- macOS ホストかつ Apple ターゲット（`aarch64-apple-darwin`）専用の機能であり、他環境では `E2000` となります。
 
-## 使い方
+## 基本的なビルド手順と起動時の挙動
 
 ```text
 Probe/
@@ -49,127 +49,126 @@ def main :: unit -> i32 = \() ->
 
 ```sh
 tsuzuri build Probe --emit app -o out/Probe.app
-codesign --verify --deep --strict out/Probe.app        # 署名の検証
-open --stdout out.txt out/Probe.app                    # LaunchServices から起動
+codesign --verify --deep --strict out/Probe.app        # コード署名の整合性検証
+open --stdout out.txt out/Probe.app                    # LaunchServices 経由で起動
 ```
 
-`open` や Finder から起動したアプリケーションの作業ディレクトリは `/` です。上の例の `out.txt` は `cwd=/` と `exe=<絶対パス>/out/Probe.app/Contents/MacOS/Probe` の 2 行になります。バンドルの中の資源は、[`Env.executable_path`](../stdlib/sys/env.md) が返すパスから `../Resources/…` をたどって探します。
+Finder・Dock・`open` コマンド（LaunchServices）経由で起動されたアプリケーションのカレントディレクトリは `/` になります。上記の例では `out.txt` に `cwd=/` と `exe=<絶対パス>/out/Probe.app/Contents/MacOS/Probe` の 2 行が出力されます。したがって、バンドル内に同梱したリソースファイルを参照する際はカレントディレクトリに依存せず、[`Env.executable_path`](../stdlib/sys/env.md) が返すパスを基点に `../Resources/...` を解決してください。
 
-`-o` を省略すると、入力の拡張子を `app` に替えた名前（`Main.tz` は `Main.app`）になります。出力が `.app` で終わらない、または拡張子を除いた名前が空の場合は `E2000`（`output_extension_invalid`）です。
+`-o` を省略した場合は入力パスの拡張子を `.app` に置換した名前（例: `Main.tz` なら `Main.app`）が使用されます。出力先パスが `.app` で終わらない場合や、`.app` を除いたベース名が空の場合は `E2000`（`output_extension_invalid`）になります。
 
-## `[macos]` のバンドルのキー
-
-| キー | 値 | `Info.plist`・バンドルでの扱い |
-| --- | --- | --- |
-| `bundle_id` | 英数字・`-`・`.` だけの逆 DNS 名（例: `"dev.example.app"`。空の成分は不可） | `CFBundleIdentifier`。`--emit app` では必須 |
-| `name` | 空でなく、`/` と制御文字を含まない文字列 | `CFBundleName` |
-| `version` | `.` で区切った 1〜3 個の整数（各 0〜2147483647） | `CFBundleShortVersionString` |
-| `build` | `version` と同じ形 | `CFBundleVersion` |
-| `icon` | `.icns` ファイルへの相対パス | `Contents/Resources/<ファイル名>` へ写し、`CFBundleIconFile` に書く |
-| `resources` | ファイルかディレクトリへの相対パスの 1 行の配列 | `Contents/Resources/<最後の成分>` へ写す（ディレクトリは中身ごと） |
-| `embed` | Mach-O のファイルか `.framework` ディレクトリへの相対パスの 1 行の配列 | `Contents/Frameworks/<最後の成分>` へ写し、先に署名する |
-| `info_plist` | XML の property list への相対パス | 最上位の辞書のキーを `Info.plist` に足す |
-| `category` | `public.app-category.` に英小文字と `-` が続く文字列 | `LSApplicationCategoryType` |
-| `ui_element` | `true` か `false` | `LSUIElement`（Dock に出ないアプリ） |
-
-- 読むのはルートパッケージの `[macos]` だけです。依存パッケージの `[macos]` は使いません。
-- 値の形はマニフェストを読むたびに検査します。誤りは出力の種類によらず `E0002`（`invalid_macos_setting`）、知らないキーは `E0002`（`unknown_manifest_key`）、同じキーの重複は `E0002`（`duplicate_manifest_key`）です。
-- 値を使うのは `--emit app` だけです。`--emit exe`・`run`・`test`・`bench` と Apple 以外のターゲットのビルドは、これらのキーがあっても何も変わりません。
-- 省略したキーを `[package]` の `name`・`version` から補うことはありません。識別子は署名・通知・設定の鍵になるので、暗黙の値にしません。
-- パスはルートパッケージのディレクトリからの相対パスです。`icon` と `resources` の写し先の名前どうし、`embed` の写し先の名前どうしが（ASCII の大文字小文字を無視して）重なると `E0002` です。
-- アイコンは `.icns` だけを受け付けます。`.png` からは `iconutil -c icns <名前>.iconset` で作れます。
-
-## バンドルの形と `Info.plist`
+## バンドル構造と生成される `Info.plist`
 
 ```text
 Name.app/
   Contents/
-    Info.plist
-    PkgInfo                       "APPL????"（8 バイト）
-    MacOS/Name                    実行ファイル
-    Resources/…                   icon と resources があるとき
-    Frameworks/…                  embed があるとき
-    _CodeSignature/CodeResources  codesign が作る
-Name.app.dSYM/                    -g のとき
-Name.app.trap.json                --trap-info のとき
+    Info.plist                    XML 形式のプロパティリスト
+    PkgInfo                       固定 8 バイト（"APPL????"）
+    MacOS/Name                    ネイティブ実行ファイル
+    Resources/…                   icon / resources 指定時のみ作成
+    Frameworks/…                  embed 指定時のみ作成
+    _CodeSignature/CodeResources  codesign により生成
+Name.app.dSYM/                    -g（--debug-info）指定時のみ隣に出力
+Name.app.trap.json                --trap-info 指定時のみ隣に出力
 ```
 
-コンパイラが `Info.plist` に書くキーは次のとおりです。
+コンパイラが `Info.plist` に出力する標準キーは以下の 12 個です。
 
-| キー | 値 | いつ |
+| `Info.plist` キー | 設定値・由来 | 出力条件 |
 | --- | --- | --- |
-| `CFBundleExecutable` | 実行ファイルの名前 | 常に |
-| `CFBundleIdentifier` | `bundle_id` | 常に |
-| `CFBundleInfoDictionaryVersion` | `6.0` | 常に |
-| `CFBundlePackageType` | `APPL` | 常に |
-| `LSMinimumSystemVersion` | 実行ファイルに記録された最低 OS 版（既定は `12.0`） | 常に |
-| `NSHighResolutionCapable` | `true` | 常に |
-| `CFBundleName`・`CFBundleShortVersionString`・`CFBundleVersion`・`CFBundleIconFile`・`LSApplicationCategoryType`・`LSUIElement` | `name`・`version`・`build`・`icon`・`category`・`ui_element` | キーを書いたとき |
+| `CFBundleExecutable` | 実行ファイル名（`Name`） | 常時出力 |
+| `CFBundleIdentifier` | `[macos] bundle_id` | 常時出力 |
+| `CFBundleInfoDictionaryVersion` | `"6.0"` | 常時出力 |
+| `CFBundlePackageType` | `"APPL"` | 常時出力 |
+| `LSMinimumSystemVersion` | リンク済み実行ファイルの `LC_BUILD_VERSION` に記録された最小対応 OS バージョン（既定 `"12.0"`） | 常時出力 |
+| `NSHighResolutionCapable` | `true` | 常時出力 |
+| `CFBundleName` | `[macos] name` | `name` 指定時のみ |
+| `CFBundleShortVersionString` | `[macos] version` | `version` 指定時のみ |
+| `CFBundleVersion` | `[macos] build` | `build` 指定時のみ |
+| `CFBundleIconFile` | `[macos] icon` のファイル名 | `icon` 指定時のみ |
+| `LSApplicationCategoryType` | `[macos] category` | `category` 指定時のみ |
+| `LSUIElement` | `[macos] ui_element` | `ui_element` 指定時のみ |
 
-- `LSMinimumSystemVersion` は、リンクした実行ファイルの `LC_BUILD_VERSION` から読みます。`[macos] min_version` や `MACOSX_DEPLOYMENT_TARGET` を指定すると、実行ファイルを通ってここに届くので、実行ファイルと食い違いません。
-- 出力は XML で、`plutil -convert xml1` と同じバイト列です（キーは UTF-16 の符号単位の順、字下げはタブ）。同じ入力からは、どの機械でも同じ `Info.plist` ができます。
-- `info_plist` のファイルに書いたキー（`NSHumanReadableCopyright`・`NSAppTransportSecurity`・`NSPrincipalClass` など）は、値を変えずに足します。上の表の 12 個のキーと重なると、`[macos]` で設定していなくても `E2000`（`macos_bundle_conflict`）です。値を決める場所を 1 つにするためです。
-- `info_plist` は XML の property list の部分集合として読みます。使える要素は `dict`・`array`・`string`・`integer`・`real`・`true`・`false`・`date`・`data` で、コメント・XML 宣言・Apple の DOCTYPE は読み飛ばします。バイナリ形式、CDATA、ほかの DOCTYPE や処理命令、重複したキー、128 段を超える入れ子、1 MiB を超えるファイル、最上位が辞書でないものは `E2001`（`macos_bundle_input_invalid`）です。バイナリ形式は `plutil -convert xml1 <ファイル>` で変換できます。
-- `integer`・`real`・`date` は形を検査して、書かれた文字列のまま写します。`plutil` は `<real>2.0</real>` を `2` に直しますが、コンパイラは直しません。
+- **最小対応 OS バージョンの一貫性**: `LSMinimumSystemVersion` は生成された Mach-O 実行ファイルの `LC_BUILD_VERSION` ロードコマンドから直接読み取られます。`[macos] min_version` や環境変数 `MACOSX_DEPLOYMENT_TARGET` の指定はリンカー経由でここに反映されるため、バイナリと `Info.plist` の間でバージョン指定が食い違うことはありません。
+- **決定論的 XML 出力**: 生成される `Info.plist` は `plutil -convert xml1` とバイト単位で互換な XML 形式（キーの UTF-16 コード単位順ソート、タブインデント）であり、同一入力からはビルド環境によらず常に同一のバイト列が得られます。
+- **カスタムキーのマージ（`info_plist`）**: `NSHumanReadableCopyright`・`NSAppTransportSecurity`・`NSPrincipalClass` などの追加キーは、`info_plist` で指定した XML プロパティリストの最上位 `dict` からそのままマージされます。設定源の曖昧さを防ぐため、上表の 12 個の予約キーが `info_plist` 内に含まれている場合は（`[macos]` 側で省略していても）`E2000`（`macos_bundle_conflict`）で拒否されます。
+- **`info_plist` の受理仕様**: XML 形式の property list サブセット（`dict`・`array`・`string`・`integer`・`real`・`true`・`false`・`date`・`data`、XML 宣言、コメント、Apple 標準 DOCTYPE）を受け付けます。バイナリ plist（事前に `plutil -convert xml1` で変換可能）、CDATA、その他の処理命令・DOCTYPE、重複キー、深さ 128 段超の入れ子、1 MiB 超のファイル、最上位が `dict` でない入力は `E2001`（`macos_bundle_input_invalid`）になります。なお、`integer`・`real`・`date` は構文検証のうえ記述されたテキスト表現のまま出力されます。
 
-## 資源と埋め込みライブラリ
+## `Tsuzuri.toml` の `[macos]` セクション仕様
 
-- 写すのは、中身のバイトと実行権限の有無（`0o755` か `0o644`）だけです。拡張属性（`com.apple.FinderInfo`・`com.apple.quarantine` など）・ACL・時刻は写しません。Finder の拡張属性が付いた資源は `codesign` が拒むためです。
-- ディレクトリの中のシンボリックリンクは、相対で、写すディレクトリの外へ出ないものだけを同じリンクとして写します。それ以外は `E2001`（`macos_bundle_input_invalid`）です。マニフェストに書いたパスそのものがリンクのときは、リンク先を写します。
-- `embed` に置けるのは Mach-O のファイル（dylib など）と `.framework` のディレクトリだけです。`Contents/Frameworks` にコードでないファイルがあると署名が壊れるので、それ以外は `E2001` で拒み、`resources` に置くよう案内します。
-- `--emit app` はリンク行を変えません。`embed` した `@rpath/libfoo.dylib` を実行時に読ませるには、リンクのときに rpath を足します。
+| キー | 値の形式・制約 | バンドル内での扱い |
+| --- | --- | --- |
+| `min_version` | `"12.0"` 以降の OS バージョン文字列 | Mach-O コンパイル・リンク時のデプロイメントターゲット（`--emit exe` 等でも有効） |
+| `bundle_id` | 英数字・`-`・`.` からなる逆 DNS 名（空セグメント不可、例: `"dev.example.app"`） | `CFBundleIdentifier` およびコード署名の Identifier（`--emit app` では必須） |
+| `name` | `/` と制御文字を含まない非空文字列 | `CFBundleName` |
+| `version` | `.` 区切りの 1〜3 個の非負整数（各 `0`〜`2147483647`） | `CFBundleShortVersionString` |
+| `build` | `version` と同一形式 | `CFBundleVersion` |
+| `icon` | `.icns` ファイルへの相対パス（マジックバイトと長さを検証） | `Contents/Resources/<ファイル名>` へコピーし、`CFBundleIconFile` に設定 |
+| `resources` | ファイルまたはディレクトリへの相対パスの 1 行配列 | `Contents/Resources/<末尾名>` へコピー（ディレクトリは再帰的にコピー） |
+| `embed` | Mach-O バイナリまたは `.framework` ディレクトリへの相対パスの 1 行配列 | `Contents/Frameworks/<末尾名>` へコピーし、バンドル本体より先に署名 |
+| `info_plist` | XML 形式 `.plist` ファイルへの相対パス | 最上位 `dict` のエントリを `Info.plist` にマージ |
+| `category` | `"public.app-category."` + 英小文字・`-` の文字列 | `LSApplicationCategoryType` |
+| `ui_element` | `true` または `false` | `LSUIElement`（Dock やアプリスイッチャーに表示しないエージェントアプリ等） |
+
+- **ルートパッケージ限定と事前検証**: バンドル関連キーはルートパッケージの `Tsuzuri.toml` のみから読み取られます（依存パッケージの `[macos]` は無視されます）。値の構文検査は出力種別を問わずマニフェスト読み込み時に常時行われ、不正値は `E0002`（`invalid_macos_setting`）、未知キーは `E0002`（`unknown_manifest_key`）、重複キーは `E0002`（`duplicate_manifest_key`）となります。一方、バンドル用キーの値が実際に使用されるのは `--emit app` のみであり、`--emit exe`・`run`・`test`・`bench` や他 OS 向けビルドの挙動には影響しません。
+- **`[package]` からの暗黙補完なし**: バンドル識別子や表示名は署名・通知・環境設定の永続キーとなるため、省略されたキーを `[package]` の `name` や `version` から暗黙に流用することはありません。
+- **パスと配置先名の衝突検査**: すべてのファイルパスはルートパッケージディレクトリからの相対パスで指定します。`icon` と `resources` のコピー先ファイル名同士、または `embed` のコピー先名同士が（ASCII 大文字・小文字を区別せず）衝突する場合は `E0002` になります。PNG 画像から `.icns` を作成する場合は macOS 標準の `iconutil -c icns <名前>.iconset` を使用します。
+
+## リソースファイルと埋め込みフレームワーク（`resources` / `embed`）
+
+- **拡張属性の除去による署名保護**: ファイルのコピー時にはデータ本体と実行ビットの有無（`0o755` または `0o644`）のみを転写し、`com.apple.FinderInfo` や `com.apple.quarantine` などの拡張属性（xattr）・ACL・タイムスタンプは引き継ぎません。Finder が付与した拡張属性が混入して `codesign` が失敗する問題を防ぐためです。
+- **シンボリックリンクの扱い**: マニフェストに直接指定したパス自体がシンボリックリンクの場合はリンク先の実体をコピーします。ディレクトリ内部に含まれるシンボリックリンクについては、コピー対象ディレクトリの外部へ脱出しない相対リンクのみをリンクのまま複製し、絶対リンクや外部参照リンクは `E2001`（`macos_bundle_input_invalid`）で拒否します。
+- **`embed` のバイナリ検証と `@rpath`**: `Contents/Frameworks` に非コードファイルを配置すると macOS の署名検証が失敗するため、`embed` には Mach-O ファイル（`.dylib` 等）または `.framework` ディレクトリのみを指定できます（それ以外は `E2001` となり、`resources` への配置が案内されます）。なお、`--emit app` 自体はリンカー引数を変更しないため、埋め込んだ `@rpath/libfoo.dylib` を実行時に解決させるにはリンク時に `--rpath` を指定します。
 
   ```sh
   tsuzuri build App --emit app --link vendor/libfoo.dylib --rpath @executable_path/../Frameworks -o out/App.app
   ```
 
-- 入力の誤り（読めないファイルは `E2001` `io_failure`、`icns` でないアイコンや上の規則に合わない入力は `E2001` `macos_bundle_input_invalid`）は、実行ファイルをビルドする前に報告します。
+- **ビルド前の早期入力検査**: ファイルの読み取り失敗（`E2001` `io_failure`）や不正な `.icns`・非コード `embed` などの入力違反（`E2001` `macos_bundle_input_invalid`）は、実行ファイルのコンパイルを始める前に検出・報告されます。
 
-## 署名と `.dSYM`
+## コード署名（ad-hoc 署名）と `.dSYM` デバッグシンボル
 
-- 署名は `codesign --force --sign -`（ad-hoc）です。`embed` の各要素、最後にバンドルの順に内側から署名し、`--deep` と hardened runtime は使いません。`codesign` は `PATH` から探します（`/usr/bin/codesign`。Xcode Command Line Tools に含まれます）。起動できなければ `E2002`（`external_tool_not_runnable`）、失敗すれば `E2002`（`external_tool_failed`）です。
-- `-g` を付けると、`Name.app.dSYM/Contents/Resources/DWARF/Name` と、その `Info.plist`（識別子は `com.apple.xcode.dsym.<bundle_id>`）を作ります。UUID が実行ファイルと一致するので、lldb は `target symbols add` なしでソースの行を出します。`--emit exe` の平らな `.dwarf` は作りません。
+- **内側からの段階的署名**: `PATH` 上の `codesign`（Xcode Command Line Tools に含まれる `/usr/bin/codesign`）を用い、`embed` の各要素を先に署名してから最後に `.app` バンドル全体を `codesign --force --sign -` で署名します（非推奨の `--deep` は使用しません）。`codesign` が起動できない場合は `E2002`（`external_tool_not_runnable`）、署名コマンドが非ゼロ終了した場合は `E2002`（`external_tool_failed`）となります。
+- **`.dSYM` バンドルの生成**: `-g`（`--debug-info`）を併用すると、`--emit exe` 時の単一 `.dwarf` ファイルの代わりに、標準の `Name.app.dSYM/Contents/Resources/DWARF/Name` とその `Info.plist`（識別子 `com.apple.xcode.dsym.<bundle_id>`）をバンドルの隣に生成します。ビルド UUID が実行ファイルと一致するため、追加コマンドなしでそのまま LLDB からソース行デバッグを行えます。
 
   ```sh
   tsuzuri build Probe --emit app -g -o out/Probe.app
   lldb out/Probe.app
   ```
 
-- `-g` のないビルドは `Name.app.dSYM` を作らず、既存のものにも触れません（UUID が合わないので、古い dSYM をデバッガーは読みません）。
+  `-g` を付けないビルドでは `Name.app.dSYM` を生成せず、既存の `.dSYM` にも変更を加えません（UUID が異なる古い `.dSYM` を LLDB が誤読することはありません）。
 
-## 置き換えとキャッシュ
+## アトミックな出力置換とビルドキャッシュ
 
-- バンドルは出力先の横の一時ディレクトリで組み立てて署名し、最後に入れ替えます。入力の誤り・リンクの失敗・署名の失敗のどこで止まっても、前のバンドルはそのまま残り、中途半端なバンドルは残りません。
-- 既存の `Name.app` を置き換えるのは、それがシンボリックリンクでないディレクトリで、`Contents/Info.plist` の `CFBundleIdentifier` と `CFBundleExecutable` が今回の `bundle_id` と実行ファイルの名前に一致するときだけです。`Name.app.dSYM` は、`CFBundlePackageType` が `dSYM` で識別子が一致するときだけです。違えば `E2003`（`app_output_not_owned`）で、`-o` の書き間違いで別のアプリを消すことはありません。
-- 出力のバンドルがプロジェクトのソース・マニフェスト・`[macos]` の入力を含む場合は `E2003`（`output_overwrites_input`）、リンク入力を含む場合は `E2003`（`output_overwrites_link_input`）です。
-- ビルドキャッシュに入るのは中の実行ファイルだけです。同じソースとオプションの `--emit exe` と同じ項目を使います。資源・`Info.plist`・署名は鍵に入らず、バンドルの組み立てと署名は、キャッシュに当たっても毎回行います。
+- **一時ステージングによる安全な置換**: バンドルは出力先と同じ親ディレクトリ内の一時ディレクトリで構築・署名されたのち、最後にリネームで配置されます。コンパイル・リンク・署名のいずれの段階で失敗しても、既存の正常なバンドルが壊れたり不完全な `.app` が残ったりすることはありません。
+- **上書き対象の所有確認**: 出力先に既存の `Name.app` が存在する場合、それがシンボリックリンクではない実ディレクトリであり、かつ内部の `Contents/Info.plist` の `CFBundleIdentifier` と `CFBundleExecutable` が今回のビルド設定と一致するときに限り置換を行います（`.dSYM` についても `CFBundlePackageType == "dSYM"` と識別子の一致を確認します）。一致しない場合は誤指定による他アプリの消失を防ぐため `E2003`（`app_output_not_owned`）で停止します。また、出力パスがプロジェクト自身のソース・マニフェスト・リソース入力を内包する場合は `E2003`（`output_overwrites_input` / `output_overwrites_link_input`）になります。
+- **ビルドキャッシュの範囲**: キャッシュ対象となるのは内部の Mach-O 実行ファイルのみであり、同一ソース・同一オプションの `--emit exe` とキャッシュエントリを共有します。リソースのコピー、`Info.plist` の生成、および `codesign` の実行はキャッシュヒット時も毎回高速に行われます。
 
-## 診断
+## 関連する診断コード
 
-| 条件 | コード | `kind` |
+| 発生条件 | コード | `kind` |
 | --- | --- | --- |
-| `[macos]` の値の形、写し先の名前の重なり | `E0002` | `invalid_macos_setting` |
-| macOS でないホスト、Apple でないターゲット | `E2000` | `option_unsupported_platform` |
-| 出力が `.app` で終わらない | `E2000` | `output_extension_invalid` |
-| `[macos] bundle_id` がない | `E2000` | `macos_bundle_id_missing` |
-| `info_plist` のキーが生成するキーと重なる | `E2000` | `macos_bundle_conflict` |
-| 入力を読めない | `E2001` | `io_failure` |
-| 入力の中身が規則に合わない | `E2001` | `macos_bundle_input_invalid` |
-| `codesign` を起動できない・失敗した | `E2002` | `external_tool_not_runnable`・`external_tool_failed` |
-| 既存の出力が今回のアプリのものでない | `E2003` | `app_output_not_owned` |
-| 出力がソース・入力・リンク入力を含む | `E2003` | `output_overwrites_input`・`output_overwrites_link_input` |
+| `[macos]` 設定値の形式不正、コピー先ファイル名の衝突 | `E0002` | `invalid_macos_setting` |
+| 非 macOS ホスト、または Apple 以外のターゲットでの `--emit app` 指定 | `E2000` | `option_unsupported_platform` |
+| 出力パスが `.app` で終わらない、またはベース名が空 | `E2000` | `output_extension_invalid` |
+| ルート `Tsuzuri.toml` に `[macos] bundle_id` が未設定 | `E2000` | `macos_bundle_id_missing` |
+| `info_plist` 内のキーがコンパイラ管理の 12 キーと重複 | `E2000` | `macos_bundle_conflict` |
+| アイコン・リソース・埋め込み対象の読み取り失敗 | `E2001` | `io_failure` |
+| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`、外部参照シンボリックリンク | `E2001` | `macos_bundle_input_invalid` |
+| `codesign` の起動失敗または署名エラー | `E2002` | `external_tool_not_runnable` / `external_tool_failed` |
+| 出力先の既存 `.app` / `.dSYM` が同一アプリのものではない | `E2003` | `app_output_not_owned` |
+| 出力先ディレクトリがソース・入力ファイル・リンク入力を含んでいる | `E2003` | `output_overwrites_input` / `output_overwrites_link_input` |
 
-中の実行ファイルに関するオプションの組み合わせ（`--strip`・`--trap-mode`・`--subsystem` など）は、`--emit exe` と同じ規則で検査し、同じ診断を出します。
+なお、内部の実行ファイルに関わるオプション制約（`--strip`・`--trap-mode`・`--subsystem` 等）は `--emit exe` と同一の規則で検証されます。
 
-## 注意と制限
+## 運用上の注意点と制限事項
 
-- **署名の範囲**: ad-hoc の署名は、ビルドした Mac での実行と開発中の配布に使えます。ほかの利用者へ配るための Developer ID の署名・hardened runtime・entitlements・公証は、まだコンパイラにありません。
-- **プロジェクトの中の `.framework`**: モジュール探索はプロジェクトのディレクトリをすべてたどり、ディレクトリへのシンボリックリンクを `E1011` で拒みます。`Versions/Current` のようなリンクを持つ `.framework` は、プロジェクトのディレクトリの外に置いて `embed = ["../vendor/Foo.framework"]` のように指定し、それを埋め込んだバンドルの出力先（`-o`）もプロジェクトのディレクトリの外にしてください。
-- **標準出力と報告**: Finder・Dock・`open` から起動したアプリの標準出力と標準エラーは `/dev/null` です。`IO.writeln` の出力は見えませんが、トラップの位置の行（`--trap-info`）と tzroutine ランタイムの報告・スタックのあふれは unified logging（subsystem `dev.tsuzuri.runtime`）に残り、Console.app と `log show` で読めます（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）。
-- **メインスレッド**: AppKit の呼び出しはメインスレッドで行います。tzroutine やコールバックからメインスレッドへ処理を戻すには [MainThread](../stdlib/sync/mainthread.md) を使います。
-- **App Translocation**: 隔離属性（quarantine）の付いたバンドルを Finder から開くと、OS が読み取り専用の別の場所へ移して起動します。`Env.executable_path` はその場所を返します。資源は実行ファイルからの相対で探し、バンドルの外のファイルを当てにしないでください。
-- **対応しない形**: Universal 2（Intel Mac）、App Sandbox と Mac App Store の提出、`.png` からのアイコンの変換、NIB・storyboard・asset catalog のコンパイル、`--emit shared` の dylib を `.framework` にすることには対応していません。
-- `run`・`test`・`bench` は `--emit` を受け付けません。バンドルの中の実行ファイルを端末から直接起動して確かめることはできます（`out/Probe.app/Contents/MacOS/Probe`）。
+- **外部配布向けの署名と公証**: ad-hoc 署名はローカル開発機での起動や開発用配布に適しています。第三者へ配布する際の Developer ID 証明書による署名・Hardened Runtime・Entitlements・Apple 公証（Notarization）は、ビルド後のバンドルに対して別途実施する必要があります。
+- **`.framework` や出力先の配置場所**: Tsuzuri のパッケージソース探索はプロジェクトルート配下を走査し、ディレクトリへのシンボリックリンクを検出すると `E1011` で拒否します。内部に `Versions/Current` 等のシンボリックリンクを含む `.framework` はプロジェクトディレクトリの外側に配置して `embed = ["../vendor/Foo.framework"]` のように参照し、それを埋め込む `.app` の出力先（`-o`）もプロジェクトツリーの外側（または除外対象外の別出力ディレクトリ）に指定してください。
+- **Finder 起動時のログ出力先**: Finder・Dock・`open` から起動されたアプリの標準出力・標準エラーは `/dev/null` に接続されるため、`IO.writeln` の出力は表示されません。一方、`--trap-info` のトラップ位置報告、スタックオーバーフロー、および `tzroutine` ランタイムの致命的エラー報告は自動的に macOS の Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録され、Console.app や `/usr/bin/log show` で確認できます（[Finder 等から起動したアプリのランタイム報告](./debugging.md#finder-から起動したアプリの報告)）。
+- **UI スレッドとの連携**: AppKit などの UI 操作はメインスレッドで行う必要があります。`tzroutine` からメインスレッドへ処理をディスパッチする際は [`MainThread`](../stdlib/sync/mainthread.md) を使用します。
+- **App Translocation への配慮**: ダウンロード後に検疫属性（`com.apple.quarantine`）が付いたバンドルを Finder から起動すると、macOS の Gatekeeper によって一時的な読み取り専用パスへ再配置（App Translocation）された状態で実行されます。`Env.executable_path` はその再配置先のパスを返すため、バンドル内の `Resources` は問題なく参照できますが、`.app` の親ディレクトリにある外部ファイルへの相対パス参照には依存しないでください。
+- **スコープ外の機能**: Intel Mac を含む Universal 2 バイナリ生成、App Sandbox / Mac App Store 提出用パッケージング、`.png` からの自動アイコン変換、`.xib` / `.storyboard` / Asset Catalog（`.xcassets`）のコンパイル、および `--emit shared` 出力の `.framework` 化には対応していません。また `tsuzuri run`・`test`・`bench` に `--emit` は指定できませんが、生成済みバンドル内のバイナリ `out/Probe.app/Contents/MacOS/Probe` をターミナルから直接実行することは可能です。
 
 ## 関連項目
 

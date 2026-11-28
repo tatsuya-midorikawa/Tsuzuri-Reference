@@ -4,7 +4,7 @@
 
 2 次元専用の固定ランク型および決定論的行列積については[`Matrix`](matrix.md)・[`MatrixView`](matrix-view.md)、ブラケット窓構文が用いるセレクタ型については[`Slice`](slice.md)を参照してください。
 
-テンソルのフーリエ変換については[`Fft`](fft.md)、データへの多項式の当てはめと求根については[`Polynomial`](polynomial.md)を参照してください。
+離散フーリエ変換については[`Fft`](fft.md)、最小二乗フィッティングと多項式求根については[`Polynomial`](polynomial.md)、乱数テンソル生成については[`RandomTensor`](random-tensor.md)、`.npy` / `.npz` / Safetensors の読み書きとメモリマップについては[`TensorCodec`](../encoding/tensor-codec.md)・[`TensorIO`](../encoding/tensor-io.md)を参照してください。
 
 ## 要点
 

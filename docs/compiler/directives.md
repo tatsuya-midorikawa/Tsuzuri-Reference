@@ -137,7 +137,7 @@ bundle_id = "dev.example.shop"
 | `[native]` | `link`、`libraries`、`search` | ネイティブ実行ファイル・共有ライブラリにリンクする相対オブジェクトパス、ライブラリ名、探索パス |
 | `[capabilities]` | `allow` | ルートパッケージが使用を許可する権限名の配列（9 種の権限語彙から指定。省略時は権限検査を行わない） |
 | `[windows]` | `subsystem` | Windows 実行ファイルの既定 PE サブシステム（`"console"` または `"windows"`。非 Windows ビルドでは無視） |
-| `[macos]` | `min_version`、`bundle_id`、`name`、`version`、`build`、`icon`、`resources`、`embed`、`info_plist`、`category`、`ui_element` | macOS 向けビルドの最低 OS 版（`"12.0"` 以降）と、アプリケーションバンドル（[`--emit app`](./macos-app-bundle.md)）の `Info.plist`・資源・埋め込みライブラリ（macOS 以外のビルドでは無視） |
+| `[macos]` | `min_version`、`bundle_id`、`name`、`version`、`build`、`icon`、`resources`、`embed`、`info_plist`、`category`、`ui_element` | macOS 向けビルドの最小対応 OS バージョン（`"12.0"` 以降）およびアプリケーションバンドル（[`--emit app`](./macos-app-bundle.md)）の `Info.plist`・バンドルリソース・埋め込みフレームワーク設定（非 macOS ビルドでは無視） |
 
 ## 警告の制御方法
 

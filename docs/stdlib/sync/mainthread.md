@@ -1,23 +1,23 @@
 # MainThread
 
-`MainThread` は、`tzroutine` やホストのワーカースレッドで行った処理の結果を、プロセスのメインスレッド（UI スレッド）へ戻すためのコンパイラ組み込みモジュールです。所有クロージャをメインスレッドのディスパッチキューへ投入し、メインスレッドがキューを処理するときに 1 回だけ呼び出します。
+`MainThread` は、`tzroutine` やホスト側のバックグラウンドスレッドで実行した処理の結果を、プロセスのメインスレッド（UI スレッド）へ安全にディスパッチするためのコンパイラ組み込みモジュールです。1 回呼び出し用の所有クロージャ [`Owned.Function<unit, unit>`](../memory/owned.md) をメインディスパッチキューへ投入し、メインスレッドがイベントループを駆動したタイミングで実行します。
 
-`MainThread` は常時利用可能な予約モジュールであり、`std/` 配下のソースファイルを持たずコンパイラが直接解決します（同名のユーザーファイル `MainThread.tz` は `E1011` になります）。ビルドできるターゲットは macOS（`aarch64-apple-darwin`）だけです。
+`MainThread` は `std/` 配下にソースファイルを持たない常時可視の予約モジュールであり、同名のユーザーファイル `MainThread.tz` は `E1011` になります。`tsuzuri check` は全環境で利用できますが、実行コードのビルド対象は macOS（`aarch64-apple-darwin`）専用です。
 
 ## 要点
 
-- `MainThread.post f` は所有クロージャ `Owned.Function<unit, unit>` をメインスレッドで 1 回呼ぶよう予約してすぐに戻り、呼び出しの後にクロージャを破棄する。
-- `MainThread.after d f` は少なくとも `d` ナノ秒後に同じことを行う（`d <= 0` のときは `post` と同じ）。
-- `MainThread.is_current ()` は、呼び出したスレッドがプロセスのメインスレッドかどうかを返す。
-- 投入した関数が呼ばれるのは、メインスレッドがメインのディスパッチキューを処理している間（`[NSApp run]`・`CFRunLoopRun`・`dispatch_main`）だけである。Tsuzuri の待機（`Channel.recv`・`Time.sleep`・境界終了時の待機）はキューを処理しない。
-- `main`・`test`・`bench` の本体が返った時点で残っている投入は、呼ばれずに破棄される（捕捉した値の `Drop` は 1 回だけ実行される）。
-- いずれの関数も `task` 効果を持つため、`pure def` 内での使用は `E1029` で拒否される。
+- `MainThread.post f` は所有クロージャ `Owned.Function<unit, unit>` をメインスレッド上で 1 回実行するよう非同期に予約して即座に戻り、実行完了後にクロージャを破棄します。
+- `MainThread.after d f` は少なくとも `d` ナノ秒経過後にメインスレッド上で実行するよう予約します（`d <= 0` の場合は `post` と同等に即時予約されます）。
+- `MainThread.is_current ()` は、呼び出し元の OS スレッドがプロセスのメインスレッドであるかどうかを `bool` で返します。
+- 投入されたクロージャが実行されるのは、メインスレッドがメインディスパッチキュー（`[NSApp run]`・`CFRunLoopRun`・`dispatch_main`）を駆動している間に限られます。Tsuzuri ランタイムの待機操作（`Channel.recv`・`Time.sleep`・`WaitGroup.wait`・`main` 終了時のタスク待機）自体はキューを処理しません。
+- エントリーポイント（`main`・`test`・`bench`）の本体がリターンした時点で未実行のまま残っているクロージャは呼び出されずに順次破棄され、捕捉していた所有値の `Drop` も確実に 1 回実行されます。
+- 全公開関数は `task` 効果を持つため、`pure def` 内からは呼び出せません（`E1029`）。
 
-## メインスレッドへの投入（`MainThread.post` / `MainThread.after`）
+## メインスレッドへの処理ディスパッチ（`post` / `after`）
 
-`Routine.go` と同じく、引数は `Owned.function` で作る所有クロージャです。捕捉できるのは `Send` を満たす所有値だけで（`Rc` などを捕捉すると `E1013`）、どのスレッド（`main`・`tzroutine`・ホストが呼び出したコールバック・`export` を呼んだホストのスレッド）からでも投入できます。メインスレッド自身から投入した場合も、その場では呼ばれません。
+[`Routine.go`](./routine.md) と同様、引数には `Owned.function` で構築した所有クロージャを渡します。クロージャ環境へ捕捉できるのは `Send` を満たす所有値のみであり（`Rc` 等の非 `Send` 値を捕捉すると `E1013`）、`main`・`tzroutine`・ホスト側コールバック・`export def` を呼び出した外部スレッドのいずれからでもスレッド安全に投入できます。メインスレッド自身から `post` した場合もその場で同期実行はされず、次のキュー処理ターンへ積まれます。
 
-次の例は、`tzroutine` で処理を行い、結果の表示をメインスレッドへ戻します。メインスレッドは CoreFoundation の run loop を回し、最後の投入が run loop を止めます（ビルドには `--framework CoreFoundation` を指定します）。
+次の例では、バックグラウンドの `tzroutine` から即時タスクと遅延タスクをメインスレッドへ投入し、メインスレッド側で CoreFoundation の Run Loop を駆動して処理した後に停止します（ビルド時は `--framework CoreFoundation` を指定します）。
 
 ```tsuzuri
 @trusted
@@ -45,31 +45,30 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-実行すると `posted on main: true` と `after on main: true` を出力して終了コード 0 で終わります。
+ビルドして実行すると、`posted on main: true` に続いて `after on main: true` が出力され、終了コード `0` で正常終了します。
 
-### 呼ばれる順序と条件
+### 実行順序とバッチ処理の規則
 
-- 同じスレッドからの `post` は、投入した順に呼ばれます。`after` は期限の順に呼ばれ、同じ期限どうしの順序は規定しません。
-- 待っている投入は、メインスレッドがキューを処理する 1 回の機会にまとめて順に呼ばれます。呼ばれている関数が新しく投入したものは次の機会に回るので、自分自身を投入し直す関数がほかの処理を止め続けることはありません。メインのキューに直接積まれたほかの仕事（ホストの `dispatch_async` など）との前後は規定しません。
-- 呼ばれるのは、メインスレッドがメインのディスパッチキューを処理しているときだけです。AppKit の `[NSApp run]`、`CFRunLoopRun`、`dispatch_main` のいずれでも処理されます。`main` が run loop を回さずに `Channel.recv` などで待機していると、投入は呼ばれません（`tzroutine` が投入の結果を待っている場合はデッドロックとして報告されます）。
-- 投入した関数の中のトラップは、他のトラップと同じくプロセスを終了させます。
+- **投入順序の保持**: 同一スレッドから連続して呼び出した `MainThread.post` は投入順に実行されます。`MainThread.after` は満了時刻の早い順に実行されます（同一時刻に満了するタスク間の順序は未規定です）。
+- **ターン単位のバッチ実行と飢餓防止**: メインスレッドに処理機会が回ってくると、その時点で待機状態にある投入済みタスクがまとめて順番に実行されます。実行中のコールバック内から新たに `post` されたタスクは**次回のターン**へ回されるため、自己再投入を繰り返すタスクがイベントループの他の処理（再描画やユーザー入力）を永久にブロックすることはありません。なお、ホスト側が `dispatch_async(dispatch_get_main_queue(), ...)` で直接積んだブロックとの前後関係は規定されません。
+- **イベントループ駆動の必要性**: メインスレッドが Run Loop を回さずに `Channel.recv` 等でブロックすると、投入済みクロージャは実行されません（その完了を別の `tzroutine` が待機している場合はデッドロックとして検出されます）。また、実行中のクロージャ内で発生したトラップは通常の実行時トラップと同様にプロセスを終了させます。
 
-### 実行境界と破棄
+### 実行境界と終了時のクリーンアップ
 
-投入した関数は、静的コールバック（[ネイティブ連携](../../compiler/native-interop.md)）と同じ境界の規則で呼ばれます。
+投入されたクロージャは、C 静的コールバック（[ネイティブ連携と C ABI](../../compiler/native-interop.md)）と同一の実行境界規則のもとで動作します。
 
-- `main` の実行中に呼ばれた関数は `main` の境界に属し、その中で起動した `tzroutine` は `main` の終了時に待機されます。
-- `main`・`test`・`bench` の本体が返った時点で残っている投入は、呼ばれずに投入した順で破棄されます。破棄は境界終了の待機より前に行われるため、捕捉した値の `Drop` が起動した `tzroutine` も待機の対象になります。それ以降の `post`・`after` は、呼び出したスレッドでその場で破棄されます。
-- 飽和して到来しない期限（`i64` の最大値など）はキューに積まれず、境界終了時の破棄を待ちます。
-- ライブラリ出力（`--emit object`・`shared`・`llvm`・`bitcode`）では境界終了時の破棄がなく、投入はプロセスの寿命の間残ります。ホストの run loop がそれを呼び出します。
+- `main` の実行中に呼び出されたクロージャは `main` の実行境界に属し、その内部で新たに起動された `tzroutine` も `main` 終了時の完了待機対象に含まれます。
+- `main`・`test`・`bench` の本体がリターンした時点で未実行のタスクは、呼び出されることなく投入順に破棄されます。この破棄処理は境界終了時の `tzroutine` 完了待機より**前**に行われるため、捕捉値の `Drop` 実装内で起動された `tzroutine` も漏れなく待機されます。境界終了後に呼ばれた `post` / `after` はその場で即座に破棄されます。
+- `i64` の上限に飽和するような到達不能な遅延時刻を持つ `after` は OS タイマーを消費せず、境界終了時の破棄まで保持されます。
+- ライブラリ出力（`--emit object`・`shared`・`llvm`・`bitcode`）では Tsuzuri 側のエントリーポイント境界が存在しないため、投入されたタスクはホストプロセスの Run Loop によって実行されます。
 
-## 現在のスレッドの判定（`MainThread.is_current`）
+## メインスレッド判定（`MainThread.is_current`）
 
-`MainThread.is_current ()` は、呼び出したスレッドがプロセスのメインスレッドであれば `true` を返します。`tzroutine` の本体や `Routine.with_locked_thread` のコールバックはワーカースレッドで実行されるため `false` になります（`Routine.with_locked_thread` が固定する先は呼び出した OS スレッドであり、メインスレッドへは移しません）。
+`MainThread.is_current ()` は、呼び出し元の OS スレッドがプロセスのメインスレッドである場合に `true` を返します。`tzroutine` 本体や `Routine.with_locked_thread` のコールバックはスケジューラのワーカースレッド上で走るため `false` を返します（`Routine.with_locked_thread` は実行中のワーカースレッドへ固定する機能であり、メインスレッドへ移動させるものではありません）。
 
-## スレッド拘束ハンドルとの関係
+## スレッド拘束ハンドル（`extern type main` / `extern class main`）との連携
 
-`post`・`after` に `Owned.function (\() -> ...)` で直接渡した関数は、OS スレッドに拘束されたハンドル（`extern type local`）やメインスレッド専用のハンドル（`extern type main`・`extern class main`）に触れていてもかまいません。メインスレッドは 1 つの固定されたスレッドだからです。この位置では効果 `pinned`・`main_thread` が呼び出し側へ伝わらないため、`tzroutine` の中から UI のハンドルに触れる処理を投入できます。
+`MainThread.post` や `MainThread.after` の引数位置に `Owned.function (\() -> ...)` リテラルを**直接**記述した場合、そのクロージャ本体は OS スレッド拘束ハンドル（`extern type local`）やメインスレッド専用ハンドル（`extern type main` および AppKit の `extern class main`）を安全に操作できます。投入先が単一のメインスレッドに確定しているため、この呼び出し位置では `pinned` 効果および `main_thread` 効果が外側へ伝播せず、バックグラウンドの `tzroutine` から UI 更新処理を型安全にスケジュールできます。
 
 ```tsuzuri
 extern type main Window
@@ -86,54 +85,54 @@ def refresh :: unit -> unit = \() ->
 
 def main :: unit -> i32 = \() ->
     tzroutine {
-        // refresh はメインスレッド専用のハンドルに触れるが、投入先はメインスレッドなので受理される
+        // refresh は main_thread 効果を持つが、MainThread.post への直接投入のため受理される
         MainThread.post (Owned.function (\() -> refresh ()))
     }
     0
 ```
 
-同じ `refresh` を `tzroutine { refresh () }` や `Routine.go`・`Time.after_func` で起動すると `E1013`（`main_thread_code_spawned`）になります。別の場所で作った `Owned.Function` の値を `post` に渡す形は、通常の関数値として検査されます（`E1013` `main_thread_function_value`）。ハンドルの宣言と検査の全体は [ネイティブ連携](../../compiler/native-interop.md) を参照してください。
+同じ `refresh` を `tzroutine { refresh () }` や `Routine.go`・`Time.after_func` で起動しようとすると `E1013`（`main_thread_code_spawned`）で静的に拒否されます。また、一度ローカル変数等へ束縛した `Owned.Function` 値を後から `post` に渡す書き方は一般の関数値生成とみなされ、`E1013`（`main_thread_function_value`）となります（詳細は [ネイティブ連携と C ABI](../../compiler/native-interop.md#メインスレッド専用ハンドルextern-type-main) を参照）。
 
-## メインスレッドの規律
+## UI アプリケーション設計上の原則
 
-- **メインスレッドで待たない**: `main` やメインスレッドのコールバックの中で `Channel.recv`・`Time.sleep`・`WaitGroup.wait` を呼ぶと run loop が止まり、UI が固まります。重い処理は `tzroutine` で行い、結果を `MainThread.post` で戻します。
-- **終了**: `[NSApp terminate:]` は最後に `exit()` を呼ぶため、境界終了時の待機も `Drop` も実行されません。`applicationShouldTerminate:` で終了を取り消し、run loop を止めて `main` を返す形にすると、起動済みの `tzroutine` の待機と破棄が通常どおり行われます。終わらない `tzroutine` は [`Context`](./context.md) で止めます。
-- **周期処理**: UI の周期処理は `MainThread.after` を投入し直すか、ホストのタイマーを使います。[`Time.after_func`](../sys/time.md)・[`Timer`・`Ticker`](./timer.md) はワーカースレッドで発火します。
-- **ホストのスレッドからの受け渡し**: ランタイムに参加していないホストのスレッド（GCD のワーカーや完了ハンドラー）から `tzroutine` へ値を渡すときは、[共有の `Anchor`](../memory/anchor.md) に `Channel` を入れて `Anchor.read_shared` で読みます。
+- **メインスレッドをブロックしない**: `main` や UI コールバックの内部で `Channel.recv`・`Time.sleep`・`WaitGroup.wait` を呼ぶと Run Loop が停止し、ウィンドウ応答が凍結します。I/O や計算負荷の高い処理は `tzroutine` へ逃がし、完了後の画面反映のみを `MainThread.post` で戻します。
+- **クリーンな終了処理**: AppKit の `[NSApp terminate:]` は内部で `exit()` を直接呼ぶため、`main` 関数へのリターンが行われず、実行中 `tzroutine` の待機やローカル変数の `Drop` が走りません。リソース解放を確実に行うには、`applicationShouldTerminate:` デリゲート等で終了をキャンセルしたうえで Run Loop を停止して `main` から通常リターンし、継続中のバックグラウンド処理には [`Context`](./context.md) でキャンセルを通知してください。
+- **周期タイマーの使い分け**: UI 上の定期更新には `MainThread.after` の再スケジュールまたはホストフレームワークのタイマーを使用します。[`Time.after_func`](../sys/time.md) や [`Timer` / `Ticker`](./timer.md) はワーカースレッド上の `tzroutine` で発火します。
+- **ホスト側スレッドからの通知**: GCD の完了ハンドラーなど Tsuzuri ランタイム管理外のホストスレッドから `tzroutine` へ値を送る場合は、[`Anchor.create_shared`](../memory/anchor.md) に `Channel` を格納し、コールバック内で `Anchor.read_shared` を介して送信します。
 
-## ターゲットと診断
+## 対応ターゲットと診断
 
-| 状況 | 結果 |
+| ビルド条件 | 挙動・診断コード |
 | --- | --- |
-| `tsuzuri check` | すべてのターゲットで受理 |
-| macOS（`aarch64-apple-darwin`）の `build`・`run`・`test`・`bench` | 利用可能（libSystem の libdispatch を使用。追加のリンク指定は不要） |
-| その他のネイティブターゲット | `E2002`（`platform_unsupported_api`）。`--emit llvm` は出力可能 |
-| WebAssembly（`wasm32`・`wasm64`） | `E2000`（`wasm_main_thread_unsupported`） |
-| `--trap-mode return`・`--freestanding` との併用 | `E2000`（`option_conflict`） |
-
-## 引数の順序
-
-`MainThread.post`・`MainThread.is_current` は 1 引数関数です。`MainThread.after d f` は [`Time.after_func d f`](../sys/time.md) と同じく、遅延時間 `d`（ナノ秒）の後に関数 `f` を取ります（[引数の順序](../conventions.md)）。
+| `tsuzuri check` | 全ホスト・全ターゲットで型検査可能 |
+| macOS（`aarch64-apple-darwin`）での `build`・`run`・`test`・`bench` | 利用可能（`libSystem` 内の `libdispatch` を使用するため追加リンク指定は不要） |
+| macOS 以外のネイティブターゲット | `E2002`（`platform_unsupported_api`）。`--emit llvm` のみ出力可能 |
+| WebAssembly（`wasm32` / `wasm64`） | `E2000`（`wasm_main_thread_unsupported`） |
+| `--trap-mode return` または `--freestanding` との併用 | `E2000`（`option_conflict`） |
 
 ## 他言語との対応
 
-| 言語 | 対応する機能 |
+| 言語 | 対応する機構 |
 | --- | --- |
-| Swift | `DispatchQueue.main.async { ... }`・`DispatchQueue.main.asyncAfter`、`Thread.isMainThread`。`@MainActor` に対応するのは `extern type main`・`extern class main` |
-| Kotlin | `withContext(Dispatchers.Main) { ... }`・`Handler(Looper.getMainLooper()).post` |
-| C# | `SynchronizationContext.Post`・`Dispatcher.BeginInvoke` |
+| Swift | `DispatchQueue.main.async` / `asyncAfter`、`Thread.isMainThread`（`@MainActor` による静的隔離は `extern type main` / `extern class main` に対応） |
+| Kotlin | `withContext(Dispatchers.Main)`、`Handler(Looper.getMainLooper()).post` |
+| C# | `SynchronizationContext.Post`、`Dispatcher.BeginInvoke` |
 
-結果を待つ同期の形（`MainThread.call` に相当するもの）はありません。メインスレッドから呼ぶとデッドロックするためで、結果が必要なときは `Channel` で受け取ります。
+なお、メインスレッド自身から呼んだ際に自己デッドロックを引き起こす同期呼び出し API（`dispatch_sync` 相当）は意図的に提供していません。結果を受け取る必要があるワーカー処理では `Channel` を併用してください。
 
-## API リファレンス
+## 引数の順序
+
+`MainThread.post` および `MainThread.is_current` は単一引数関数です。`MainThread.after d f` は [`Time.after_func d f`](../sys/time.md) と同じく、遅延ナノ秒 `d` を第 1 引数、実行する所有クロージャ `f` を第 2 引数に取ります（[標準ライブラリの設計規約と引数順序](../conventions.md)）。
+
+## 公開 API
 
 `MainThread` モジュールの全 3 公開関数の一覧です。
 
-| 関数 | 型シグネチャ | 説明 |
+| 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `MainThread.post` | `own Owned.Function<unit, unit> -> unit` | 所有クロージャをメインスレッドで 1 回呼ぶよう予約し、呼び出し後に破棄する |
-| `MainThread.after` | `i64 -> own Owned.Function<unit, unit> -> unit` | 指定ナノ秒以上経過した後にメインスレッドで 1 回呼ぶよう予約する（0 以下は `post` と同じ） |
-| `MainThread.is_current` | `unit -> bool` | 呼び出したスレッドがプロセスのメインスレッドなら `true` を返す |
+| `MainThread.post` | `own Owned.Function<unit, unit> -> unit` | 所有クロージャをメインスレッドのキューへ予約して即座に戻り、実行後に破棄する |
+| `MainThread.after` | `i64 -> own Owned.Function<unit, unit> -> unit` | 指定ナノ秒以上の経過後にメインスレッドで 1 回実行するよう予約する（`d <= 0` は即時予約） |
+| `MainThread.is_current` | `unit -> bool` | 呼び出し元の OS スレッドがプロセスのメインスレッドであれば `true` を返す |
 
 ## 関連項目
 
@@ -142,6 +141,7 @@ def main :: unit -> i32 = \() ->
 - [Anchor](../memory/anchor.md)
 - [Time](../sys/time.md)
 - [ネイティブ連携と C ABI](../../compiler/native-interop.md)
-- [Objective-C 連携](../../compiler/objective-c.md)
+- [Objective-C 連携（`extern class` と `ObjC`）](../../compiler/objective-c.md)
+- [macOS アプリケーションバンドル（`--emit app`）](../../compiler/macos-app-bundle.md)
 - [対応プラットフォームとクロスコンパイル](../../compiler/platforms.md)
-- [引数の順序](../conventions.md)
+- [標準ライブラリの設計規約と引数順序](../conventions.md)

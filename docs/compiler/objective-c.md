@@ -1,24 +1,28 @@
 # Objective-C 連携（`extern class` と `ObjC`）
 
-macOS（Apple Silicon）では、Objective-C のクラスを Tsuzuri の型として宣言し、Cocoa（Foundation・AppKit など）のメソッドを宣言どおりの C の型で直接呼び出せます。C のラッパーや `objc_msgSend` の手書きの宣言は要りません。クラスの値は Objective-C の物体への強い参照を 1 つ所有し、スコープを抜けると自動的に release されます。生ポインター型・ポインター演算・`unsafe` は導入しておらず、安全性の根拠は `extern def` と同じく「宣言が正しいこと」です。
+macOS（Apple Silicon）ターゲットでは、Objective-C のクラスを Tsuzuri の静的型として宣言し、Foundation や AppKit をはじめとする Cocoa フレームワークのメソッドを直接呼び出すことができます。C ラッパー関数や `objc_msgSend` の手書き宣言は不要です。
+
+`extern class` の値は Objective-C オブジェクトへの強参照（strong reference）を 1 つ所有し、スコープを抜けて `Drop` される際に自動的に `objc_release` を呼び出します。Tsuzuri の設計原則どおり、生ポインタ型・ポインタ演算・`unsafe` ブロックは導入しておらず、安全性の前提は `extern def` と同じく「外部宣言がホスト側の実装契約と一致していること」（`@trusted` およびパッケージ権限 `ffi` による監査対象）に集約されています。
 
 ## 要点
 
-- `extern class NSWindow : NSResponder { ... }` でクラスを型として宣言します。値はムーブされ、drop のときに release されます。nil は `Maybe<C>` の `None` で表します。
-- 既定のクラスは作成したスレッドに束縛されます（`extern type local` と同じ規則）。どのスレッドからも使えるクラスは `extern class sync C : Base`、メインスレッドからしか使えないクラス（AppKit の `NSWindow`・`NSView` など）は `extern class main C : Base` と宣言します。
-- メンバーは `C.member (ref receiver) args...` の形で呼び、`objc_msgSend` の直接の呼び出しに下がります。`bool` は `BOOL`、`f32`・`f64` は浮動小数点レジスター、`@c_layout` のレコードは構造体の値渡し・値返しです。
-- 結果の所有は Cocoa の命名規則（alloc・new・copy・mutableCopy・init の族）で決まります。retain・release を手で書く必要はありません。
-- 組み込みのモジュール `ObjC` が `retain`・`upcast`・`upcast_owned`・`downcast`・`sel`・`literal` を提供します。
-- Objective-C を使うプログラムは Apple のターゲットでだけビルドできます。`-lobjc` はコンパイラが自動で足し、framework は `--framework AppKit` などで指定します。
+- `extern class NSWindow : NSResponder { ... }` で Objective-C クラスを所有型として宣言します。代入や引数渡しはムーブとして扱われ、スコープ終了時に自動解放されます。`nil` はゼロコストのポインタニッチ表現により `Maybe<C>` の `None` で表します。
+- 既定のクラスは生成元の OS スレッドに拘束されます（`extern type local` と同一の `pinned` 規則）。スレッド間で安全に共有できる不変クラスには `extern class sync`、AppKit の `NSWindow` や `NSView` のようにプロセスのメインスレッド専用となるクラスには `extern class main` を指定します。
+- メソッド呼び出し `C.member (ref receiver) args...` は適切な C 関数型を持つ `objc_msgSend` への直接呼び出しにコンパイルされます。`bool` は Objective-C の `BOOL`、`f32` / `f64` は浮動小数点レジスタ、`@c_layout` レコードは C 構造体の値渡し・値返しに対応します。
+- 戻り値オブジェクトの参照カウント管理は Cocoa の標準命名規則（`alloc`・`new`・`copy`・`mutableCopy`・`init` メソッドファミリ）に従って自動化され、必要に応じて `@returns_retained` / `@returns_not_retained` で明示的に上書きできます。
+- コンパイラ組み込みモジュール `ObjC` が、明示的な参照カウント増加 `retain`、ゼロコストの基底型変換 `upcast` / `upcast_owned`、実行時型検査付き変換 `downcast`、セレクタ定数 `sel`、および定数 `NSString` リテラル `literal` を提供します。
+- Objective-C 連携を使用するコードは Apple ターゲット（`aarch64-apple-darwin`）でのみビルド可能です。リンク時には `-lobjc` が自動付与され、使用するシステムフレームワークは `--framework AppKit` 等で指定します。
 
-## クラスの宣言
+## クラスとカテゴリの宣言
+
+Objective-C のクラス階層およびカテゴリは、トップレベル宣言 `extern class` と `extern category` で記述します。
 
 ```text
-extern ["実行時名"] class [sync | main] Name : Base [ { メンバー... } ]
-extern category Name : Class { メンバー... }
+[@trusted] [@weak] [private] extern ["実行時クラス名"] class [sync | main] Name : Base [ { メンバー宣言... } ]
+[@trusted] [private] extern category Name : Class { メンバー宣言... }
 ```
 
-基底は必須で、根は組み込みの型 `ObjC.Object`（Objective-C の `id`）です。宣言の連鎖はホストの階層の一部でかまいません（`NSNumber : NSObject` のように途中を省けます）。Tsuzuri の型に継承はなく、基底への暗黙の変換もありません。基底として使うときは `ObjC.upcast` を書きます。
+すべての `extern class` には基底クラスの指定が必須であり、階層の根には組み込み型 `ObjC.Object`（Objective-C の `id` に相当）を指定します。Tsuzuri 側の宣言ではホスト側の継承階層の中間クラスを省略しても構いません（例: `NSNumber` の基底を直接 `NSObject` として宣言可能）。なお、Tsuzuri の型システム自体にサブタイプ継承や暗黙のアップキャストは導入されないため、基底クラス型として渡す際は `ObjC.upcast` または `ObjC.upcast_owned` を明記します。
 
 ```tsuzuri
 @trusted
@@ -27,41 +31,39 @@ extern class NSObject : ObjC.Object
 @trusted
 extern class NSResponder : NSObject
 
-/// 実行時のクラス名は NSWindow。
+// 実行時の Objective-C クラス名を文字列で明示（Tsuzuri 上の型名は Window）
 @trusted
 extern "NSWindow" class Window : NSResponder
 
+// スレッド間で受け渡し・共有可能な不変クラス
 @trusted
 extern class sync NSNumber : NSObject
 ```
 
-- 文字列を 1 つ書くと実行時のクラス名になります（C の識別子で 255 バイトまで）。省略すると型の名前がそのまま使われます。
-- `class` は予約語の新しい位置、`sync`（`class` の直後で、同じ行に名前が続くとき）と `category`（`extern` の直後）は文脈キーワードです。`extern class sync : NSObject` は `sync` という名前のクラスです。
-- 連鎖の深さは 32 までです。循環は `E1008`（`objc_class_base_cycle`）、基底がクラスでないと `E1003`（`objc_class_base_not_class`）になります。
-- `private extern class` と、ほかのモジュールからの `Module.Name` は `extern type` と同じ規則です。2 つのモジュールが同じクラスを別々に宣言すると別の型になるので、クラスの宣言は 1 つのモジュールに集めます。
+- **実行時クラス名の指定**: `extern` の直後に文字列リテラル（C 識別子形式、最大 255 バイト）を置くと実行時の Objective-C クラス名となり、省略時は Tsuzuri の型名がそのまま使用されます。
+- **文脈キーワード**: `sync`・`main`（`class` の直後かつ同一行に型名が続く位置）および `category`（`extern` の直後）は文脈キーワードです。たとえば `extern class sync : NSObject` と書いた場合は `sync` という名前のクラス宣言として解釈されます。
+- **階層と可視性の検査**: クラス階層の宣言深さは最大 32 段です。継承の循環は `E1008`（`objc_class_base_cycle`）、クラス以外の基底型指定は `E1003`（`objc_class_base_not_class`）となります。`private` 修飾や他モジュールからの `Module.Name` 参照は `extern type` と同じ規則に従います。複数のモジュールで同一の Objective-C クラスを個別に宣言すると互いに異なる Tsuzuri 型として扱われるため、共通クラスの宣言は 1 つのモジュールに集約してください。
 
-### 値の性質
+### スレッド親和性と値の所有特性
 
-| 型 | 所有 | スレッド | 備考 |
+| 型・宣言形式 | 所有権と `Drop` | スレッド親和性・効果 | 主な制約と用途 |
 | --- | --- | --- | --- |
-| `extern class C`・`ObjC.Object` | 強い参照を 1 つ所有（drop で release） | 作成したスレッドに束縛（非 `Send`・非 `Sync`、`pinned` 効果） | 関数値に捕捉できません（`E1005`） |
-| `extern class sync C` | 同上 | `Send` かつ `Sync` | tzroutine の本体へムーブでき、`Arc<C>` で共有できます |
-| `extern class main C` | 同上 | プロセスのメインスレッドに束縛（非 `Send`・非 `Sync`、`pinned` と `main_thread` 効果） | `extern type main` と同じ規則です。関数値に捕捉できません（`E1005`） |
-| `ObjC.Class`・`ObjC.Sel` | 所有なし（`Copy`） | `Send` かつ `Sync` | `Class` と `SEL` |
+| `extern class C` / `ObjC.Object` | 強参照を 1 つ所有（`Drop` 時に `objc_release`） | 生成した OS スレッドに拘束（非 `Send`・非 `Sync`、`pinned` 効果） | 一般クロージャへの捕捉は `E1005`、`tzroutine` 等での別スレッド起動は `E1013`（`pinned_code_spawned`） |
+| `extern class sync C` | 強参照を 1 つ所有（`Drop` 時に `objc_release`） | `Send` かつ `Sync` | `NSString`・`NSNumber` 等のスレッド安全なクラス。`tzroutine` へのムーブや `Arc<C>` による共有が可能 |
+| `extern class main C` | 強参照を 1 つ所有（`Drop` 時に `objc_release`） | プロセスのメインスレッドに拘束（非 `Send`・非 `Sync`、`pinned` + `main_thread` 効果） | `NSWindow`・`NSView` 等の UI クラス。一般クロージャへの捕捉は `E1005`、ワーカー起動は `E1013` |
+| `ObjC.Class` / `ObjC.Sel` | 非所有（`Copy`） | `Send` かつ `Sync` | Objective-C の `Class` メタクラスポインタおよび `SEL` セレクタ識別子 |
 
-- クラスの値は `Copy` でも `Clone` でもありません。参照を増やすときは `ObjC.retain` を使います。record・union・タプル・`Maybe`・`Vec`・配列に格納できます。
-- `Maybe<C>` はポインター 1 つで表され、`None` が nil です。`Maybe` でない `C` の位置に nil が返ると、境界で `null extern handle` のトラップになります。
-- `sync` の基底を持つクラスは `sync` でなければなりません（`E1008` `objc_class_sync_base`）。
-- `main` の基底を持つクラスは `main` でなければなりません（`E1008` `objc_class_main_base`）。`main` と `sync` は同時に書けません（`E0002` `extern_type_modifier_conflict`）。`main` も `sync` と同じ位置の文脈キーワードです。
-- `main` のクラスの値に触れる関数と、`main` のクラスへメッセージを送る関数（型に物体が現れないクラスメソッドも含みます）は `main_thread` 効果を持ちます。実行できるのは、`main` の本体、[`MainThread.post`・`after`](../stdlib/sync/mainthread.md) に直接渡した関数、および入口でスレッドを検査するコールバック・`FnPtr`・`export def` だけです。tzroutine などで起動すると `E1013`（`main_thread_code_spawned`）、関数値にすると `E1013`（`main_thread_function_value`）です（[メインスレッド専用ハンドル](./native-interop.md#メインスレッド専用ハンドルextern-type-main)）。
-- スレッドに束縛されたクラスを tzroutine や `Parallel.*` で開始する関数が触ると `E1013`（`pinned_code_spawned`）です。
+- **複製とコンテナ格納**: クラス型の値は `Copy` も `Clone` も実装しません。同一オブジェクトへの新たな所有参照を作るには `ObjC.retain` を呼び出します。値はレコード・判別共用体・タプル・`Maybe`・`Vec`・配列の要素としてそのまま格納できます。
+- **`nil` の型安全な表現**: `Maybe<C>` はタグなしの 1 ポインタ（8 バイト）で表現され、`None` が `nil` に対応します。`Maybe` で包まれていない `C` や `ref C` の位置にホスト側から `nil` が渡されると、境界検査により即座に `null extern handle` トラップが発生します。
+- **基底クラスとの修飾子整合性**: `sync` クラスを継承する派生クラスは自身も `sync` でなければならず（違反時は `E1008` `objc_class_sync_base`）、`main` クラスを継承する派生クラスは自身も `main` でなければなりません（違反時は `E1008` `objc_class_main_base`）。`sync` と `main` の同時指定は `E0002`（`extern_type_modifier_conflict`）です。
+- **`main_thread` 効果の検査**: `extern class main` の値を扱う関数や、そのクラスへメッセージを送信する関数（レシーバを取らないクラスメソッド呼び出しを含む）には `main_thread` 効果が推論されます。これらの関数を実行できるのは、エントリーポイント `main` から直接たどれる呼び出し、[`MainThread.post` / `MainThread.after`](../stdlib/sync/mainthread.md) に `Owned.function` で直接渡したクロージャ、および入口でスレッド検査を行うコールバック・`FnPtr`・`export def` に限られます。`tzroutine` 等で起動すると `E1013`（`main_thread_code_spawned`）、一般の関数値として束縛・格納すると `E1013`（`main_thread_function_value`）となります（詳細は [ネイティブ連携と C ABI](./native-interop.md#メインスレッド専用ハンドルextern-type-main) を参照）。
 
-## メンバーとメッセージ送信
+## メソッド宣言とメッセージ送信
 
-クラスとカテゴリーの本体には、呼び出すメソッドを宣言します。
+`extern class` および `extern category` の波括弧ブロック内には、呼び出し対象となるインスタンスメソッドまたはクラスメソッドを列挙します。
 
 ```text
-[@returns_retained | @returns_not_retained] [class] ["セレクター"] name :: 関数型
+[@returns_retained | @returns_not_retained] [class] ["セレクタ文字列"] name :: 関数型
 ```
 
 ```tsuzuri
@@ -99,39 +101,54 @@ def describe :: unit -> string = \() ->
         $"{NSNumber.double_value (ref number)} {NSString.length (ref text)} {same}"
 ```
 
-- インスタンスメソッド `m :: P1 -> ... -> R` は `C.m :: ref C -> P1 -> ... -> R` として呼びます（受け手が最初の引数。引数のないメソッドは `unit -> R` と宣言し、`C.m (ref receiver)` と呼びます）。先頭に `class` を付けたクラスメソッドは受け手を取りません（`NSObject.alloc ()`）。
-- セレクターは文字列で書きます。引数のないメンバーは省略でき、名前がそのままセレクターになります。セレクターは識別子 1 つ（`length`）か、`識別子:` のくり返し（`setTitle:`、`initWithBytes:length:encoding:`）で、1,024 バイトまでです。
-- セレクターの `:` の数は、C の引数の数と一致しなければなりません。バッファ（`ref [T]`・`ref string` など）はポインターと要素数（`i64`）の 2 つの引数になります。`:` より引数が多いメンバー（可変長のメソッド）は宣言できません（`E1008` `objc_variadic_method`）。
-- 基底のメンバーは派生の名前で呼べます（`NSWindow.alloc ()`）。受け手の型と、結果の `Self`・`Maybe<Self>`（Objective-C の `instancetype`）は、呼び出しに使ったクラスになります。
-- カテゴリーは型ではなく名前空間です。`extern category Geometry : NSView { ... }` のメンバーは `Geometry.m (ref view)` と呼びます。
-- メンバーは、すべての引数を与えた直接の呼び出しでだけ使えます。関数値や部分適用は `E1008`（`objc_method_not_called`）です。同じ名前を連鎖の中（基底を含む）で 2 度宣言すると `E1001`（`duplicate_objc_member`）です。
+- **インスタンスメソッドとクラスメソッド**: インスタンスメソッド `m :: P1 -> ... -> R` は、第 1 引数にレシーバ `ref C`（`init` ファミリのみ所有値 `C`）を取る `C.m :: ref C -> P1 -> ... -> R` として呼び出します。実引数を持たないインスタンスメソッドは `unit -> R` と宣言し、呼び出し時は `C.m (ref receiver)` のようにレシーバのみを渡します。先頭に `class` を付けたクラスメソッドはレシーバを取らず、`NSObject.alloc ()` のように宣言どおりの引数で呼び出します。
+- **セレクタの構文とアリティ検査**: セレクタ文字列は単一識別子（例: `"length"`）または `識別子:` の連結（例: `"setTitle:"`、`"initWithBytes:length:encoding:"`、最大 1,024 バイト）で記述します。引数を持たないメソッド（`unit -> R`）に限りセレクタ文字列を省略でき、その場合は Tsuzuri 側のメソッド名がそのままセレクタ名になります。セレクタ内のコロン `:` の個数は、ABI 上で渡される C 引数の個数と厳密に一致しなければなりません（`ref [T]` や `ref string` などの借用バッファはポインタと要素数 `i64` の **2 引数**に展開されます）。C 引数がコロン数より多い可変長引数メソッドは `E1008`（`objc_variadic_method`）、その他の個数不一致は `E1008`（`objc_selector_arity`）で拒否されます。
+- **継承メソッドの呼び出しと `Self`（`instancetype`）**: 基底クラスで宣言されたメソッドは派生クラス名でも直接呼び出せます（例: `NSWindow.alloc ()`）。レシーバの期待型および戻り値型の `Self` / `Maybe<Self>`（Objective-C の `instancetype` に相当）は、呼び出し時に指定したクラス型へ自動的に具体化されます。
+- **カテゴリ（`extern category`）**: カテゴリ宣言は新しい型を作らず、メソッド呼び出し用の名前空間を定義します。`extern category Geometry : NSView { ... }` のメソッドは `Geometry.m (ref view)` の形式で呼び出します。
+- **完全適用呼び出しの強制と重複禁止**: メソッドは常に全引数を与えた直接呼び出しの形で使用する必要があり、部分適用や関数値としての取り出しは `E1008`（`objc_method_not_called`）になります。また、基底クラスを含む同一継承チェーン内で同じ Tsuzuri メソッド名を重複宣言すると `E1001`（`duplicate_objc_member`）になります。
 
-### 所有の規則
+## Cocoa メモリ管理規約と所有権
 
-| メンバー | 結果 | 扱い |
+Objective-C メソッドが返すオブジェクトの参照カウント規約は、Cocoa / Clang ARC と同一の**メソッドファミリ規則**によって決定され、必要に応じて属性で明示的に上書きできます。
+
+```mermaid
+flowchart LR
+    send["objc_msgSend 呼び出し"] --> family{"メソッドファミリ / 属性"}
+    family -->|"alloc / new / copy / mutableCopy\nまたは @returns_retained"| plus1["+1（所有権をそのまま受領）"]
+    family -->|"init ファミリ\n（レシーバ C を消費）"| init["+1（新インスタンスを所有 / nil 時は解放済み）"]
+    family -->|"その他のメソッド\nまたは @returns_not_retained"| plus0["+0（受領直後に objc_retain）"]
+    plus1 --> scope["Tsuzuri 所有値 C / Maybe&lt;C&gt;\nスコープ終了時に objc_release"]
+    init --> scope
+    plus0 --> scope
+```
+
+| メソッド分類・属性 | 戻り値の参照カウント規約 | コンパイラの処理 |
 | --- | --- | --- |
-| alloc・new・copy・mutableCopy の族、`@returns_retained` | +1 | そのまま所有します |
-| init の族 | +1 | 受け手を消費し、結果を所有します（`C.init :: C -> Maybe<C>`） |
-| それ以外、`@returns_not_retained` | +0 | 受け取った直後に retain します |
+| `alloc`・`new`・`copy`・`mutableCopy` ファミリ、または `@returns_retained` | `+1`（呼び出し側が所有） | 追加の retain を行わず、返された参照をそのまま所有値とする |
+| `init` ファミリ（インスタンスメソッドのみ） | `+1`（レシーバを消費し、初期化後の値を返す） | レシーバ `C` をムーブで消費し、戻り値（通常 `Maybe<Self>`）をそのまま所有する |
+| 上記以外のメソッド、または `@returns_not_retained` | `+0`（autoreleased / 非所有参照） | 受け取った直後に `objc_retain` を呼び出して強参照を獲得する |
 
-族は、セレクターの最初の部分から先頭の `_` を除いたものが `alloc`・`new`・`copy`・`mutableCopy`・`init` で始まり、その次の文字が小文字でないときに決まります（`newObject`・`copyWithZone:`・`initWithFrame:` は族、`newer`・`copying`・`initialize` は族の外）。族は結果が物体のときだけ効き、`init` はインスタンスメソッドに限ります。物体の引数は `ref C`・`Maybe<ref C>`（借用）で書きます。所有する `C` の引数は `E1008`（`objc_owned_object_argument`）です。
+- **メソッドファミリの判定規則**: セレクタの第 1 ラベルから先頭のアンダースコア `_` を除いた文字列が `alloc`・`new`・`copy`・`mutableCopy`・`init` のいずれかで始まり、かつその直後の文字が英小文字でない場合に該当ファミリと判定されます（例: `newObject`・`copyWithZone:`・`initWithFrame:` は該当、`newer`・`copying`・`initialize` は非該当）。この判定は戻り値がオブジェクト型のときにのみ作用します。
+- **`init` 失敗時の安全性**: `init` メソッドが初期化失敗により `nil`（`Maybe.None`）を返した場合、渡した未初期化レシーバは Cocoa の規約どおり呼び出し先で解放済みであるため、Tsuzuri 側で二重に `release` されることはありません。
+- **オブジェクト引数の借用規則**: メソッドに渡すオブジェクト引数は共有借用 `ref C` または `Maybe<ref C>`（`+0` 渡し）で宣言します。所有値 `C` を引数に取る宣言は `E1008`（`objc_owned_object_argument`）となります。
 
-`init` が nil を返したとき、受け手は呼ばれた側がすでに解放しています。結果は `None` になり、何も残りません。
+## 型マッピングと `@c_layout` 構造体の値渡し
 
-### 型の対応
+`objc_msgSend` の呼び出しシグネチャはメソッド宣言の型から厳密に生成されます。`extern def`（C 関数 ABI で狭幅整数や `bool` を 32 ビットに正規化する規約）とは異なり、Objective-C メッセージ送信では `BOOL` や狭幅整数がプラットフォームの Objective-C ABI どおりの幅で渡されます。
 
-| Tsuzuri | Objective-C | 備考 |
+| Tsuzuri の型 | Objective-C 側の型 | ABI 上の受け渡し規約 |
 | --- | --- | --- |
-| `bool` | `BOOL` | 1 bit の真偽値として渡します（`extern def` の `bool` は 32-bit）。`ref mut bool` は `BOOL *` |
-| `i8`・`i8u`・`i16`・`i16u` | `char`・`unsigned char`・`short`・`unsigned short` | その幅のまま |
-| `i32`・`i32u`・`i64`・`i64u`・`f32`・`f64` | `int`・`unsigned`・`long`（`NSInteger`）・`unsigned long`（`NSUInteger`）・`float`・`double`（`CGFloat`） | |
-| `ref C`・`Maybe<ref C>` | 物体の引数 | nil は `None` |
-| `C`・`Maybe<C>`・`Self`・`Maybe<Self>` | 物体の結果 | 所有の規則のとおり |
-| `ObjC.Sel`・`ObjC.Class` | `SEL`・`Class` | |
-| `@c_layout` のレコード `R` | 構造体の値 | `NSPoint`・`NSSize`・`NSRect`・`NSRange` など |
-| ハンドル、`ref R`・`ref mut R`、バッファ、コールバック、`FnPtr` | `extern def` と同じ | [ネイティブ連携と C ABI](./native-interop.md) |
+| `bool` | `BOOL` | Apple Silicon（Arm64）の 1 ビット真偽値として受け渡し。`ref mut bool` は 1 バイトの `BOOL *` |
+| `i8` / `i8u` / `i16` / `i16u` | `char` / `unsigned char` / `short` / `unsigned short` | 符号拡張・ゼロ拡張付きの元幅スカラー |
+| `i32` / `i32u` / `i64` / `i64u` | `int` / `unsigned int` / `NSInteger`（`long`） / `NSUInteger`（`unsigned long`） | 32 ビット / 64 ビット整数レジスタ |
+| `f32` / `f64` | `float` / `double`（`CGFloat`） | 浮動小数点レジスタ |
+| `ref C` / `Maybe<ref C>` | `C *`（オブジェクト引数） | `+0` 借用ポインタ（`None` は `nil`） |
+| `C` / `Maybe<C>` / `Self` / `Maybe<Self>` | `C *` / `instancetype`（オブジェクト戻り値） | メソッドファミリまたは属性に従い強参照として所有 |
+| `ObjC.Sel` / `ObjC.Class` | `SEL` / `Class` | ポインタ値（`Copy`、所有権なし） |
+| `@c_layout` レコード `R` | C 構造体（`NSPoint`・`NSSize`・`NSRect`・`NSRange` 等） | AAPCS64 に準拠した構造体の値渡し・値返し（HFA は浮動小数点レジスタ、16 B 以下は整数レジスタ、超過時はポインタ / 間接結果レジスタ） |
+| 不透明ハンドル、`ref R` / `ref mut R`、借用バッファ、コールバック、`FnPtr` | `extern def` と同一 | [ネイティブ連携と C ABI](./native-interop.md) の規約に準拠 |
 
-`@c_layout` のないレコードの値（引数と結果）とバッファの結果は `E1008`（`objc_member_type`）です。`@c_layout` のレコードは、引数にも結果にも値で書けます。構造体は次のように宣言して値で受け渡します。
+`@c_layout` を持たない通常レコードの値渡し・値返し、および所有バッファの戻り値は `E1008`（`objc_member_type`）で拒否されます。Cocoa の幾何構造体などは `@c_layout` レコードとして宣言することで、ラッパーなしに値のまま受け渡しできます。
 
 ```tsuzuri
 @c_layout
@@ -149,7 +166,7 @@ extern class NSObject : ObjC.Object {
 }
 
 @trusted
-extern class NSWindow : NSObject {
+extern class main NSWindow : NSObject {
     "initWithContentRect:styleMask:backing:defer:" init_with_content_rect :: NSRect -> i64u -> i64u -> bool -> Maybe<Self>
     frame :: unit -> NSRect
     "setReleasedWhenClosed:" set_released_when_closed :: bool -> unit
@@ -157,59 +174,59 @@ extern class NSWindow : NSObject {
 }
 ```
 
-## 組み込みのモジュール `ObjC`
+## 組み込みモジュール `ObjC`
 
-`ObjC` は標準ライブラリのファイルを持たない組み込みのモジュールです（利用者の `ObjC.tz` は `E1011`）。関数は直接の呼び出しでだけ使えます（関数値は `E1008` `objc_builtin_not_called`）。
+`ObjC` は `std/` 配下にソースファイルを持たないコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。すべての関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`）になります。
 
-| 名前 | 型 | 意味 |
+| 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `ObjC.Object`・`ObjC.Class`・`ObjC.Sel` | 型 | `id`・`Class`・`SEL` |
-| `ObjC.retain` | `ref C -> C` | 同じ物体の所有値をもう 1 つ作ります |
-| `ObjC.upcast` | `ref C -> ref B` | 基底の型の借用として見ます（コストなし） |
-| `ObjC.upcast_owned` | `C -> B` | 所有値の型を基底に変えます（コストなし） |
-| `ObjC.downcast` | `ref C -> Maybe<D>` | 物体が `D` のインスタンスなら retain して `Some`、そうでなければ `None` |
-| `ObjC.sel` | `string -> ObjC.Sel` | 文字列リテラルか `const` の文字列のセレクター |
-| `ObjC.literal` | `string -> NSString` | 補間のない文字列リテラルの定数 NSString（Objective-C の `@"..."`） |
+| `ObjC.Object` / `ObjC.Class` / `ObjC.Sel` | 組み込み型 | Objective-C の汎用オブジェクト `id`、クラスオブジェクト `Class`、セレクタ `SEL` |
+| `ObjC.retain` | `ref C -> C` | `objc_retain` を呼び出し、同じオブジェクトを指す新たな所有値 `C` を返す |
+| `ObjC.upcast` | `ref C -> ref B` | 派生クラスの共有借用を基底クラス `B` の共有借用として扱う（実行時コストゼロ） |
+| `ObjC.upcast_owned` | `C -> B` | 派生クラスの所有値を基底クラス `B` の所有値へ変換する（実行時コストゼロ） |
+| `ObjC.downcast` | `ref C -> Maybe<D>` | `isKindOfClass:` 相当の実行時型検査を行い、`D` のインスタンスであれば retain して `Some`、そうでなければ `None` を返す |
+| `ObjC.sel` | `string -> ObjC.Sel` | 文字列リテラルまたは `const` 文字列定数からセレクタ `ObjC.Sel` を取得する |
+| `ObjC.literal` | `string -> NSString` | 補間を含まない文字列リテラルから静的定数 `NSString`（Objective-C の `@"..."` 相当）を生成する |
 
-`ObjC.upcast`・`upcast_owned`・`downcast`・`literal` の結果の型は、束縛や引数の型注釈（期待型）から決まります。決まらないときは `E1015` です。`upcast` の目的の型は、引数のクラス自身か、宣言の連鎖の祖先（`ObjC.Object` を含む）でなければなりません（`E1003` `objc_not_superclass`）。`ObjC.literal` の期待型は、実行時名が `NSString` のクラス、その基底、`ObjC.Object` のどれかです（`E1003` `objc_literal_type`）。
+`ObjC.upcast`・`ObjC.upcast_owned`・`ObjC.downcast`・`ObjC.literal` の戻り値型は、変数束縛や呼び出し先の型注釈（期待型）から決定されます（推論できない場合は `E1015`）。`upcast` / `upcast_owned` の変換先 `B` は元の型 `C` 自身または宣言チェーン上の祖先クラス（`ObjC.Object` を含む）でなければなりません（違反時は `E1003` `objc_not_superclass`）。また、`ObjC.literal` の期待型は実行時クラス名が `"NSString"` であるクラス、その祖先クラス、または `ObjC.Object` に限られます（違反時は `E1003` `objc_literal_type`）。
 
 ### 引数の順序
 
-`ObjC` の関数は 1 引数で、その引数が対象です。メンバーの呼び出しは、利用者が宣言する `extern` のメンバーなので標準ライブラリの「対象は最後」の規約（[標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)）の対象外で、Objective-C のメソッド呼び出しと同じく受け手を最初に置きます。
+`ObjC` モジュールの全関数は単一引数を取り、その引数が操作対象です。一方、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり、標準ライブラリの「処理対象を末尾引数に置く」規約（[標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)）の対象外として、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます。
 
-## `extern def` と Objective-C の型
+## C 関数（`extern def`）との相互運用
 
-C の関数にも物体を受け渡せます。
+CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス型や `ObjC.Class` / `ObjC.Sel` を受け渡すことができます。
 
-| 位置 | 書ける型 | 所有 |
+| 宣言位置 | 使用可能な型 | 参照カウント規約 |
 | --- | --- | --- |
-| 引数 | `ref C`・`Maybe<ref C>` | +0（借用） |
-| 結果 | `C`・`Maybe<C>` | +0 として受け取り、直後に retain します。`@returns_retained` を付けると +1 として受け取ります |
-| 引数・結果・静的コールバックの引数 | `ObjC.Class`・`ObjC.Sel` | 所有なし |
+| `extern def` の引数 | `ref C` / `Maybe<ref C>` | `+0`（呼び出し中のみの共有借用） |
+| `extern def` の戻り値 | `C` / `Maybe<C>` | 既定は `+0`（受領直後に自動 retain）。`@returns_retained` 付与時は `+1`（retain せずそのまま所有） |
+| C グローバルデータシンボルの読み取り（`extern "sym" view def :: unit -> C`） | `C` / `Maybe<C>` | 読み取り時に自動 retain（`@weak` 併用時は `Maybe<C>` が必須） |
+| `extern def` の引数・戻り値、静的コールバックの引数 | `ObjC.Class` / `ObjC.Sel` | 非所有の `Copy` 値 |
 
-`export def`、`@c_layout` のフィールド、`FnPtr<F>`、コールバックの物体、アドレスを受け取る `extern view`（`i64 -> T` のメモリービュー）、`ref mut`、バッファの要素には Objective-C の型を置けません（`E1008` `objc_object_position`）。名前付きのデータシンボルを読む `extern view` は別で、物体を保持する C の大域変数を `extern "sym" view def f :: unit -> C`（または `Maybe<C>`）で読めます（読んだ値は retain されます）。
+上記以外の ABI 位置（`export def`、`@c_layout` レコードのフィールド、`FnPtr<F>`、コールバック関数のオブジェクト引数・戻り値、任意アドレスを読むメモリビュー `extern view`、`ref mut`、配列・スライスの要素）に Objective-C オブジェクト型を置くことはできません（`E1008` `objc_object_position`）。
 
-## ターゲット・リンク・監査
+## ターゲット制約・フレームワークリンク・信頼性監査
 
-- `tsuzuri check` はどのホストでも宣言と使用を受理します。`build` で到達した Objective-C の使用は、WebAssembly では `E1008`（`abi_native_only`）、Apple でないネイティブのターゲットでは `E1008`（`abi_apple_only`）になります。宣言だけなら出力は変わりません。
-- Objective-C を使うプログラムのリンクには、コンパイラが `-lobjc` を足します。framework のクラスには `--framework Foundation`・`--framework AppKit`（または `Tsuzuri.toml` の `[native] frameworks`）が要ります。
-- `@weak` を `extern class` の前に書くと、古い OS にないクラスを宣言できます。クラスの参照を読むたびに不在を検査し、不在ならメッセージを出してトラップします。
-- `ObjC.retain`・`ObjC.downcast`・メッセージ送信・物体の drop は効果 `extern` と権限 `ffi` の対象です。`@trusted` のない `extern class`・`extern category` を使うと `W1010` の対象になり、`tsuzuri audit` はクラスとカテゴリーごとに行を出します。継承したメンバーを派生クラスの名前で呼ぶ送信（`Derived.m`）は、呼び出しが名指すクラスと、メンバーを宣言した基底クラスの両方の使用として数えます（`@trusted` のない基底クラスは、`@trusted` の付いた派生クラスを通して使っても `W1010` の対象です）。
-- tzroutine を起動するプログラムでは、メッセージ送信は外部関数の呼び出しと同じくブロッキング呼び出しとして扱われ、送信の間にほかの tzroutine が進めます。
-- 言語サーバー（`tsuzuri lsp`）は、`Owner.member` の呼び出しからメンバーの宣言への定義ジャンプ、参照検索、ドキュメントの hover、シグネチャヘルプ（受け手 `receiver` と宣言の引数）に対応します。継承したメンバーを派生クラスの名前で呼んだときも、宣言した基底クラスのメンバーを指します。
+- **ターゲット検査**: `tsuzuri check` はホスト OS を問わず Objective-C 宣言と使用箇所の型検査を行えます。`tsuzuri build` でエントリーポイントや公開関数から到達した Objective-C 機能は、WebAssembly ターゲットでは `E1008`（`abi_native_only`）、Apple 以外のネイティブターゲットでは `E1008`（`abi_apple_only`）として拒否されます（未使用の宣言のみであれば他ターゲットのビルドを妨げません）。
+- **リンク設定と `@weak` クラス**: Objective-C を使用するバイナリのリンク時にはコンパイラが自動的に `-lobjc` を付与します。Foundation や AppKit などのフレームワークを利用する場合は、CLI の `--framework Foundation --framework AppKit`、`Tsuzuri.toml` の `[native] frameworks`、またはシンボル単位の `@link(framework = "AppKit")` を指定します。また、新しい macOS バージョンで追加されたクラスには `@weak` を `extern class` の前に付与することで Mach-O の weak import とし、旧 OS 上でクラスが存在しない場合は参照時点で明確な診断メッセージを出してトラップさせることができます。
+- **効果・権限・`@trusted` 監査**: メッセージ送信、`ObjC.retain`、`ObjC.downcast`、およびオブジェクトの `Drop` は `extern` 効果とパッケージ権限 `ffi` の対象です。`@trusted` を付与していない `extern class` や `extern category` を使用すると `--warn untrusted-extern`（`W1010`）の警告対象となり、`tsuzuri audit` ではクラス・カテゴリ単位（シンボル名 `OBJC_CLASS_$_<実行時名>`）で使用回数が集計されます。基底クラスのメソッドを派生クラス名で呼び出した場合（`Derived.m`）は、派生クラスと宣言元基底クラスの双方の使用として計上されるため、基底クラス側に `@trusted` がなければ `W1010` が報告されます。
+- **`tzroutine` スケジューラと LSP 統合**: `tzroutine` を使用するプログラムでは、ワーカー上のメッセージ送信（`main` クラス宛てを除く）は `extern def` と同じくブロッキング境界として扱われ、待機中も他の `tzroutine` の実行を妨げません。また、`tsuzuri lsp` は `Owner.member` の呼び出しに対して定義ジャンプ、参照検索、ドキュメントコメントのホバー表示、およびレシーバを含むシグネチャヘルプを提供します。
 
-## 注意と制限
+## 運用上の注意点と現在の制限事項
 
-- **autorelease pool**: +0 の結果は受け取った直後に retain しますが、呼ばれた側の中で autorelease された物体は pool に入ります。pool は `objc_autoreleasePoolPush`・`objc_autoreleasePoolPop` を `extern` で宣言して使います。pool は OS スレッドのものです。tzroutine は待機から別のワーカースレッドで再開することがあるので、tzroutine を起動するプログラムでは、push・作業・pop の全体を 1 つの [`Routine.with_locked_thread`](../stdlib/sync/routine.md) のコールバックの中で実行します（push と違うスレッドで pop すると異常終了します）。pool のないスレッドで autorelease された物体は、そのワーカースレッドが終わるまで残ります。tzroutine が終わってもワーカースレッドは終わらないので、そこでは解放されません。
-- **`releasedWhenClosed`**: コードで作った `NSWindow` は、既定では `close` のときに自分を release します。Tsuzuri の所有と二重になるので、`close` の前に `setReleasedWhenClosed:` へ `false` を送ります。
-- **セレクターの省略**: 名前とセレクターが同じときだけ省略できます。`double_value :: unit -> f64` はセレクター `double_value` に送り、実行時に例外で異常終了します。
-- **バッファの長さ**: 長さは要素の数です。`ref [i64]` を `initWithBytes:length:` に渡してもバイト数にはなりません。
-- **例外**: Objective-C の例外が Tsuzuri のフレームを越えると異常終了します。
-- クラスの定義・プロトコル・`super` への送信、Block、物体の出力引数（`NSError **`）、弱い参照、可変長のメソッドは扱えません。
+- **Autorelease Pool と OS スレッド固定**: `+0` 戻り値自体は受領直後に自動 retain されますが、呼び出し先のフレームワーク内部で生成・autorelease された一時オブジェクトはスレッドの autorelease pool に積まれます。大量のオブジェクトを生成するループ等では `objc_autoreleasePoolPush` / `objc_autoreleasePoolPop` を `extern def` で宣言して囲みます。autorelease pool は OS スレッド固有のスタックであるため、`tzroutine` 内で使用する場合は push から pop までの全体を必ず 1 つの [`Routine.with_locked_thread`](../stdlib/sync/routine.md) コールバック内で実行してください（別スレッドで pop するとランタイムが異常終了します。また、pool のないワーカースレッドで滞留した一時オブジェクトは `tzroutine` 終了時ではなくワーカースレッド終了時まで解放されません）。
+- **`NSWindow` の二重解放防止（`releasedWhenClosed`）**: コードから生成した `NSWindow` は、Cocoa の既定動作では `close` 時に自身を一度 `release` します。Tsuzuri 側の所有権による `Drop` 時の `objc_release` と重なって二重解放になるのを防ぐため、`close` を呼ぶ前に必ず `setReleasedWhenClosed:` へ `false` を渡してください。
+- **セレクタ文字列の省略条件**: セレクタ文字列を省略できるのは Tsuzuri メソッド名と Objective-C セレクタ名が完全に一致する無引数メソッドに限られます。たとえばセレクタ文字列を書かずに `double_value :: unit -> f64` と宣言すると、実行時に未定義セレクタ `double_value` が送信されて例外終了するため、`"doubleValue" double_value :: unit -> f64` のように明記してください。
+- **借用バッファの長さ単位**: メソッドへ借用スライス `ref [T]` を渡した際に付随する長さ引数は、バイト数ではなく**要素数**です。バイト長を要求する `initWithBytes:length:` 等には `ref [ubyte]` を渡すか、バイト数を別途計算して渡してください。
+- **未対応の Objective-C 機能**: Objective-C 例外が Tsuzuri フレームを越えて送出された場合はプロセスが異常終了します。現時点では Tsuzuri 側での新規 Objective-C サブクラス定義、プロトコル宣言、`super` 送信、Objective-C Block、オブジェクト出力引数（`NSError **` 等）、弱参照（`__weak`）、および可変長引数メソッドには対応していません。
 
 ## 関連項目
 
 - [ネイティブ連携と C ABI](./native-interop.md)
+- [macOS アプリケーションバンドル（`--emit app`）](./macos-app-bundle.md)
+- [MainThread](../stdlib/sync/mainthread.md)
 - [対応プラットフォームとクロスコンパイル](./platforms.md)
 - [契約と属性](../expressions/contracts-and-attributes.md)
 - [診断メッセージとエラーコード](./diagnostics.md)
