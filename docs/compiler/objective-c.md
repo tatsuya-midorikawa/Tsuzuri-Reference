@@ -265,6 +265,7 @@ def stop :: ref Controller -> unit = \controller ->
 - **値の性質**: `Copy` でも複製可能でもなく（複製は `ObjC.copy_weak`）、`Drop` で外部関数を呼ぶため再利用可能なクロージャには捕捉できません（`E1005`）。`Eq`・`Display`・`Hash` はありません。スレッド親和性は `C` と同じで、既定のクラスへの弱参照は生成スレッドに拘束され（触れる関数は `pinned`）、`extern class sync` のクラスへの弱参照は `tzroutine` へムーブできます。
 - **コスト**: 作成と複製は確保 1 回と libobjc の呼び出し 1 回（弱参照表のロック）、読み出しは呼び出し 1 回、`Drop` は呼び出し 1 回と解放 1 回です。`objc_moveWeak`・`objc_storeWeak`・`objc_loadWeak` は使いません（代入は新しい弱参照を作り、古い値を `Drop` します）。
 - **弱参照を許可しないクラス**: `-allowsWeakReference` が `NO` を返すクラスのオブジェクトに `ObjC.weak` を呼ぶと、`__weak` と同じく libobjc が `Cannot form weak reference to instance ...` を出力してプロセスを異常終了させます。タグ付きポインタのオブジェクト（小さな `NSNumber` など）と定数文字列（`ObjC.literal`）は解放されないため、`None` になりません。
+- **トラップの戻りとメモリビュー**: `ObjC.weak`・`ObjC.copy_weak` を使うプログラムは `--trap-mode return` と組み合わせられません（`E2000` `option_conflict`。ホストへ戻るトラップが弱参照の箱を登録解除せずに解放してしまうため）。メモリを写す `extern view`（アドレスを受け取る形とデータシンボルの読み出し）のレコードにも `ObjC.Weak` は含められません（`E1008` `objc_object_position`）。
 - **診断**: 型引数がオブジェクト型でない `ObjC.Weak<T>` や `ObjC.weak` の呼び出しは `E1005` `objc_target_not_class`、ABI 位置（`extern def`・メンバー・`export def`・コールバック・`FnPtr`・`@c_layout`・`extern view`）の `ObjC.Weak<C>` は `E1008` `objc_object_position`、3 つの関数を関数値として取り出すと `E1008` `objc_builtin_not_called` です。
 
 ## 型マッピングと `@c_layout` 構造体の値渡し
