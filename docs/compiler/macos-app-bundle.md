@@ -113,7 +113,7 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 | `sign_identity` | 制御文字を含まない非空文字列。`"-"` は ad-hoc | `codesign --sign` の identity（証明書名か SHA-1 の 16 進）。省略時は ad-hoc |
 | `entitlements` | XML 形式 `.plist` ファイルへの相対パス（最上位は `dict`） | `codesign --entitlements` でバンドル本体（実行ファイル）にだけ付与 |
 | `hardened_runtime` | `true` または `false`（省略時 `false`） | `codesign --options runtime` を内側のコードを含むすべての署名に付与 |
-| `timestamp` | `true` または `false`（省略時 `false`）。`true` は `sign_identity` が `"-"` 以外のときだけ | `codesign --timestamp`（Apple のタイムスタンプサーバーから安全なタイムスタンプを取得。ネットワークが必要） |
+| `timestamp` | `true` または `false`（省略時 `false`）。`true` は `sign_identity` が `"-"` 以外のときだけ | `true` は `codesign --timestamp`（Apple のタイムスタンプサーバーから安全なタイムスタンプを取得。ネットワークが必要）、`false`・省略は `codesign --timestamp=none`（タイムスタンプを付けず、サーバーに問い合わせない）。どちらも `sign_identity` が `"-"` 以外の署名だけで、ad-hoc 署名には付けない |
 
 - **ルートパッケージ限定と事前検証**: バンドル関連キーはルートパッケージの `Tsuzuri.toml` のみから読み取られます（依存パッケージの `[macos]` は無視されます）。値の構文検査は出力種別を問わずマニフェスト読み込み時に常時行われ、不正値は `E0002`（`invalid_macos_setting`）、未知キーは `E0002`（`unknown_manifest_key`）、重複キーは `E0002`（`duplicate_manifest_key`）となります。一方、バンドル用キーの値が実際に使用されるのは `--emit app` のみであり、`--emit exe`・`run`・`test`・`bench` や他 OS 向けビルドの挙動には影響しません。
 - **署名キーの暗黙補完なし**: `hardened_runtime` と `timestamp` は明示したときだけ有効で、Developer ID の identity を指定しても自動では有効になりません。`timestamp = true` を ad-hoc（`sign_identity` が `"-"` または省略）と組み合わせると、キーの順序によらず `E0002`（`invalid_macos_setting`、`timestamp needs a sign_identity other than "-"; ad-hoc signatures carry no timestamp`）です。ad-hoc 署名に `codesign --timestamp` を渡しても、`codesign` はエラーを出さずにタイムスタンプのない署名を作るためです。
@@ -135,7 +135,8 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 ## コード署名と `.dSYM` デバッグシンボル
 
 - **内側からの段階的署名**: `codesign`（環境変数 `TSUZURI_CODESIGN`、配布物の `bin/`、`PATH` の順に探します。通常は Xcode Command Line Tools の `/usr/bin/codesign`）を用い、`embed` の各要素を先に署名してから最後に `.app` バンドル全体を署名します（非推奨の `--deep` は使用しません）。`codesign` が起動できない場合は `E2002`（`external_tool_not_runnable`）、署名コマンドが非ゼロ終了した場合は `E2002`（`external_tool_failed`。identity がキーチェーンにない、タイムスタンプサーバーに届かない、など）となります。
-- **署名の引数**: 署名キーを 1 つも書かなければ、各要素とバンドルを `codesign --force --sign - <パス>`（ad-hoc）で署名します。キーを書くと `codesign --force --sign <identity> [--options runtime] [--timestamp] <パス>` で署名し、`--entitlements <ファイル>` はバンドルの署名にだけ付けます。Entitlements はプロセス（本体の実行ファイル）の性質で、dylib や framework に付けても効きません。identity の文字列はシェルを経ずに 1 つの引数として渡すので、空白・括弧・引用符を含めても誤りません。署名の値はビルドキャッシュのキーにもリンク行にも入りません。
+- **署名の引数**: 署名キーを 1 つも書かなければ、各要素とバンドルを `codesign --force --sign - <パス>`（ad-hoc）で署名します。キーを書くと `codesign --force --sign <identity> [--options runtime] [--timestamp | --timestamp=none] <パス>` で署名し（timestamp の引数は ad-hoc 以外だけ。`--timestamp` を省いたときの `codesign` の扱いはシステムと identity で異なり、Developer ID の署名は既定でタイムスタンプを取得しうるため、`timestamp = false` と省略では `--timestamp=none` を明示します）、`--entitlements <ファイル>` はバンドルの署名にだけ付けます。Entitlements はプロセス（本体の実行ファイル）の性質で、dylib や framework に付けても効きません。identity の文字列はシェルを経ずに 1 つの引数として渡すので、空白・括弧・引用符を含めても誤りません。署名の値はビルドキャッシュのキーにもリンク行にも入りません。`codesign` に渡すパスはオプションとして読まれない形（一時ディレクトリの絶対パス、`-` で始まる相対パスには `./` を前置）です。
+- **埋め込んだ framework の中のコード**: `embed` の `.framework` の中の入れ子の `.framework` と、framework 自身の実行ファイル以外の Mach-O ファイル（`Versions/A/Libraries/*.dylib`・ヘルパーの実行ファイルなど）は、外側の framework より先に、深いものから同じ引数で署名します（シンボリックリンクはたどりません）。`codesign` は中に未署名のコードを持つ framework の署名を拒むためです。中にコードを持つアプリケーション・XPC サービス・App Extension・`.bundle`・`.plugin` は、それぞれの種類のバンドルとして署名する必要があり `--emit app` は扱わないので、ビルド前に `E2001`（`macos_bundle_input_invalid`）になります（コードを含まないリソース用の `.bundle` は受け付けます）。
 
   ```toml
   [macos]
@@ -178,7 +179,8 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 6. 成功すると標準出力に `notarized 'Probe.app' (submission <id>); the ticket is stapled` を出力し、終了コード 0 です。一時ディレクトリは成否によらず削除します。
 
 - **秘密を渡さない**: Apple ID・アプリ用パスワード・API キーは、引数・マニフェスト・環境変数のどれでも受け取りません。履歴・ログ・プロセス一覧に残さないためで、`store-credentials` で作ったキーチェーンのプロファイル名だけを `notarytool` に渡します。
-- **ネットワーク**: `timestamp = true` の署名と公証はネットワークを使います。オフラインの開発では `timestamp = false` で署名し、配布前に `true` で作り直します。
+- **ネットワーク**: `timestamp = true` の署名と公証はネットワークを使います。`timestamp = false`（または省略）では `--timestamp=none` を渡すので、Developer ID の署名でもタイムスタンプサーバーに問い合わせず、オフラインで署名できます。配布前には `timestamp = true` で作り直します（公証には安全なタイムスタンプが必要です）。ネットワークも Developer ID も使わずに手元で試すだけなら、ad-hoc 署名（`sign_identity` を省略）で十分です。
+- **パス**: `tsuzuri notarize` はバンドルのパスを絶対パスにしてから `codesign`・`ditto`・`notarytool`・`stapler` に渡すので、`-` で始まる名前のバンドル（`tsuzuri notarize --keychain-profile p -- -Probe.app`）もオプションとして読まれません。
 - **確認の範囲**: 本物の Developer ID による署名・公証・ステープルはまだ確かめていません。テストは偽の `notarytool`・`stapler` で成功と失敗の両方の経路を確かめます。ad-hoc のバンドルは `spctl -a` で常に拒まれます。
 
 ## アトミックな出力置換とビルドキャッシュ
@@ -200,7 +202,7 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 | `tsuzuri notarize` のバンドルの署名が Developer ID・Hardened Runtime・安全なタイムスタンプを欠く、または検証できない | `E2000` | `notarize_signature_unsuitable` |
 | `tsuzuri notarize` の引数の誤り | `E2000` | `usage_error` / `option_missing_value` / `duplicate_option` |
 | アイコン・リソース・埋め込み対象の読み取り失敗 | `E2001` | `io_failure` |
-| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`・`entitlements`、外部参照シンボリックリンク | `E2001` | `macos_bundle_input_invalid` |
+| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`・`entitlements`、外部参照シンボリックリンク、埋め込んだ framework の中のコードを持つアプリケーション・XPC サービス等 | `E2001` | `macos_bundle_input_invalid` |
 | `codesign`・`ditto`・`notarytool`・`stapler` の起動失敗またはエラー | `E2002` | `external_tool_not_runnable` / `external_tool_failed` |
 | 公証の結果が `Accepted` でない | `E2002` | `notarization_rejected` |
 | 出力先の既存 `.app` / `.dSYM` が同一アプリのものではない | `E2003` | `app_output_not_owned` |

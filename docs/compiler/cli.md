@@ -9,7 +9,7 @@
 - 入力は常に単一のファイルまたはディレクトリ 1 つです。ディレクトリを渡すと直下の `Main.tz` がエントリーポイントになり、ファイルを渡すとその親ディレクトリがプロジェクトルートになります。
 - 公式配布アーカイブを利用する際、macOS と Linux では `bin/` 全体ではなく `bin/tsuzuri` へのシンボリックリンクのみを `PATH` に配置します。ツールチェーンの解決状況は `tsuzuri toolchain info` で確認できます。
 - 日常の開発サイクルは `tsuzuri check`（高速な静的検査）、`tsuzuri run`（ビルドと実行）、`tsuzuri test`（単体・プロパティ・ドキュメントテスト）、`tsuzuri [build]`（成果物の出力）を中心に回ります。
-- パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します（例外は Apple の道具がネットワークを使う 2 つで、`tsuzuri notarize` の `notarytool`・`stapler` と、`[macos] timestamp = true` の `--emit app` の `codesign --timestamp` です）。
+- パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します（例外は Apple の道具がネットワークを使う 2 つで、`tsuzuri notarize` の `notarytool`・`stapler` と、`[macos] timestamp = true` の `--emit app` の `codesign --timestamp` です。`timestamp = false` と省略では `codesign --timestamp=none` を渡すので、タイムスタンプサーバーには問い合わせません）。
 - `tsuzuri fix` は診断が持つ自動修正案の適用に加え、`--edition 2028 --from 2027` などによる安全なエディション移行を提供します。
 - 終了コードは成功が `0`、コンパイルエラー・実行時トラップ・検査不合格が `1`、コマンドライン引数の指定誤りが `2` です。
 

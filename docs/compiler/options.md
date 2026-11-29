@@ -8,7 +8,7 @@
 
 - 最適化レベルの既定値は `build`・`run`・`script`・`bench` で `-O3`、`test`・`repl`（および `--backend fast` 指定時）で `-O0` です。どの最適化レベルでも精度や意味を変える fast-math は一切有効化されません。
 - `--emit` の既定値はネイティブターゲットで `exe`、WebAssembly ターゲット（`wasm32` / `wasm64`）で `wasm` です。
-- 複数回の指定が許可されるフラグは `--link`・`-l`・`-L`・`--index`・`--function`・`--takes`・`--include-dir`・`--buffer`・`--consume`・`--nonnull` および異なる機能名を渡す `--wasm-feature` のみで、その他のフラグの重複指定は `E2000`（終了コード `2`）となります。
+- 複数回の指定が許可されるフラグは `--link`・`-l`・`-L`・`--framework`・`-F`・`--rpath`・`--index`・`--function`・`--takes`・`--include-dir`・`--buffer`・`--consume`・`--nonnull` および異なる機能名を渡す `--wasm-feature` のみで、その他のフラグの重複指定は `E2000`（終了コード `2`）となります。
 - 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`・`codesign`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます（`tsuzuri notarize` の `notarytool` だけは `TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool` です）。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
 
 ## 共通フラグとビルドオプション一覧
