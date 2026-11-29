@@ -66,6 +66,7 @@ def make_callback :: unit -> EventCallback = \() ->
 - **非 NULL 保証**: Tsuzuri 側で NULL の `FnPtr` を生成する手段はなく、`FnPtr.of` が返すポインタは常に有効なラッパー関数を指します。
 - **C ヘッダ出力**: リンク名を持たない `extern def` の引数に `FnPtr<'f>` を使用した場合、`--emit header` は対応する C の関数ポインタ型（例: `int64_t (*arg0)(int32_t)`）を出力します。
 - **有効期間**: 生成された C ABI ラッパー関数は、`main` の実行中であれば任意の OS スレッドから呼び出せます。`main` が終了した後に C 側から呼び出された場合はトラップします。
+- **`ObjC.Block<F>` との違い**: `FnPtr<'f>` は環境を持たない素の C 関数ポインタ（`Copy`、確保コストゼロ）であり、POSIX / Win32 API や `dispatch_async_f` のように関数ポインタと `void *` コンテキストを別々に受け取る C API に適しています。一方、Apple の Cocoa / GCD / Network.framework が要求する Block（`^` 型）には `i64` トークンをヒープリテラルに保持する [`ObjC.Block<F>`](../../compiler/objective-c.md#blockobjcblockf) を使用します。
 
 ## 引数の順序
 

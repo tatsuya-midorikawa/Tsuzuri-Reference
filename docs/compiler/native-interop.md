@@ -178,7 +178,7 @@ def main :: unit -> i32 = \() ->
 - **入出力引数（`ref mut`）**: スカラー・レコード・`copy` ハンドルの `ref mut` は一時領域へのコピーのポインタを渡して呼び出し後に書き戻します。macOS の Objective-C オブジェクトの出力引数（`NSError **`）は `ref mut Maybe<C>` で、書き戻しは `objc_storeStrong` です（[Objective-C 連携](./objective-c.md#オブジェクト出力引数nserror-)）。可変スライス `ref mut [T]`・`ref mut [T..]`（`T` は 8〜64 bit の整数型・`f32`・`f64` と `Complex<f32>`・`Complex<f64>`。[数値バッファ](#数値バッファblaslapackfftw-との接続)）は排他借用のもとでゼロコピーの書き込みポインタと長さを渡します。
 - **長さ引数の型指定（`@count`）**: `@count(1, i32u)` のように指定すると、1 始まりの引数番号のスライス・文字列バッファに付随する長さ引数を `i32`・`i32u`・`i64`・`i64u` に合わせるか、`none` で省略できます。
 - **NUL 終端 UTF-16 文字列（`ZString`）**: `LPCWSTR`（`const uint16_t *`）を要求する API には `ref ZString` または `Maybe<ref ZString>` を渡せます（リテラルからは `ZString.literal "text"` でヒープ確保なしに生成可能）。
-- **静的コールバックと `FnPtr` / `Anchor`**: `extern` の引数にスカラー・ハンドルを入出力とする関数型を書くと、型パラメーターを持たないトップレベル関数を C 関数ポインタとして渡せます。関数ポインタ自体を構造体フィールド等で保持する場合は [`FnPtr.of`](../stdlib/memory/fnptr.md)、コールバック内から Tsuzuri 側の状態へ安全にアクセスする場合は [`Anchor`](../stdlib/memory/anchor.md) を使用します。`main` が終了した後にホストスレッドからコールバックが呼ばれた場合は未定義動作に陥らず即座にフェイルファストで停止します。
+- **静的コールバックと `FnPtr` / `Anchor`**: `extern` の引数にスカラー・ハンドルを入出力とする関数型を書くと、型パラメーターを持たないトップレベル関数を C 関数ポインタとして渡せます。関数ポインタ自体を構造体フィールド等で保持する場合は [`FnPtr.of`](../stdlib/memory/fnptr.md)、コールバック内から Tsuzuri 側の状態へ安全にアクセスする場合は [`Anchor`](../stdlib/memory/anchor.md)、macOS の Objective-C メソッド実装（`extern class export`）や Apple Block（`ObjC.Block<F>`）を定義・受領する場合は [Objective-C 連携](./objective-c.md) を使用します。`main` が終了した後にホストスレッドからコールバックが呼ばれた場合は未定義動作に陥らず即座にフェイルファストで停止します。
 
 ### 数値バッファ（BLAS・LAPACK・FFTW との接続）
 

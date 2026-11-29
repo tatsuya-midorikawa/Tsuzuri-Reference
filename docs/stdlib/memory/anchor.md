@@ -98,7 +98,7 @@ $"nested_read={nested_read} reentrant_update={reentrant_update} wrong_type={wron
 
 ## スレッド間共有アンカー（`Anchor.create_shared` / `Anchor.read_shared`）
 
-通常の `Anchor.read` は生成元の OS スレッド以外から呼び出すと `WrongThread` を返します。Grand Central Dispatch（GCD）のワーカースレッドや OS の非同期完了ハンドラーなど、別スレッドで実行されるホストコールバックから Tsuzuri 側の状態へアクセスする必要がある場合は、スレッド間共有アンカー `Anchor.Shared<'a>` を使用します。
+通常の `Anchor.read` / `Anchor.update` は生成元の OS スレッド以外から呼び出すと `WrongThread` を返します。Grand Central Dispatch（GCD）のワーカースレッドで実行される [`ObjC.Block`](../../compiler/objective-c.md#blockobjcblockf) や別スレッドから呼ばれる `extern class export` の IMP・C コールバックからメインスレッドの状態を更新する場合は、[`MainThread.post`](../sync/mainthread.md) でメインスレッドへ処理を移すか、任意スレッドから読み取れる共有アンカー `Anchor.Shared<'a>` を使用します。
 
 - **`Anchor.create_shared value`**: `Send` かつ `Sync` を満たす所有値を共有アンカーテーブルへ登録し、所有ハンドル `Anchor.Shared<'a>` を返します。`Anchor.Shared<'a>` 自身も `Send` かつ `Sync` を満たすため、`tzroutine` へのムーブや `Routine.scope` での共有借用が可能です。
 - **`Anchor.shared_token (ref shared)`**: C 側の `userdata` 等へ渡せる非ゼロの `i64` トークンを返します。
