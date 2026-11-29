@@ -7,6 +7,7 @@ Tsuzuri はあらゆる失敗を単一の例外機構に押し込めるのでは
 - 入力検証エラーや I/O 失敗など、呼び出し元が回復しうる失敗はすべて **`Maybe<'a>`** または **`Result<'a, 'e>`** の戻り値として表し、コンピュテーション式の `let!` で短絡伝播します（Rust の `?` 演算子は存在せず、`?` は型ホール `E1030` です）。
 - Tsuzuri には任意の例外を送出する `raise` / `throw` 構文や関数呼び出しをまたぐスタック巻き戻しはありません。構造化例外 `Exception` を送出するのは同一関数内の **`@checked` 整数算術のみ**であり、`try ... with ... finally` 式がそれを受け取って `Result` 値へ変換します。
 - ゼロ除算、境界外アクセス、`assert` や `@requires` / `@ensures` の違反、`unreachable ()` は**言語トラップ**であり、`try` では捕捉できません。
+- `try` はホストの例外（C++ や Objective-C の例外）も受け取りません。macOS の Objective-C 例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した呼び出しの地点でだけ値になります（[Objective-C 例外の境界](../compiler/objective-c.md#objective-c-例外の境界resultr-objcexception)）。これも関数の境界を越えず、Tsuzuri のフレームは巻き戻されません。
 - トラップはスタックを巻き戻さず未実行の `Drop` や `finally` も走らせずにプロセスを即時停止しますが、副作用を持たない平たいデータの計算に限り **`Domain.run`** でトラップを隔離して `Result.Error` として回収できます。
 
 ## Tsuzuri の 3 層失敗モデル

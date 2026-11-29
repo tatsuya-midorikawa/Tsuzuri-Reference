@@ -342,6 +342,7 @@ clang -O3 -flto=thin host.c add.bc -o host
 
 - **`--allocator host`**: ヒープ確保をホスト定義の `void *tsuzuri_host_alloc(uint64_t size, uint64_t align)`・`tsuzuri_host_free`・`tsuzuri_host_realloc`（`align` は常に `16`、先頭 16 バイトは内部サイズヘッダー）へ委譲します。複数の tzroutine や `Parallel.*` スレッドから同時に呼ばれ得るため、ホスト側でスレッドセーフに実装し、ホストへ返った所有バッファの解放には引き続き `tsuzuri_free` を使用してください。
 - **イベントループとブロッキング呼び出し**: `export def` の呼び出しは内部で起動したすべての tzroutine が完了するまでホストへ戻りません。GUI の UI スレッドやイベントループをブロックしたくない場合は、ホスト側のワーカースレッドから `tz_*` を呼び出します。また、tzroutine 内から `extern` を呼ぶとスケジューラは自動的に論理プロセッサ `P` を他スレッドへ譲渡可能にし、コールバックで再入した際は元の OS スレッド上で継続します。
+- **ホストの例外**: ホストは ABI を守る信頼境界であり、C++ や Objective-C の例外を Tsuzuri のフレーム越しに送出してはいけません。生成する Tsuzuri の関数は巻き戻しの表を持たないため、例外はスタックに残っている最初の Tsuzuri のフレームで探索が止まり、外側にホストの `catch` / `@catch` があってもプロセスが異常終了します（最適化で末尾呼び出しになり Tsuzuri のフレームがスタックに残らない場合は外側の `catch` / `@catch` に届くことがありますが、言語はこれを保証しません）。唯一の例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した Objective-C の呼び出し（例外の境界）で、ホストが送出した Objective-C オブジェクトをその呼び出し地点で `Error` として受け取ります。この場合も巻き戻されるのはホストのフレームだけです（[Objective-C 例外の境界](./objective-c.md#objective-c-例外の境界resultr-objcexception)）。
 - **ランタイム報告の出力先**: `--emit object` や `--emit shared` の成果物をリンクしたホストアプリケーションでは、`tzroutine` ランタイム等のエラー報告はホストプロセスの標準エラー出力へそのまま書き込まれ、出力先の制御はホスト側に委ねられます。macOS 実行ファイルが備える Unified Logging への自動フォールバック（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）は、オブジェクトおよび共有ライブラリ出力では行われません。
 
 ## 関連項目
