@@ -114,7 +114,7 @@ macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run
 | 書き込みと実行を同時に許すセグメント（W+X） | `otool -l` の各 `LC_SEGMENT_64` | なし（`__TEXT` は `r-x`、`__DATA_CONST`・`__DATA` は `rw-`、`__LINKEDIT` は `r--`） |
 | JIT・実行可能メモリ | `nm -u`、ランタイムの C のソース | `pthread_jit_write_protect_np`・`MAP_JIT`・`PROT_EXEC` なし（tzroutine のスタックは `PROT_READ \| PROT_WRITE` と `PROT_NONE` の番兵） |
 | Hardened Runtime | ad-hoc の `codesign --options runtime` で署名して実行 | 署名なしと同じ出力・終了コード。`allow-jit` などの Entitlement は不要 |
-| ライブラリ検証 | ad-hoc 署名の dylib をリンクした実行ファイル | Hardened Runtime では起動時に dyld が拒否（`SIGABRT`）、`com.apple.security.cs.disable-library-validation` 付きなら動作 |
+| ライブラリ検証 | ad-hoc 署名の dylib をリンクした実行ファイル | macOS 27.2 では Hardened Runtime の ad-hoc 署名で起動時に dyld が拒否（`SIGABRT`）、macOS 15（CI）では拒否されずに動作。どちらも `com.apple.security.cs.disable-library-validation` 付きなら動作 |
 | C ランタイムのスタック保護 | `nm -u` | Apple clang 既定の `ssp`（`___stack_chk_guard` を参照） |
 | 生成コードのスタック保護 | `--emit llvm` | なし（`ssp`・`sspstrong`・`sspreq` を付けない） |
 
