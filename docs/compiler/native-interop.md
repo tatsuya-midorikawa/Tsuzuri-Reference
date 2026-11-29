@@ -175,7 +175,7 @@ def main :: unit -> i32 = \() ->
 
 ネイティブの `extern def` ではさらに以下の C 連携機能を利用できます。
 
-- **入出力引数（`ref mut`）**: スカラー・レコード・`copy` ハンドルの `ref mut` は一時領域へのコピーのポインタを渡して呼び出し後に書き戻します。可変スライス `ref mut [T]`・`ref mut [T..]`（`T` は 8〜64 bit の整数型・`f32`・`f64` と `Complex<f32>`・`Complex<f64>`。[数値バッファ](#数値バッファblaslapackfftw-との接続)）は排他借用のもとでゼロコピーの書き込みポインタと長さを渡します。
+- **入出力引数（`ref mut`）**: スカラー・レコード・`copy` ハンドルの `ref mut` は一時領域へのコピーのポインタを渡して呼び出し後に書き戻します。macOS の Objective-C オブジェクトの出力引数（`NSError **`）は `ref mut Maybe<C>` で、書き戻しは `objc_storeStrong` です（[Objective-C 連携](./objective-c.md#オブジェクト出力引数nserror-)）。可変スライス `ref mut [T]`・`ref mut [T..]`（`T` は 8〜64 bit の整数型・`f32`・`f64` と `Complex<f32>`・`Complex<f64>`。[数値バッファ](#数値バッファblaslapackfftw-との接続)）は排他借用のもとでゼロコピーの書き込みポインタと長さを渡します。
 - **長さ引数の型指定（`@count`）**: `@count(1, i32u)` のように指定すると、1 始まりの引数番号のスライス・文字列バッファに付随する長さ引数を `i32`・`i32u`・`i64`・`i64u` に合わせるか、`none` で省略できます。
 - **NUL 終端 UTF-16 文字列（`ZString`）**: `LPCWSTR`（`const uint16_t *`）を要求する API には `ref ZString` または `Maybe<ref ZString>` を渡せます（リテラルからは `ZString.literal "text"` でヒープ確保なしに生成可能）。
 - **静的コールバックと `FnPtr` / `Anchor`**: `extern` の引数にスカラー・ハンドルを入出力とする関数型を書くと、型パラメーターを持たないトップレベル関数を C 関数ポインタとして渡せます。関数ポインタ自体を構造体フィールド等で保持する場合は [`FnPtr.of`](../stdlib/memory/fnptr.md)、コールバック内から Tsuzuri 側の状態へ安全にアクセスする場合は [`Anchor`](../stdlib/memory/anchor.md) を使用します。`main` が終了した後にホストスレッドからコールバックが呼ばれた場合は未定義動作に陥らず即座にフェイルファストで停止します。
@@ -322,6 +322,8 @@ tsuzuri build quote --emit bindings-cpp --trap-mode return -o quote.hpp
 | `bindings-cpp` | C++20（生成した `.h` を併用） | `tsuzuri::<name>` 名前空間の `inline` 関数、`std::span` / `std::u16string_view` / `std::string_view` 入力、ムーブ専用 RAII バッファ（デストラクタで自動 `tsuzuri_free`） |
 
 数値の配列の引数（`ref [i8]`〜`ref [i64u]`・`ref [f32]`・`ref [f64]`）は、C# では `ReadOnlySpan<sbyte>`〜`ReadOnlySpan<ulong>`・`ReadOnlySpan<float>`・`ReadOnlySpan<double>`、C++ では `std::span<const T>`、Python では数値の列か同じ要素型のバッファ（`array.array`・`memoryview`）になります。Python は、要素型の違うバッファを `TypeError`、範囲外の整数を `OverflowError` にし、黙って変換しません。
+
+- **Hardened Runtime のホストへ dylib を組み込む場合（macOS）**: `--emit shared` の出力はリンカーの ad-hoc 署名だけを持ち、Team ID がありません。Hardened Runtime を有効にしたホスト（公証を受けたアプリなど）は、ライブラリ検証により別の Team ID の dylib を拒否します。ad-hoc 署名のままの dylib は、ライブラリ検証が有効な間は（ad-hoc で署名し直しても）読み込めません（dyld が `different Team IDs` で拒否し、起動時に `SIGABRT` で終わります）。読み込ませるには、ホストと同じ Team ID の Developer ID で `codesign --force --sign "Developer ID Application: …" --options runtime --timestamp libquote.dylib` のように署名するか（未確認）、ホストに `com.apple.security.cs.disable-library-validation` の Entitlement を付けます。同じ規則は、Hardened Runtime のアプリが `dlopen` する GPU ランタイム（Homebrew の `libvulkan` など）にも当たり、ad-hoc 署名のアプリでは `Gpu.request` が失敗します。`--emit app` のバンドルの署名は [macOS アプリケーションバンドル](./macos-app-bundle.md#コード署名と-dsym-デバッグシンボル) を参照してください。
 
 ライブラリとバインディングの双方に `--trap-mode return` を付与すると、`tsuzuri_try_<name>` が使用され、Tsuzuri 内のゼロ除算や境界外アクセスでホストプロセス全体が終了する代わりに各言語の例外（`TsuzuriTrapException` / `TsuzuriTrap` / `tsuzuri::<name>::trap_error`）へ安全に変換されます。
 

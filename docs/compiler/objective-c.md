@@ -10,7 +10,8 @@ macOS（Apple Silicon）ターゲットでは、Objective-C のクラスを Tsuz
 - 既定のクラスは生成元の OS スレッドに拘束されます（`extern type local` と同一の `pinned` 規則）。スレッド間で安全に共有できる不変クラスには `extern class sync`、AppKit の `NSWindow` や `NSView` のようにプロセスのメインスレッド専用となるクラスには `extern class main` を指定します。
 - メソッド呼び出し `C.member (ref receiver) args...` は適切な C 関数型を持つ `objc_msgSend` への直接呼び出しにコンパイルされます。`bool` は Objective-C の `BOOL`、`f32` / `f64` は浮動小数点レジスタ、`@c_layout` レコードは C 構造体の値渡し・値返しに対応します。
 - 戻り値オブジェクトの参照カウント管理は Cocoa の標準命名規則（`alloc`・`new`・`copy`・`mutableCopy`・`init` メソッドファミリ）に従って自動化され、必要に応じて `@returns_retained` / `@returns_not_retained` で明示的に上書きできます。
-- コンパイラ組み込みモジュール `ObjC` が、明示的な参照カウント増加 `retain`、ゼロコストの基底型変換 `upcast` / `upcast_owned`、実行時型検査付き変換 `downcast`、セレクタ定数 `sel`、定数 `NSString` リテラル `literal`、autorelease pool のスコープ `with_autorelease_pool`、および受け取った例外の型 `Exception` と名前・理由の取り出し `exception_name` / `exception_reason` を提供します。
+- コンパイラ組み込みモジュール `ObjC` が、明示的な参照カウント増加 `retain`、ゼロコストの基底型変換 `upcast` / `upcast_owned`、実行時型検査付き変換 `downcast`、セレクタ定数 `sel`、定数 `NSString` リテラル `literal`、autorelease pool のスコープ `with_autorelease_pool`、弱参照 `ObjC.Weak<C>`（`weak`・`load_weak`・`copy_weak`）、および受け取った例外の型 `Exception` と名前・理由の取り出し `exception_name` / `exception_reason` を提供します。
+- Cocoa の `NSError **` のようなオブジェクト出力引数は `ref mut Maybe<C>` で宣言し、Clang ARC と同じ pass-by-writeback で受け取ります（[オブジェクト出力引数](#オブジェクト出力引数nserror-)）。
 - メソッドや `extern def` の戻り値型を `Result<R, ObjC.Exception>` と宣言すると、その呼び出しの間にホストが送出した Objective-C 例外（`NSException` など）を、その呼び出し地点で `Error` 値として受け取れます（例外の境界）。Tsuzuri のフレームは巻き戻されず、境界でない呼び出しから送出された例外は従来どおりプロセスを異常終了させます。
 - Objective-C を使用する実行ファイルは `main` 全体を autorelease pool の中で実行し、`tzroutine` はワーカースレッドを手放すたびに、その実行区間で autorelease されたオブジェクトを解放します。長いループや OS スレッドに固定した処理では `ObjC.with_autorelease_pool` で明示的に区切ります。
 - Objective-C 連携を使用するコードは Apple ターゲット（`aarch64-apple-darwin`）でのみビルド可能です。リンク時には `-lobjc` が自動付与され、使用するシステムフレームワークは `--framework AppKit` 等で指定します。
@@ -184,6 +185,90 @@ def main :: unit -> i32 = \() ->
 - **効果・権限・ターゲット**: `ObjC.with_autorelease_pool` は `extern` 効果を持ち（`pure def` の中では `E1029`、`@no_alloc` などの検査付き属性の中では `E1031` `effect_extern_in_attribute`）、パッケージ権限 `ffi` の使用として扱われます。利用者の宣言を持たない組み込み関数であるため `W1010` の対象にはなりません。WebAssembly ターゲットでは `E1008`（`abi_native_only`）、Apple 以外のネイティブターゲットでは `E1008`（`abi_apple_only`）です。
 - **`--trap-mode return` との併用不可**: `ObjC.with_autorelease_pool` に到達するプログラムを `--trap-mode return` でビルドすると `E2000`（`option_conflict`）になります。トラップがホストへ復帰すると pop とスレッド固定の解除が実行されず、pool がホストのスレッドに残るためです。この構成では、ホスト側が呼び出しを自身の autorelease pool で包んでください。
 
+## オブジェクト出力引数（`NSError **`）
+
+Cocoa の失敗報告の多くは `NSError **` の出力引数で返ります。`extern def` と `extern class` / `extern category` のメンバーの引数に `ref mut Maybe<C>`（`C` はオブジェクト型）を書くと、C の `C * __autoreleasing *` 引数 1 つとして渡され、セレクタの `:` 1 つに数えられます。
+
+```tsuzuri
+@trusted
+extern class NSObject : ObjC.Object
+
+@trusted
+extern class NSString : NSObject
+
+@trusted
+extern class NSArray : NSObject
+
+@trusted
+extern class NSError : NSObject {
+    code :: unit -> i64
+}
+
+@trusted
+extern class NSFileManager : NSObject {
+    class "defaultManager" default_manager :: unit -> Self
+    "contentsOfDirectoryAtPath:error:" contents_of_directory :: ref NSString -> ref mut Maybe<NSError> -> Maybe<NSArray>
+}
+
+def list :: ref NSString -> Result<NSArray, i64> = \path ->
+    let manager = NSFileManager.default_manager ()
+    let mut error: Maybe<NSError> = None
+    match NSFileManager.contents_of_directory (ref manager) path (ref mut error) with
+    | Maybe.Some items -> Result.Ok items
+    | Maybe.None ->
+        match error with
+        | Maybe.Some e -> Result.Error (NSError.code (ref e))
+        | Maybe.None -> Result.Error 0
+```
+
+呼び出しは Clang ARC の pass-by-writeback と同じ手順で行われます。
+
+| 時点 | 処理 | 所有権 |
+| --- | --- | --- |
+| 実引数の評価（左から右） | 場所の値（`Some p` なら `p`、`None` なら nil）を一時領域へコピーする | retain しない。場所は排他借用の間も参照を持ち続ける |
+| 呼び出し中 | 呼び出し先が一時領域を読み書きする。書かれるオブジェクトは Cocoa の規約で autorelease 済み（+0） | 一時領域は所有しない |
+| 戻った直後 | `objc_storeStrong(場所, 一時領域の値)` で書き戻す | 場所は新しいオブジェクトを +1 で持ち、前のオブジェクトは release される。nil なら `None`、同じオブジェクトなら何もしない |
+
+- **プールの後も使える**: 書き戻しで retain するので、autorelease pool の pop の後も場所のオブジェクトを使えます。`tzroutine` を使うプログラムでは、呼び出し・戻り値の retain・書き戻しをひとつのブロッキング境界の中で行うため、その間に実行区間の pool が書かれたオブジェクトを解放することはありません。
+- **呼び出し先が書かなかったとき**: 場所は呼び出し前の値のままです。ARC は `out` 修飾付きの引数を nil で始めますが、Tsuzuri の宣言は `out` を表さないので、ARC と同じにするには呼ぶ前に `None` を入れます。エラーが不要でも捨てる場所を渡します（`NULL` を渡す形はありません）。
+- **書けない形**: `ref mut C`（`Maybe` でないオブジェクト）は `E1008` `objc_inout_object` です（呼び出し先は書かないことも nil を書くこともあり、`__strong` の入出力引数は扱いません）。`ref mut Maybe<ref C>` と非オブジェクトの `ref mut Maybe<T>` は `extern def` で `E1008` `abi_nullable_payload`、メンバーで `objc_member_type` です。`export def`・コールバック・`extern view` の位置は `E1008` `objc_object_position`、`FnPtr<F>` の中は `fnptr_signature` です。
+- **宣言の誤りに注意**: `__strong` の出力引数（`T * __strong *`）や、要素数を別引数で渡すオブジェクト配列（`id *`）を `ref mut Maybe<C>` と宣言すると、二重解放や一時領域外への書き込みになります。コンパイラは見分けられないため、`@trusted` の監査で確認してください。
+
+## 弱参照（`ObjC.Weak<C>`）
+
+`ObjC.Weak<C>` はオブジェクトへの弱参照を 1 つ所有する値で、Clang の `__weak` に相当します（[`@weak`](#ターゲット制約フレームワークリンク信頼性監査) によるシンボルの弱 import とは別物です）。オブジェクトを生存させず、オブジェクトが解放されると `ObjC.load_weak` は `None` を返します。delegate・target・親への参照のように、強参照にすると循環してしまう参照に使います。
+
+```tsuzuri
+@trusted
+extern class NSObject : ObjC.Object
+
+@trusted
+extern class NSTimer : NSObject {
+    invalidate :: unit -> unit
+}
+
+/// The run loop owns the scheduled timer; the controller only watches it.
+record Controller { timer: ObjC.Weak<NSTimer> }
+
+def stop :: ref Controller -> unit = \controller ->
+    match ObjC.load_weak (ref controller.timer) with
+    | Maybe.Some timer -> NSTimer.invalidate (ref timer)
+    | Maybe.None -> ()
+```
+
+| 関数 | 型 | 処理 |
+| --- | --- | --- |
+| `ObjC.weak` | `ref C -> ObjC.Weak<C>` | 8 バイトのヒープ領域（箱）を確保し、`objc_initWeak` で弱参照の場所として登録する |
+| `ObjC.load_weak` | `ref ObjC.Weak<C> -> Maybe<C>` | `objc_loadWeakRetained` で読み、生きていれば retain 済みの `Some`、解放済み・解放中なら `None` |
+| `ObjC.copy_weak` | `ref ObjC.Weak<C> -> ObjC.Weak<C>` | 新しい箱に `objc_copyWeak` で同じオブジェクトへの弱参照を作る |
+
+- **箱は動かない**: libobjc は弱参照の場所のアドレスを表に登録するため、場所は移動してはなりません。値は箱のアドレスだけを持ち、ムーブしても箱は動かないので、レコード・共用体・タプル・`Maybe`・`Vec`・配列・`Anchor<T>` に格納して自由に移動できます。`Drop` で `objc_destroyWeak` を呼んで箱を解放します。内部表現は外から見えません（`E1022`）。
+- **値の性質**: `Copy` でも複製可能でもなく（複製は `ObjC.copy_weak`）、`Drop` で外部関数を呼ぶため再利用可能なクロージャには捕捉できません（`E1005`）。`Eq`・`Display`・`Hash` はありません。スレッド親和性は `C` と同じで、既定のクラスへの弱参照は生成スレッドに拘束され（触れる関数は `pinned`）、`extern class sync` のクラスへの弱参照は `tzroutine` へムーブできます。
+- **コスト**: 作成と複製は確保 1 回と libobjc の呼び出し 1 回（弱参照表のロック）、読み出しは呼び出し 1 回、`Drop` は呼び出し 1 回と解放 1 回です。`objc_moveWeak`・`objc_storeWeak`・`objc_loadWeak` は使いません（代入は新しい弱参照を作り、古い値を `Drop` します）。
+- **弱参照を許可しないクラス**: `-allowsWeakReference` が `NO` を返すクラスのオブジェクトに `ObjC.weak` を呼ぶと、`__weak` と同じく libobjc が `Cannot form weak reference to instance ...` を出力してプロセスを異常終了させます。タグ付きポインタのオブジェクト（小さな `NSNumber` など）と定数文字列（`ObjC.literal`）は解放されないため、`None` になりません。
+- **トラップの戻りとメモリビュー**: `ObjC.weak`・`ObjC.copy_weak` を使うプログラムは `--trap-mode return` と組み合わせられません（`E2000` `option_conflict`。ホストへ戻るトラップが弱参照の箱を登録解除せずに解放してしまうため）。メモリを写す `extern view`（アドレスを受け取る形とデータシンボルの読み出し）のレコードにも `ObjC.Weak` は含められません（`E1008` `objc_object_position`）。
+- **診断**: 型引数がオブジェクト型でない `ObjC.Weak<T>` や `ObjC.weak` の呼び出しは `E1005` `objc_target_not_class`、ABI 位置（`extern def`・メンバー・`export def`・コールバック・`FnPtr`・`@c_layout`・`extern view`）の `ObjC.Weak<C>` は `E1008` `objc_object_position`、3 つの関数を関数値として取り出すと `E1008` `objc_builtin_not_called` です。
+
 ## Objective-C 例外の境界（`Result<R, ObjC.Exception>`）
 
 AppKit や Foundation は、範囲外の添字、未定義セレクタの送信、`nil` を許さない引数への `nil` などのプログラムの誤りを `NSException` で通知します。メソッド（`extern class`・`extern category` のメンバー）または `extern def` の戻り値型を `Result<R, ObjC.Exception>`（戻り値のない呼び出しは `Result<unit, ObjC.Exception>`）と宣言すると、その呼び出しは**例外の境界**になります。呼び出しの間にホストが Objective-C オブジェクトを送出すると、そのオブジェクトをこの呼び出し地点で受け取り、`Error` として返します。
@@ -214,7 +299,7 @@ def main :: unit -> i32 = \() ->
 
 - **書ける位置と `R`**: `R` には、その位置に `Result` なしで書ける戻り値型（スカラー、`unit`、`bool`、オブジェクト `C` / `Maybe<C>`（`ObjC.Exception` を除く）、`Self` / `Maybe<Self>`、ハンドル、`@c_layout` レコード、`extern def` では所有バッファ）を書きます。C の関数型は `R` のものです（境界は C の ABI を変えません）。メソッドファミリや `@returns_retained` による所有規則も `R` に適用されます。`Result` やエラー型は型エイリアスや `std::Result` で書いてもかまいません（ファミリはエイリアスを解決した `R` で判定されます）。ただし `R` に `Self` / `Maybe<Self>` を書けるのは、`Result<_, ObjC.Exception>` または `std::Result<_, ObjC.Exception>` と綴った場合だけです（それ以外は `E0002` `objc_self_position`）。`R` が規則に合わない場合は `Result` なしと同じ診断です（`extern def` は `E1008` `unsupported_extern_signature`、メソッドは `E1008` `objc_member_type`）。エラー型が `ObjC.Exception` でない `Result` は境界ではありません。`@last_error` とは併用できません（`E1008` `last_error_result_shape`）。
 - **巻き戻しの範囲**: 巻き戻されるのは、送出したホストのフレームから境界の呼び出しまでのホストのフレームだけです。Tsuzuri のフレームは巻き戻されず、`Drop` が飛ばされることもありません。ホストのフレームの後始末はホストのコードの性質に従います（clang の ARC は既定で例外経路の release を省くため、Objective-C の `@catch` と同じくホスト側でオブジェクトが解放されないことがあります）。
-- **例外経路での引数の扱い**: 呼び出しのために作った一時値（コンパクト文字列の UTF-16 への複写、借用のために退避した値）は例外経路でも解放されます。`ref mut` のレコードとスカラーは書き戻されず、呼び出し前の値のままです（複写せずに渡すバッファには、ホストが送出前に書き込んだ内容が残ることがあります）。`init` ファミリのメソッドが送出した場合、レシーバは消費済みとして扱われ、release されません。
+- **例外経路での引数の扱い**: 呼び出しのために作った一時値（コンパクト文字列の UTF-16 への複写、借用のために退避した値）は例外経路でも解放されます。`ref mut` のレコードとスカラー、およびオブジェクト出力引数（`ref mut Maybe<C>`）は書き戻されず、呼び出し前の値のままです（ホストが送出前に一時領域へ書いたオブジェクトは場所に置かれず、retain も release もされません。ARC の `@catch` と同じです）（複写せずに渡すバッファには、ホストが送出前に書き込んだ内容が残ることがあります）。`init` ファミリのメソッドが送出した場合、レシーバは消費済みとして扱われ、release されません。
 - **境界でない呼び出し**: `Result<_, ObjC.Exception>` と宣言していない呼び出し、コールバックや `export def` のフレームを越える例外は、従来どおり最初の Tsuzuri のフレームで探索が止まり、プロセスが異常終了します（終了コード 134。外側にホストの `@catch` があっても届きません）。境界と同じ関数の中にある境界でない呼び出しも同じです。最適化によって末尾呼び出しになり Tsuzuri のフレームがスタックに残らない場合は外側の `@catch` に届くことがありますが、言語はこれを保証しないため、頼らないでください。
 - **`ObjC.Exception`**: 根が `ObjC.Object` の組み込みのオブジェクト型で、`sync`（Send かつ Sync）です。`Drop` 時に `objc_release` を 1 回呼びます。`Copy` ではなく、再利用できる関数値には捕捉できません。`ObjC.upcast (ref e)` / `ObjC.upcast_owned e` で `ObjC.Object` に、`ObjC.downcast` で宣言済みのクラス（`NSException` など）に変換でき、`ref ObjC.Exception` として `extern def` に借用で渡せます。境界以外で値を作る方法はなく（`ObjC.retain` は受け取ったオブジェクトの参照を増やすだけです）、`extern def`・メソッドの戻り値（`Maybe` や `Result` の `Ok` の中を含む）と C グローバルデータシンボルの読み取りに書くと `E1008` `objc_object_position`、`ObjC.downcast` の変換先にすると `E1005` `objc_target_not_class`、`extern class` の基底にすると `E1003` `objc_class_base_not_class` です。標準ライブラリの `Exception`（[エラー処理](../expressions/error-handling.md)の `try ... with`）とは別の型で、`try` の節には現れず、`Display`・`Eq` のインスタンスもありません。
 - **`ObjC.exception_name` / `ObjC.exception_reason`**: `NSException`（とその派生）かどうかを実行時に `objc_lookUpClass("NSException")` と `objc_opt_isKindOfClass` で判定します（CoreFoundation のリンクは不要です）。名前は `-name`、理由は `-reason`（`nil` は空文字列）です。`NSException` でないオブジェクトの名前は空文字列、理由は `-description` に応答するなら `-description`、そうでなければ空文字列です。文字列は `-length` と `-getCharacters:range:` で UTF-16 のコード単位をそのまま写します。取り出しの送信は境界ではありません。
@@ -266,7 +351,7 @@ extern class main NSWindow : NSObject {
 
 ## 組み込みモジュール `ObjC`
 
-`ObjC` は `std/` 配下にソースファイルを持たないコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。`ObjC.with_autorelease_pool`・`ObjC.exception_name`・`ObjC.exception_reason` を除く関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`）になります。
+`ObjC` はコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。型引数を持つ型 `ObjC.Weak` だけはオプトインの標準ライブラリファイル `std/ObjC.tz` に置かれ、`ObjC` を記述したプログラムが読み込みます（`ObjC.Weak` を使わないプログラムの生成コードは変わりません）。`ObjC.with_autorelease_pool`・`ObjC.exception_name`・`ObjC.exception_reason` を除く関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`）になります。
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
@@ -278,15 +363,19 @@ extern class main NSWindow : NSObject {
 | `ObjC.sel` | `string -> ObjC.Sel` | 文字列リテラルまたは `const` 文字列定数からセレクタ `ObjC.Sel` を取得する |
 | `ObjC.literal` | `string -> NSString` | 補間を含まない文字列リテラルから静的定数 `NSString`（Objective-C の `@"..."` 相当）を生成する |
 | `ObjC.with_autorelease_pool` | `(unit -> 'a) -> 'a` | コールバックを autorelease pool の中で 1 回呼び出して戻り値を返す。`tzroutine` 上では実行中の OS スレッドへの固定を兼ねる（[Autorelease Pool](#autorelease-poolobjcwith_autorelease_pool)）。関数値としても渡せる |
+| `ObjC.Weak<C>` | 型 | オブジェクトへの弱参照（[弱参照](#弱参照objcweakc)） |
+| `ObjC.weak` | `ref C -> ObjC.Weak<C>` | オブジェクトへの弱参照を作る |
+| `ObjC.load_weak` | `ref ObjC.Weak<C> -> Maybe<C>` | 生きていれば retain して `Some`、解放済みなら `None` を返す |
+| `ObjC.copy_weak` | `ref ObjC.Weak<C> -> ObjC.Weak<C>` | 同じオブジェクトへの弱参照をもう 1 つ作る |
 | `ObjC.Exception` | 組み込み型 | 例外の境界が受け取った Objective-C オブジェクト（`sync`。[Objective-C 例外の境界](#objective-c-例外の境界resultr-objcexception)） |
 | `ObjC.exception_name` | `ref ObjC.Exception -> string` | `NSException` なら `-name`、そうでなければ空文字列。関数値としても渡せる |
 | `ObjC.exception_reason` | `ref ObjC.Exception -> string` | `NSException` なら `-reason`（`nil` は空文字列）、そうでなければ `-description`（応答しなければ空文字列）。関数値としても渡せる |
 
-`ObjC.upcast`・`ObjC.upcast_owned`・`ObjC.downcast`・`ObjC.literal` の戻り値型は、変数束縛や呼び出し先の型注釈（期待型）から決定されます（推論できない場合は `E1015`）。`upcast` / `upcast_owned` の変換先 `B` は元の型 `C` 自身または宣言チェーン上の祖先クラス（`ObjC.Object` を含む）でなければなりません（違反時は `E1003` `objc_not_superclass`）。また、`ObjC.literal` の期待型は実行時クラス名が `"NSString"` であるクラス、その祖先クラス、または `ObjC.Object` に限られます（違反時は `E1003` `objc_literal_type`）。
+`ObjC.upcast`・`ObjC.upcast_owned`・`ObjC.downcast`・`ObjC.literal` の戻り値型と `ObjC.weak` の `C` は、引数や変数束縛・呼び出し先の型注釈（期待型）から決定されます（推論できない場合は `E1015`。基底クラスへの弱参照は `let w: ObjC.Weak<NSResponder> = ObjC.weak (ObjC.upcast (ref window))`）。`upcast` / `upcast_owned` の変換先 `B` は元の型 `C` 自身または宣言チェーン上の祖先クラス（`ObjC.Object` を含む）でなければなりません（違反時は `E1003` `objc_not_superclass`）。また、`ObjC.literal` の期待型は実行時クラス名が `"NSString"` であるクラス、その祖先クラス、または `ObjC.Object` に限られます（違反時は `E1003` `objc_literal_type`）。
 
 ### 引数の順序
 
-`ObjC` モジュールの全関数は単一引数を取り、その引数が操作対象です。一方、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり、標準ライブラリの「処理対象を末尾引数に置く」規約（[標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)）の対象外として、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます。
+`ObjC` モジュールの全関数は単一引数を取り、その引数が操作対象です（`ObjC.weak`・`ObjC.load_weak`・`ObjC.copy_weak` も同じで、規約の例外は要りません）。一方、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり、標準ライブラリの「処理対象を末尾引数に置く」規約（[標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)）の対象外として、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます。
 
 ## C 関数（`extern def`）との相互運用
 
@@ -295,17 +384,18 @@ CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス型�
 | 宣言位置 | 使用可能な型 | 参照カウント規約 |
 | --- | --- | --- |
 | `extern def` の引数 | `ref C` / `Maybe<ref C>` | `+0`（呼び出し中のみの共有借用） |
+| `extern def`・メンバーの出力引数 | `ref mut Maybe<C>`（`C * __autoreleasing *`） | 呼ぶ前は retain せずにコピー、戻った後に `objc_storeStrong` で書き戻し（[オブジェクト出力引数](#オブジェクト出力引数nserror-)） |
 | `extern def` の戻り値 | `C` / `Maybe<C>` | 既定は `+0`（受領直後に自動 retain）。`@returns_retained` 付与時は `+1`（retain せずそのまま所有） |
 | C グローバルデータシンボルの読み取り（`extern "sym" view def :: unit -> C`） | `C` / `Maybe<C>` | 読み取り時に自動 retain（`@weak` 併用時は `Maybe<C>` が必須） |
 | `extern def` の引数・戻り値、静的コールバックの引数 | `ObjC.Class` / `ObjC.Sel` | 非所有の `Copy` 値 |
 
-上記以外の ABI 位置（`export def`、`@c_layout` レコードのフィールド、`FnPtr<F>`、コールバック関数のオブジェクト引数・戻り値、任意アドレスを読むメモリビュー `extern view`、`ref mut`、配列・スライスの要素）に Objective-C オブジェクト型を置くことはできません（`E1008` `objc_object_position`）。
+上記以外の ABI 位置（`export def`、`@c_layout` レコードのフィールド、`FnPtr<F>`、コールバック関数のオブジェクト引数・戻り値、任意アドレスを読むメモリビュー `extern view`、出力引数以外の `ref mut`、配列・スライスの要素、`ObjC.Weak<C>`）に Objective-C オブジェクト型を置くことはできません（`E1008` `objc_object_position`。`ref mut C` だけは `E1008` `objc_inout_object`）。
 
 ## ターゲット制約・フレームワークリンク・信頼性監査
 
 - **ターゲット検査**: `tsuzuri check` はホスト OS を問わず Objective-C 宣言と使用箇所の型検査を行えます。`tsuzuri build` でエントリーポイントや公開関数から到達した Objective-C 機能は、WebAssembly ターゲットでは `E1008`（`abi_native_only`）、Apple 以外のネイティブターゲットでは `E1008`（`abi_apple_only`）として拒否されます（未使用の宣言のみであれば他ターゲットのビルドを妨げません）。
 - **リンク設定と `@weak` クラス**: Objective-C を使用するバイナリのリンク時にはコンパイラが自動的に `-lobjc` を付与します。Foundation や AppKit などのフレームワークを利用する場合は、CLI の `--framework Foundation --framework AppKit`、`Tsuzuri.toml` の `[native] frameworks`、またはシンボル単位の `@link(framework = "AppKit")` を指定します。また、新しい macOS バージョンで追加されたクラスには `@weak` を `extern class` の前に付与することで Mach-O の weak import とし、旧 OS 上でクラスが存在しない場合は参照時点で明確な診断メッセージを出してトラップさせることができます。
-- **効果・権限・`@trusted` 監査**: メッセージ送信、`ObjC.retain`、`ObjC.downcast`、`ObjC.with_autorelease_pool`、`ObjC.exception_name`、`ObjC.exception_reason`、およびオブジェクトの `Drop` は `extern` 効果とパッケージ権限 `ffi` の対象です。`@trusted` を付与していない `extern class` や `extern category` を使用すると `--warn untrusted-extern`（`W1010`）の警告対象となり、`tsuzuri audit` ではクラス・カテゴリ単位（シンボル名 `OBJC_CLASS_$_<実行時名>`）で使用回数が集計されます。基底クラスのメソッドを派生クラス名で呼び出した場合（`Derived.m`）は、派生クラスと宣言元基底クラスの双方の使用として計上されるため、基底クラス側に `@trusted` がなければ `W1010` が報告されます。
+- **効果・権限・`@trusted` 監査**: メッセージ送信、`ObjC.retain`、`ObjC.downcast`、`ObjC.with_autorelease_pool`、`ObjC.weak`・`ObjC.load_weak`・`ObjC.copy_weak`（`weak` と `copy_weak` は加えて `alloc` 効果）、`ObjC.exception_name`・`ObjC.exception_reason`（加えて `alloc` 効果）、およびオブジェクトと弱参照の `Drop` は `extern` 効果とパッケージ権限 `ffi` の対象です（出力引数の書き戻しは呼び出しの効果に含まれます）。`@trusted` を付与していない `extern class` や `extern category` を使用すると `--warn untrusted-extern`（`W1010`）の警告対象となり、`tsuzuri audit` ではクラス・カテゴリ単位（シンボル名 `OBJC_CLASS_$_<実行時名>`）で使用回数が集計されます。基底クラスのメソッドを派生クラス名で呼び出した場合（`Derived.m`）は、派生クラスと宣言元基底クラスの双方の使用として計上されるため、基底クラス側に `@trusted` がなければ `W1010` が報告されます。
 - **`tzroutine` スケジューラと LSP 統合**: `tzroutine` を使用するプログラムでは、ワーカー上のメッセージ送信（`main` クラス宛てを除く）は `extern def` と同じくブロッキング境界として扱われ、待機中も他の `tzroutine` の実行を妨げません。また、`tsuzuri lsp` は `Owner.member` の呼び出しに対して定義ジャンプ、参照検索、ドキュメントコメントのホバー表示、およびレシーバを含むシグネチャヘルプを提供します。
 
 ## 運用上の注意点と現在の制限事項
@@ -314,7 +404,7 @@ CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス型�
 - **`NSWindow` の二重解放防止（`releasedWhenClosed`）**: コードから生成した `NSWindow` は、Cocoa の既定動作では `close` 時に自身を一度 `release` します。Tsuzuri 側の所有権による `Drop` 時の `objc_release` と重なって二重解放になるのを防ぐため、`close` を呼ぶ前に必ず `setReleasedWhenClosed:` へ `false` を渡してください。
 - **セレクタ文字列の省略条件**: セレクタ文字列を省略できるのは Tsuzuri メソッド名と Objective-C セレクタ名が完全に一致する無引数メソッドに限られます。たとえばセレクタ文字列を書かずに `double_value :: unit -> f64` と宣言すると、実行時に未定義セレクタ `double_value` が送信されて例外終了するため、`"doubleValue" double_value :: unit -> f64` のように明記してください。
 - **借用バッファの長さ単位**: メソッドへ借用スライス `ref [T]` を渡した際に付随する長さ引数は、バイト数ではなく**要素数**です。バイト長を要求する `initWithBytes:length:` 等には `ref [ubyte]` を渡すか、バイト数を別途計算して渡してください。
-- **未対応の Objective-C 機能**: 例外の境界（`Result<R, ObjC.Exception>`）でない呼び出しから Objective-C 例外が Tsuzuri フレームを越えて送出された場合は、プロセスが異常終了します。C++ の例外は受け取れず、`@finally` に当たる構文や、Tsuzuri から例外を送出する操作もありません。現時点では Tsuzuri 側での新規 Objective-C サブクラス定義、プロトコル宣言、`super` 送信、Objective-C Block、オブジェクト出力引数（`NSError **` 等）、弱参照（`__weak`）、および可変長引数メソッドには対応していません。
+- **未対応の Objective-C 機能**: 例外の境界（`Result<R, ObjC.Exception>`）でない呼び出しから Objective-C 例外が Tsuzuri フレームを越えて送出された場合は、プロセスが異常終了します。C++ の例外は受け取れず、`@finally` に当たる構文や、Tsuzuri から例外を送出する操作もありません。現時点では Tsuzuri 側での新規 Objective-C サブクラス定義、プロトコル宣言、`super` 送信、Objective-C Block、呼ばれる側が書く出力引数（Tsuzuri で実装するメソッドや Block の `NSError **`）、`NULL` を渡す出力引数、弱参照の代入関数（`objc_storeWeak`）、および可変長引数メソッドには対応していません。
 
 ## 関連項目
 

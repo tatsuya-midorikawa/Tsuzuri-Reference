@@ -126,6 +126,7 @@
 - [Unicode](./stdlib/text/unicode.md) — Unicode 17.0.0 に準拠した正規化（NFC/NFD/NFKC/NFKD）、書記素境界、大文字・小文字変換
 - [Regex と RegexText](./stdlib/text/regex.md) — 線形時間保証（Pike VM）を備えた正規表現コンパイル・検索・キャプチャ・置換
 - [ZString](./stdlib/text/zstring.md) — Win32 `*W` API 等とゼロコピー連携する NUL 終端 UTF-16 文字列 `ZString`
+- [ZUtf8String](./stdlib/text/zutf8string.md) — POSIX・macOS の C API（`const char *`）へ渡す NUL 終端 UTF-8 文字列 `ZUtf8String`
 
 ### 数値・行列・テンソル・SIMD・GPU (`docs/stdlib/numeric/`)
 
@@ -150,6 +151,7 @@
 - [Arena](./stdlib/memory/arena.md) — 世代付きハンドル `Arena.Handle<'a>` による高速一括確保と循環グラフ表現
 - [Owned](./stdlib/memory/owned.md) — 所有環境のみを捕捉する 1 回呼び出しクロージャ `Owned.Function`
 - [FnPtr](./stdlib/memory/fnptr.md) — トップレベル関数を C ABI 関数ポインタ値 `FnPtr<'f>` として保持・受け渡しする型
+- [ExternAddr](./stdlib/memory/externaddr.md) — `extern view` へ渡す、0 でないことを確かめたホストのアドレス `ExternAddr`
 - [Anchor](./stdlib/memory/anchor.md) — C 静的コールバック内から Tsuzuri 側の状態へ世代検証付きでアクセスするトークン
 
 ### 同期・チャネル・データ並列 (`docs/stdlib/sync/`)
@@ -206,7 +208,7 @@
 - [コンパイラオプションと環境変数](./compiler/options.md) — 全フラグ・全環境変数、最適化、PGO、`--backend fast`、`TSUZURI_RANGE_FLAGS`、`TSUZURI_STRINGS`
 - [コンパイラディレクティブと条件分岐の代替](./compiler/directives.md) — プリプロセッサ非採用の設計理由と、属性・`Tsuzuri.toml`（全 8 セクション）・CLI による代替手法
 - [対応プラットフォームとクロスコンパイル](./compiler/platforms.md) — サポート対象 5 環境、全 9 ネイティブトリプル、同梱ツールチェーン / `TSUZURI_SYSROOT` によるクロスビルド手順
-- [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` マニフェスト設定、`Info.plist`、ad-hoc コード署名、`.dSYM`、アトミック置換
+- [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` マニフェスト設定、`Info.plist`、ad-hoc・Developer ID のコード署名と Hardened Runtime、`tsuzuri notarize` による公証、`.dSYM`、アトミック置換
 
 ### 診断・デバッグ・互換性ポリシー
 

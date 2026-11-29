@@ -19,7 +19,7 @@ Tsuzuri の標準ライブラリとコンパイラ組み込み関数は、モジ
 | シーケンス・動的配列 | [Array](./collections/array.md), [Vec](./collections/vec.md), [List](./collections/list.md), [Seq](./collections/seq.md) | 配列、`Vec`、連結リスト、遅延シーケンス | `Array.sub 1 3 xs`, `Vec.push 10 buf`, `Seq.map f seq` |
 | 連想配列・集合 | [Map](./collections/map.md), [Set](./collections/set.md), [HashMap](./collections/hashmap.md), [HashSet](./collections/hashset.md) | マップ、集合 | `Map.insert key value map`, `HashSet.contains item set` |
 | 選択・結果・作用 | [Maybe](./core/maybe.md), [Result](./core/result.md), [IO](./sys/io.md) | `Maybe`、`Result`、`IO` アクション | `Maybe.bind f opt`, `Result.map_error f res`, `IO.bind f act` |
-| 文字列・正規表現 | [String](./text/string.md), [Utf8String](./text/utf8string.md), [Text](./text/text.md), [Format](./text/format.md), [Unicode](./text/unicode.md), [Regex](./text/regex.md), [Path](./sys/path.md), [ZString](./text/zstring.md) | 検査・加工対象の文字列（または文字列配列） | `String.slice 0 4 text`, `Regex.replace_all re rep text` |
+| 文字列・正規表現 | [String](./text/string.md), [Utf8String](./text/utf8string.md), [Text](./text/text.md), [Format](./text/format.md), [Unicode](./text/unicode.md), [Regex](./text/regex.md), [Path](./sys/path.md), [ZString](./text/zstring.md), [ZUtf8String](./text/zutf8string.md) | 検査・加工対象の文字列（または文字列配列） | `String.slice 0 4 text`, `Regex.replace_all re rep text` |
 | 多次元配列・スライス | [Matrix](./numeric/matrix.md), [MatrixView](./numeric/matrix-view.md), [Tensor](./numeric/tensor.md), [Slice](./numeric/slice.md), [Gpu](./numeric/gpu.md) | 行列、ビュー、テンソル、スライス指定、GPU バッファ | `Matrix.get row col mat`, `MatrixView.write r c v view` |
 | 数値変換・多項式 | [Fft](./numeric/fft.md), [Polynomial](./numeric/polynomial.md) | 変換対象の `Tensor.View`（`execute_into` 等は書き込み先スライス）、多項式の係数配列 | `Fft.fft_axis 0 view`, `Polynomial.eval 2.0 coefficients` |
 | 外部の BLAS・LAPACK | [Blas / Lapack](./numeric/blas-lapack.md) | 演算対象の `Tensor.View`（2 つ取る関数は数式の順） | `Blas.matmul left right`, `Lapack.solve coefficients rhs` |
@@ -132,7 +132,7 @@ String.join :: ref string -> ref [string] -> string
 | コンパイラプロトコル | コンピュテーション式ビルダーの大文字メソッド（`Bind`, `Return`, `Combine`, `For` 等）、`derive` が呼ぶ `Json.decode_field`・`Json.case_index` | 脱糖規則・コード生成プロトコルで規定された順序（例: `Maybe.Bind maybe next`） | コンパイラが構文展開時に呼び出す内部規約であり、ユーザーがパイプラインで直接合成する API ではないため |
 | テスト・ベンチマークハーネス | [Gen](./testing/gen.md)（`for_all`, `for_all_cases`, `for_all_where`, `check`, `check_where`）、[Test](./testing/test.md)、[Bench](./testing/bench.md) | ジェネレータや設定が先、テスト本体の複数行ラムダが最後 | 戻り値を次の処理へ流す関数ではなく、末尾に複数行のクロージャブロックを置いて可読性を高めるため |
 
-組み込みモジュール `ObjC`（[Objective-C 連携](../compiler/objective-c.md)）の全関数は単一引数を取り、その引数が操作対象です。また、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり標準ライブラリ API ではないため本規約の対象外となり、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます（例: `NSString.length (ref text)`）。同様に、[`MainThread.after d f`](./sync/mainthread.md) は [`Time.after_func d f`](./sys/time.md) と揃えて遅延ナノ秒 `d` の後にコールバック `f` を取ります。
+組み込みモジュール `ObjC`（[Objective-C 連携](../compiler/objective-c.md)）の全関数は単一引数を取り、その引数が操作対象です（弱参照の `ObjC.weak`・`ObjC.load_weak`・`ObjC.copy_weak` を含みます）。また、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり標準ライブラリ API ではないため本規約の対象外となり、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます（例: `NSString.length (ref text)`）。同様に、[`MainThread.after d f`](./sync/mainthread.md) は [`Time.after_func d f`](./sys/time.md) と揃えて遅延ナノ秒 `d` の後にコールバック `f` を取ります。
 
 なお、純粋なデータ変換モジュールに例外は一切認められません。また、[Net](./sys/net.md) や [Json](./encoding/json.md) のような例外・複合モジュール内に含まれる純粋関数（`Net.parse_ip`、`Json.serialize_pretty` など）は、原則どおり対象を最後の引数にとります。
 

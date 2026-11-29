@@ -8,8 +8,8 @@
 
 - 最適化レベルの既定値は `build`・`run`・`script`・`bench` で `-O3`、`test`・`repl`（および `--backend fast` 指定時）で `-O0` です。どの最適化レベルでも精度や意味を変える fast-math は一切有効化されません。
 - `--emit` の既定値はネイティブターゲットで `exe`、WebAssembly ターゲット（`wasm32` / `wasm64`）で `wasm` です。
-- 複数回の指定が許可されるフラグは `--link`・`-l`・`-L`・`--index`・`--function`・`--takes`・`--include-dir`・`--buffer`・`--consume`・`--nonnull` および異なる機能名を渡す `--wasm-feature` のみで、その他のフラグの重複指定は `E2000`（終了コード `2`）となります。
-- 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
+- 複数回の指定が許可されるフラグは `--link`・`-l`・`-L`・`--framework`・`-F`・`--rpath`・`--index`・`--function`・`--takes`・`--include-dir`・`--buffer`・`--consume`・`--nonnull` および異なる機能名を渡す `--wasm-feature` のみで、その他のフラグの重複指定は `E2000`（終了コード `2`）となります。
+- 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`・`codesign`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます（`tsuzuri notarize` の `notarytool` だけは `TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool` です）。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
 
 ## 共通フラグとビルドオプション一覧
 
@@ -66,6 +66,9 @@
 | `--link PATH` | なし | ホスト側のオブジェクトファイルまたは静的ライブラリをリンク（繰り返し可、`[native]` と合算で最大 256 個） |
 | `-l NAME` | なし | システムライブラリを名前指定でリンク（例: `-l sqlite3`。繰り返し可） |
 | `-L DIR` | なし | `-l` のライブラリ探索ディレクトリを追加（繰り返し可） |
+| `--framework NAME` | なし | macOS の framework を名前指定でリンク（例: `--framework AppKit`。繰り返し可。macOS 以外のターゲットでは `E2000`） |
+| `-F DIR` | なし | macOS の framework の探索ディレクトリを追加（繰り返し可） |
+| `--rpath PATH` | なし | macOS の実行時探索パス（`LC_RPATH`）を追加（例: `--rpath @executable_path/../Frameworks`。繰り返し可） |
 | `--allocator system\|host\|counting\|small` | `system` | ヒープアロケータの選択。`host` はホスト提供関数、`counting` は確保統計計測（`run`・`test` でも指定可）、`small` はネイティブ 64-bit 向けスレッドローカルサイズクラスアロケータ |
 | `--freestanding` | オフ | C 標準ライブラリ非依存のネイティブ `object`・`llvm`・`header` 出力（`--allocator host` 必須） |
 | `--no-cache` | キャッシュ有効 | `build`・`run`・`script`・`repl` でキャッシュの読み書きと事前ビルド済みランタイムの利用を無効化 |
@@ -97,6 +100,7 @@
 | `serve` | `--idle-timeout SECONDS` | 無通信時にサーバーを自動停止する秒数（1〜86,400、既定 `1800`） |
 | `serve` | `--status` / `--stop` | 指定ディレクトリの常駐ビルドサーバーの状態 JSON 取得、または停止要求 |
 | `publish` | `--git URL`, `--rev COMMIT` | 公開対象の Git リポジトリ URL と 40 桁コミットハッシュを指定 |
+| `notarize` | `--keychain-profile NAME` | 必須（1 回だけ）。`xcrun notarytool store-credentials` で作ったキーチェーンのプロファイル名。`notarytool` に名前だけを渡し、秘密は受け取らない（[公証](./macos-app-bundle.md#公証tsuzuri-notarize)） |
 | `api-diff` | `--effective` | 依存解決・型検査を行いエイリアス展開後・引数規約補完後の実効 API を比較 |
 | `find` / `kg find` | `--project DIR` | 標準ライブラリに加えて `DIR` のプロジェクト宣言も検索（`find` 専用） |
 | `find` / `kg find` | `--module NAME`, `--limit N` | 対象モジュール名の絞り込みと表示上限（1〜100、既定 `20`） |
@@ -125,7 +129,7 @@
 - **`bindings-js`**: `--target wasm32` 専用の JavaScript モジュール（`<name>.mjs`）および TypeScript 型宣言（`<name>.d.mts`）を生成します（[WebAssembly 出力](./webassembly.md) 参照）。
 - **`bitcode`**: ホスト側の C/C++ コードと同一バージョンの Clang で `-flto=thin` リンクし、小さな公開関数を呼び出し元へインライン化するための ThinLTO ビットコード（`.bc`）を出力します（Windows と `wasm64` を除くネイティブおよび `wasm32` に対応）。
 - **`wgsl` / `wgsl-relaxed` / `spirv` / `spirv-relaxed`**: 単一の `export` カーネル関数から WebGPU 用 WGSL シェーダーまたは Vulkan 用 SPIR-V バイナリを生成します（実験的機能。`-O`・`--target`・`--cpu`・`-g` 等とは併用不可）。
-- **`app`**: macOS アプリケーションバンドル `Name.app` を生成します。macOS ホストかつ Apple ターゲット専用（他環境では `E2000`）であり、ルートの `Tsuzuri.toml` に `[macos] bundle_id` が必須です。内部の実行バイナリは同一オプションの `exe` と同一であり、内側から順に ad-hoc 署名を行い、`-g` 併用時は隣に `Name.app.dSYM` を出力します（[macOS アプリケーションバンドル](./macos-app-bundle.md) 参照）。
+- **`app`**: macOS アプリケーションバンドル `Name.app` を生成します。macOS ホストかつ Apple ターゲット専用（他環境では `E2000`）であり、ルートの `Tsuzuri.toml` に `[macos] bundle_id` が必須です。内部の実行バイナリは同一オプションの `exe` と同一であり、内側から順に署名（既定は ad-hoc、`[macos]` の `sign_identity`・`entitlements`・`hardened_runtime`・`timestamp` で Developer ID など）を行い、`-g` 併用時は隣に `Name.app.dSYM` を出力します（[macOS アプリケーションバンドル](./macos-app-bundle.md) 参照）。
 
 ### 最適化レベルとサイズ削減
 
@@ -180,9 +184,9 @@ tsuzuri build app -o app --profile-use target/prof
 
 ## 環境変数リファレンス
 
-### `tsuzuri --help` が定義する 16 の環境変数
+### `tsuzuri --help` が定義する 19 の環境変数
 
-コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 16 個です。
+コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 19 個です。
 
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
@@ -192,6 +196,9 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
 | `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー |
 | `TSUZURI_WASM_OPT` | `wasm-opt` | `--wasm-opt` 指定時に起動する Binaryen の実行ファイルパス（この変数を設定しただけでは実行されない） |
+| `TSUZURI_RC` | 同梱ツールチェーンの `zig rc`、Clang の隣か `PATH` の `llvm-rc`、`PATH` の `rc.exe` の順 | Windows ターゲットの `[windows]` の `.rc` リソースをコンパイルするリソースコンパイラ |
+| `TSUZURI_CODESIGN` | `codesign` | `--emit app` のバンドルの署名と、`tsuzuri notarize` の署名の検査に使う `codesign`（変数 → 配布物の `bin/` → `PATH`。ビルドキャッシュのキーには入らない） |
+| `TSUZURI_NOTARYTOOL` | `xcrun notarytool` | `tsuzuri notarize` が起動する `notarytool`（`PATH` に `notarytool` はない。空文字列も設定済み）。`stapler` は常に `xcrun stapler` |
 | `TSUZURI_LLVM_PROFDATA` | Clang の隣または同一ツールチェーン内（`PATH` 非探索） | `--profile-use` にディレクトリを渡した際に `.profraw` をマージする `llvm-profdata` |
 | `TSUZURI_LINKER` | 未設定 / `default` | ネイティブ実行ファイル・共有ライブラリの最終リンカー選択。`lld` を指定すると Clang に `-fuse-ld=lld` を渡す（Windows ターゲットおよび Mach-O の `-Os` / `-Oz` とは併用不可） |
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
