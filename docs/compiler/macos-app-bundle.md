@@ -186,7 +186,7 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 ## アトミックな出力置換とビルドキャッシュ
 
 - **一時ステージングによる安全な置換**: バンドルは出力先と同じ親ディレクトリ内の一時ディレクトリで構築・署名されたのち、最後にリネームで配置されます。コンパイル・リンク・署名のいずれの段階で失敗しても、既存の正常なバンドルが壊れたり不完全な `.app` が残ったりすることはありません。
-- **上書き対象の所有確認**: 出力先に既存の `Name.app` が存在する場合、それがシンボリックリンクではない実ディレクトリであり、かつ内部の `Contents/Info.plist` の `CFBundleIdentifier` と `CFBundleExecutable` が今回のビルド設定と一致するときに限り置換を行います（`.dSYM` についても `CFBundlePackageType == "dSYM"` と識別子の一致を確認します）。一致しない場合は誤指定による他アプリの消失を防ぐため `E2003`（`app_output_not_owned`）で停止します。また、出力パスがプロジェクト自身のソース・マニフェスト・リソース入力（`entitlements` のファイルを含む）を内包する場合は `E2003`（`output_overwrites_input` / `output_overwrites_link_input`）になります。
+- **上書き対象の所有確認**: 出力先に既存の `Name.app` が存在する場合、それがシンボリックリンクではない実ディレクトリであり、かつ内部の `Contents/Info.plist` の `CFBundleIdentifier` と `CFBundleExecutable` が今回のビルド設定と一致するときに限り置換を行います（`.dSYM` についても `CFBundlePackageType == "dSYM"` と識別子の一致を確認します）。一致しない場合は誤指定による他アプリの消失を防ぐため `E2003`（`app_output_not_owned`）で停止します。また、`--trap-info` の `Name.app.trap.json` が `[macos]` の入力（`entitlements`・`info_plist`・`icon`、`resources`・`embed` の要素とその中）に当たる場合、および出力パスがプロジェクト自身のソース・マニフェスト・リソース入力（`entitlements` のファイルを含む）を内包する場合は `E2003`（`output_overwrites_input` / `output_overwrites_link_input`）になります。
 - **ビルドキャッシュの範囲**: キャッシュ対象となるのは内部の Mach-O 実行ファイルのみであり、同一ソース・同一オプションの `--emit exe` とキャッシュエントリを共有します。リソースのコピー、`Info.plist` の生成、および `codesign` の実行はキャッシュヒット時も毎回高速に行われます。
 
 ## 関連する診断コード
