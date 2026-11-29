@@ -136,7 +136,7 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 
 - **内側からの段階的署名**: `codesign`（環境変数 `TSUZURI_CODESIGN`、配布物の `bin/`、`PATH` の順に探します。通常は Xcode Command Line Tools の `/usr/bin/codesign`）を用い、`embed` の各要素を先に署名してから最後に `.app` バンドル全体を署名します（非推奨の `--deep` は使用しません）。`codesign` が起動できない場合は `E2002`（`external_tool_not_runnable`）、署名コマンドが非ゼロ終了した場合は `E2002`（`external_tool_failed`。identity がキーチェーンにない、タイムスタンプサーバーに届かない、など）となります。
 - **署名の引数**: 署名キーを 1 つも書かなければ、各要素とバンドルを `codesign --force --sign - <パス>`（ad-hoc）で署名します。キーを書くと `codesign --force --sign <identity> [--options runtime] [--timestamp | --timestamp=none] <パス>` で署名し（timestamp の引数は ad-hoc 以外だけ。`--timestamp` を省いたときの `codesign` の扱いはシステムと identity で異なり、Developer ID の署名は既定でタイムスタンプを取得しうるため、`timestamp = false` と省略では `--timestamp=none` を明示します）、`--entitlements <ファイル>` はバンドルの署名にだけ付けます。Entitlements はプロセス（本体の実行ファイル）の性質で、dylib や framework に付けても効きません。identity の文字列はシェルを経ずに 1 つの引数として渡すので、空白・括弧・引用符を含めても誤りません。署名の値はビルドキャッシュのキーにもリンク行にも入りません。`codesign` に渡すパスはオプションとして読まれない形（一時ディレクトリの絶対パス、`-` で始まる相対パスには `./` を前置）です。
-- **埋め込んだ framework の中のコード**: `embed` の `.framework` の中の入れ子の `.framework` と、framework 自身の実行ファイル以外の Mach-O ファイル（`Versions/A/Libraries/*.dylib`・ヘルパーの実行ファイルなど）は、外側の framework より先に、深いものから同じ引数で署名します（シンボリックリンクはたどりません）。`codesign` は中に未署名のコードを持つ framework の署名を拒むためです。中にコードを持つアプリケーション・XPC サービス・App Extension・`.bundle`・`.plugin` は、それぞれの種類のバンドルとして署名する必要があり `--emit app` は扱わないので、ビルド前に `E2001`（`macos_bundle_input_invalid`）になります（コードを含まないリソース用の `.bundle` は受け付けます）。
+- **埋め込んだ framework の中のコード**: `embed` の `.framework` の中の入れ子の `.framework` と、framework 自身の実行ファイル以外の Mach-O ファイル（`Versions/A/Libraries/*.dylib`・ヘルパーの実行ファイルなど）は、外側の framework より先に、深いものから同じ引数で署名します（シンボリックリンクはたどりません）。`codesign` は中に未署名のコードを持つ framework の署名を拒むためです。`Versions/Current` が指す版のほかに版（`Versions/A` など）を持つ framework は、ビルド前に `E2001`（`macos_bundle_input_invalid`）になります。`codesign` は現在の版だけを署名し、複数の版を持つ framework を埋め込んだアプリは、ほかの版をどう署名しても検証に通らない（`embedded framework contains modified or invalid version`）ためです。埋め込む前に現在の版だけを残してください。中にコードを持つアプリケーション・XPC サービス・App Extension・`.bundle`・`.plugin` は、それぞれの種類のバンドルとして署名する必要があり `--emit app` は扱わないので、ビルド前に `E2001`（`macos_bundle_input_invalid`）になります（コードを含まないリソース用の `.bundle` は受け付けます）。
 
   ```toml
   [macos]
@@ -202,7 +202,7 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 | `tsuzuri notarize` のバンドルの署名が Developer ID・Hardened Runtime・安全なタイムスタンプを欠く、または検証できない | `E2000` | `notarize_signature_unsuitable` |
 | `tsuzuri notarize` の引数の誤り | `E2000` | `usage_error` / `option_missing_value` / `duplicate_option` |
 | アイコン・リソース・埋め込み対象の読み取り失敗 | `E2001` | `io_failure` |
-| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`・`entitlements`、外部参照シンボリックリンク、埋め込んだ framework の中のコードを持つアプリケーション・XPC サービス等 | `E2001` | `macos_bundle_input_invalid` |
+| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`・`entitlements`、外部参照シンボリックリンク、埋め込んだ framework の中のコードを持つアプリケーション・XPC サービス等、複数の版を持つ framework | `E2001` | `macos_bundle_input_invalid` |
 | `codesign`・`ditto`・`notarytool`・`stapler` の起動失敗またはエラー | `E2002` | `external_tool_not_runnable` / `external_tool_failed` |
 | 公証の結果が `Accepted` でない | `E2002` | `notarization_rejected` |
 | 出力先の既存 `.app` / `.dSYM` が同一アプリのものではない | `E2003` | `app_output_not_owned` |
