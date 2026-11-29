@@ -126,6 +126,7 @@
 - [Unicode](./stdlib/text/unicode.md) — Unicode 17.0.0 に準拠した正規化（NFC/NFD/NFKC/NFKD）、書記素境界、大文字・小文字変換
 - [Regex と RegexText](./stdlib/text/regex.md) — 線形時間保証（Pike VM）を備えた正規表現コンパイル・検索・キャプチャ・置換
 - [ZString](./stdlib/text/zstring.md) — Win32 `*W` API 等とゼロコピー連携する NUL 終端 UTF-16 文字列 `ZString`
+- [ZUtf8String](./stdlib/text/zutf8string.md) — POSIX・macOS の C API（`const char *`）へ渡す NUL 終端 UTF-8 文字列 `ZUtf8String`
 
 ### 数値・行列・テンソル・SIMD・GPU (`docs/stdlib/numeric/`)
 
@@ -150,6 +151,7 @@
 - [Arena](./stdlib/memory/arena.md) — 世代付きハンドル `Arena.Handle<'a>` による高速一括確保と循環グラフ表現
 - [Owned](./stdlib/memory/owned.md) — 所有環境のみを捕捉する 1 回呼び出しクロージャ `Owned.Function`
 - [FnPtr](./stdlib/memory/fnptr.md) — トップレベル関数を C ABI 関数ポインタ値 `FnPtr<'f>` として保持・受け渡しする型
+- [ExternAddr](./stdlib/memory/externaddr.md) — `extern view` へ渡す、0 でないことを確かめたホストのアドレス `ExternAddr`
 - [Anchor](./stdlib/memory/anchor.md) — C 静的コールバック内から Tsuzuri 側の状態へ世代検証付きでアクセスするトークン
 
 ### 同期・チャネル・データ並列 (`docs/stdlib/sync/`)

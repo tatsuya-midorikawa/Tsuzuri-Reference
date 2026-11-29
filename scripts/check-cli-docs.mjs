@@ -101,6 +101,7 @@ export const STD_PAGES = {
     Atomic: 'docs/stdlib/sync/atomic.md',
     Bench: 'docs/stdlib/testing/bench.md',
     BigInt: 'docs/stdlib/numeric/bigint.md',
+    Blas: 'docs/stdlib/numeric/blas-lapack.md',
     Cbor: 'docs/stdlib/encoding/cbor.md',
     Channel: 'docs/stdlib/sync/channel.md',
     Char: 'docs/stdlib/text/char.md',
@@ -114,6 +115,7 @@ export const STD_PAGES = {
     Env: 'docs/stdlib/sys/env.md',
     ErrGroup: 'docs/stdlib/sync/errgroup.md',
     Exception: 'docs/stdlib/core/exception.md',
+    ExternAddr: 'docs/stdlib/memory/externaddr.md',
     Fft: 'docs/stdlib/numeric/fft.md',
     File: 'docs/stdlib/sys/file.md',
     FnPtr: 'docs/stdlib/memory/fnptr.md',
@@ -125,6 +127,7 @@ export const STD_PAGES = {
     IO: 'docs/stdlib/sys/io.md',
     Int: 'docs/stdlib/numeric/int.md',
     Json: 'docs/stdlib/encoding/json.md',
+    Lapack: 'docs/stdlib/numeric/blas-lapack.md',
     List: 'docs/stdlib/collections/list.md',
     Map: 'docs/stdlib/collections/map.md',
     Math: 'docs/stdlib/numeric/math.md',
@@ -175,6 +178,7 @@ export const STD_PAGES = {
     Vec: 'docs/stdlib/collections/vec.md',
     WaitGroup: 'docs/stdlib/sync/waitgroup.md',
     ZString: 'docs/stdlib/text/zstring.md',
+    ZUtf8String: 'docs/stdlib/text/zutf8string.md',
 };
 
 export const stdPage = (module) => STD_PAGES[module] ?? null;
