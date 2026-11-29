@@ -371,7 +371,7 @@ $"out={scratch}"
 | `Tensor.elem_lt` / `Tensor.elem_le` / `Tensor.elem_gt` / `Tensor.elem_ge` | `(Ord<'a>, Copy<'a>) => ref View<'a> -> ref View<'a> -> Result<Tensor<bool>, Error>` | ブロードキャスト対応の要素別 `<`, `<=`, `>`, `>=` マスク |
 | `Tensor.eq_scalar` / `Tensor.ne_scalar` | `(Eq<'a>, Copy<'a>) => 'a -> ref View<'a> -> Tensor<bool>` | `x == s` / `x != s` の要素比較マスク |
 | `Tensor.lt_scalar` / `Tensor.le_scalar` / `Tensor.gt_scalar` / `Tensor.ge_scalar` | `(Ord<'a>, Copy<'a>) => 'a -> ref View<'a> -> Tensor<bool>` | `x < s`, `x <= s`, `x > s`, `x >= s` の要素比較マスク |
-| `Tensor.isclose` | `(Float<'a>, ...) => 'a -> 'a -> bool -> ref View<'a> -> ref View<'a> -> Result<Tensor<bool>, Error>` | `rtol`, `atol`, `equal_nan` に基づく要素別近傍一致マスク（$|a - b| \le \text{atol} + \text{rtol} \cdot |b|$） |
+| `Tensor.isclose` | `(Float<'a>, ...) => 'a -> 'a -> bool -> ref View<'a> -> ref View<'a> -> Result<Tensor<bool>, Error>` | `rtol`, `atol`, `equal_nan` に基づく要素別近傍一致マスク（$\lvert a - b \rvert \le \text{atol} + \text{rtol} \cdot \lvert b \rvert$） |
 | `Tensor.allclose` | `(Float<'a>, ...) => 'a -> 'a -> bool -> ref View<'a> -> ref View<'a> -> bool` | ブロードキャスト可能かつ全要素が許容誤差内で一致すれば `true` |
 | `Tensor.array_equal` | `Eq<'a> => ref View<'a> -> ref View<'a> -> bool` | 形状と全要素が完全一致すれば `true` |
 | `Tensor.array_equiv` | `(Eq<'a>, Copy<'a>) => ref View<'a> -> ref View<'a> -> bool` | ブロードキャスト後に全要素が一致すれば `true` |

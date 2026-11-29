@@ -139,7 +139,8 @@ Set.length merged
 | `otherwise` | パターン位置および関数ガード節 | `_` と同義のワイルドカード（変数としては束縛されない） |
 | `tzroutine` | 同一行の `{` の直前（`tzroutine { ... }`） | 軽量並行実行単位の起動式 |
 | `select`, `recv`, `send`, `default`, `from` | `select` の直後に `\|` と `recv` / `send` / `default` が続く式 | 複数チャネルの同時待機分岐（送信先は予約語 `to` を使用） |
-| `copy`, `local`, `main` | `extern type`・`extern class` 宣言の修飾位置 | `Copy` 可能な外部識別子、スレッド固定ハンドル、またはメインスレッド専用型の指定 |
+| `copy`, `local` | `extern type` 宣言の修飾位置 | `Copy` 可能な外部識別子またはスレッド固定ハンドルの指定 |
+| `main` | `extern type`・`extern class` 宣言の修飾位置 | メインスレッド専用型の指定 |
 | `sync` | `extern class [export]` の直後 | スレッド間移動・共有が可能な Objective-C クラスの指定 |
 | `category`, `protocol`, `view`, `address` | `extern`（およびリンク名文字列）の直後 | Objective-C カテゴリ宣言・プロトコル宣言、メモリビュー関数、データシンボルアドレス取得の指定 |
 | `override`, `optional` | `extern class export` / `extern protocol` メンバーの先頭 | 継承セレクタのオーバーライド明示、または実装省略可能なプロトコルメンバーの指定 |
