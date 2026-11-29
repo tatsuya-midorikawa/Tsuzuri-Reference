@@ -1,13 +1,14 @@
 # macOS アプリケーションバンドル（`--emit app`）
 
-macOS（Apple Silicon）環境では、`tsuzuri build --emit app` によって Finder・Dock・LaunchServices がネイティブに認識するアプリケーションバンドル `Name.app` を単一コマンドで生成できます。実行ファイル本体・`Info.plist`・`PkgInfo`・バンドルリソース・埋め込みフレームワークを一貫して組み立て、内側から順に ad-hoc コード署名を行い、`-g` 指定時には LLDB が自動認識する `Name.app.dSYM` バンドルを出力します。シェルスクリプト等で手動構築する際に発生しやすい問題（署名順序の破綻、バンドル内への不要な `.dwarf` 混入、リソースの拡張属性による `codesign` エラー、失敗時の不完全な出力残存）をコンパイラ側で標準出力種別として解決します。
+macOS（Apple Silicon）環境では、`tsuzuri build --emit app` によって Finder・Dock・LaunchServices がネイティブに認識するアプリケーションバンドル `Name.app` を単一コマンドで生成できます。実行ファイル本体・`Info.plist`・`PkgInfo`・バンドルリソース・埋め込みフレームワークを一貫して組み立て、内側から順にコード署名（既定は ad-hoc、`[macos]` の署名キーで Developer ID・Hardened Runtime・Entitlements）を行い、`-g` 指定時には LLDB が自動認識する `Name.app.dSYM` バンドルを出力します。配布の前には `tsuzuri notarize` で Apple の公証を受け、ticket をステープルできます。シェルスクリプト等で手動構築する際に発生しやすい問題（署名順序の破綻、バンドル内への不要な `.dwarf` 混入、リソースの拡張属性による `codesign` エラー、失敗時の不完全な出力残存）をコンパイラ側で標準出力種別として解決します。
 
 ## 要点
 
 - `tsuzuri build <入力> --emit app -o Name.app` でビルドします。出力ディレクトリ名から `.app` を除いた `Name` がバンドル内実行ファイル（`Contents/MacOS/Name`）の名前になります。
-- ルートパッケージの `Tsuzuri.toml` 内 `[macos]` セクションに `bundle_id`（逆 DNS 識別子）の指定が必須です。`name`・`version`・`build`・`icon`・`resources`・`embed`・`info_plist`・`category`・`ui_element` は任意項目であり、省略された項目は `Info.plist` に出力されません。
+- ルートパッケージの `Tsuzuri.toml` 内 `[macos]` セクションに `bundle_id`（逆 DNS 識別子）の指定が必須です。`name`・`version`・`build`・`icon`・`resources`・`embed`・`info_plist`・`category`・`ui_element` は任意項目であり、省略された項目は `Info.plist` に出力されません。署名キー `sign_identity`・`entitlements`・`hardened_runtime`・`timestamp` も任意です。
 - バンドル内の実行バイナリ自体は同一オプションの `--emit exe` と完全に同一であり、リンク設定や実行ファイル部分のビルドキャッシュキーも共通です。
-- 署名は ad-hoc 署名（`codesign --force --sign -`、Identifier は `bundle_id`）で行われ、`codesign --verify --deep --strict` を通過します（Developer ID 署名・Hardened Runtime・公証は現時点では未対応）。
+- 署名キーを書かなければ ad-hoc 署名（`codesign --force --sign -`、Identifier は `bundle_id`）で、`codesign --verify --deep --strict` を通過します。`sign_identity`・`hardened_runtime`・`timestamp`・`entitlements` を書くと、その identity と選択で内側から署名します（[コード署名](#コード署名と-dsym-デバッグシンボル)）。
+- `tsuzuri notarize Name.app --keychain-profile <名前>` は、署名を検査してから `notarytool` で公証し、ticket をステープルします。秘密は受け取りません（[公証](#公証tsuzuri-notarize)）。
 - 出力先に既存の `Name.app` がある場合は、`CFBundleIdentifier` と `CFBundleExecutable` が一致する同一アプリの前回出力であるときのみアトミックに置換します。ビルドや署名が途中で失敗した場合、既存のバンドルはそのまま保全されます。
 - macOS ホストかつ Apple ターゲット（`aarch64-apple-darwin`）専用の機能であり、他環境では `E2000` となります。
 
@@ -109,8 +110,13 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 | `info_plist` | XML 形式 `.plist` ファイルへの相対パス | 最上位 `dict` のエントリを `Info.plist` にマージ |
 | `category` | `"public.app-category."` + 英小文字・`-` の文字列 | `LSApplicationCategoryType` |
 | `ui_element` | `true` または `false` | `LSUIElement`（Dock やアプリスイッチャーに表示しないエージェントアプリ等） |
+| `sign_identity` | 制御文字を含まない非空文字列。`"-"` は ad-hoc | `codesign --sign` の identity（証明書名か SHA-1 の 16 進）。省略時は ad-hoc |
+| `entitlements` | XML 形式 `.plist` ファイルへの相対パス（最上位は `dict`） | `codesign --entitlements` でバンドル本体（実行ファイル）にだけ付与 |
+| `hardened_runtime` | `true` または `false`（省略時 `false`） | `codesign --options runtime` を内側のコードを含むすべての署名に付与 |
+| `timestamp` | `true` または `false`（省略時 `false`）。`true` は `sign_identity` が `"-"` 以外のときだけ | `codesign --timestamp`（Apple のタイムスタンプサーバーから安全なタイムスタンプを取得。ネットワークが必要） |
 
 - **ルートパッケージ限定と事前検証**: バンドル関連キーはルートパッケージの `Tsuzuri.toml` のみから読み取られます（依存パッケージの `[macos]` は無視されます）。値の構文検査は出力種別を問わずマニフェスト読み込み時に常時行われ、不正値は `E0002`（`invalid_macos_setting`）、未知キーは `E0002`（`unknown_manifest_key`）、重複キーは `E0002`（`duplicate_manifest_key`）となります。一方、バンドル用キーの値が実際に使用されるのは `--emit app` のみであり、`--emit exe`・`run`・`test`・`bench` や他 OS 向けビルドの挙動には影響しません。
+- **署名キーの暗黙補完なし**: `hardened_runtime` と `timestamp` は明示したときだけ有効で、Developer ID の identity を指定しても自動では有効になりません。`timestamp = true` を ad-hoc（`sign_identity` が `"-"` または省略）と組み合わせると、キーの順序によらず `E0002`（`invalid_macos_setting`、`timestamp needs a sign_identity other than "-"; ad-hoc signatures carry no timestamp`）です。ad-hoc 署名に `codesign --timestamp` を渡しても、`codesign` はエラーを出さずにタイムスタンプのない署名を作るためです。
 - **`[package]` からの暗黙補完なし**: バンドル識別子や表示名は署名・通知・環境設定の永続キーとなるため、省略されたキーを `[package]` の `name` や `version` から暗黙に流用することはありません。
 - **パスと配置先名の衝突検査**: すべてのファイルパスはルートパッケージディレクトリからの相対パスで指定します。`icon` と `resources` のコピー先ファイル名同士、または `embed` のコピー先名同士が（ASCII 大文字・小文字を区別せず）衝突する場合は `E0002` になります。PNG 画像から `.icns` を作成する場合は macOS 標準の `iconutil -c icns <名前>.iconset` を使用します。
 
@@ -126,9 +132,22 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 
 - **ビルド前の早期入力検査**: ファイルの読み取り失敗（`E2001` `io_failure`）や不正な `.icns`・非コード `embed` などの入力違反（`E2001` `macos_bundle_input_invalid`）は、実行ファイルのコンパイルを始める前に検出・報告されます。
 
-## コード署名（ad-hoc 署名）と `.dSYM` デバッグシンボル
+## コード署名と `.dSYM` デバッグシンボル
 
-- **内側からの段階的署名**: `PATH` 上の `codesign`（Xcode Command Line Tools に含まれる `/usr/bin/codesign`）を用い、`embed` の各要素を先に署名してから最後に `.app` バンドル全体を `codesign --force --sign -` で署名します（非推奨の `--deep` は使用しません）。`codesign` が起動できない場合は `E2002`（`external_tool_not_runnable`）、署名コマンドが非ゼロ終了した場合は `E2002`（`external_tool_failed`）となります。
+- **内側からの段階的署名**: `codesign`（環境変数 `TSUZURI_CODESIGN`、配布物の `bin/`、`PATH` の順に探します。通常は Xcode Command Line Tools の `/usr/bin/codesign`）を用い、`embed` の各要素を先に署名してから最後に `.app` バンドル全体を署名します（非推奨の `--deep` は使用しません）。`codesign` が起動できない場合は `E2002`（`external_tool_not_runnable`）、署名コマンドが非ゼロ終了した場合は `E2002`（`external_tool_failed`。identity がキーチェーンにない、タイムスタンプサーバーに届かない、など）となります。
+- **署名の引数**: 署名キーを 1 つも書かなければ、各要素とバンドルを `codesign --force --sign - <パス>`（ad-hoc）で署名します。キーを書くと `codesign --force --sign <identity> [--options runtime] [--timestamp] <パス>` で署名し、`--entitlements <ファイル>` はバンドルの署名にだけ付けます。Entitlements はプロセス（本体の実行ファイル）の性質で、dylib や framework に付けても効きません。identity の文字列はシェルを経ずに 1 つの引数として渡すので、空白・括弧・引用符を含めても誤りません。署名の値はビルドキャッシュのキーにもリンク行にも入りません。
+
+  ```toml
+  [macos]
+  bundle_id = "dev.example.probe"
+  sign_identity = "Developer ID Application: Example Corp (ABCDE12345)"
+  entitlements = "app.entitlements"
+  hardened_runtime = true
+  timestamp = true
+  ```
+
+- **Entitlements ファイル**: `info_plist` と同じ読み手で XML の property list として読み、読めなければ `E2001`（`io_failure`）、property list でないか最上位が `dict` でなければ `E2001`（`macos_bundle_input_invalid`）です。どちらも実行ファイルのコンパイルを始める前に報告します。
+- **ad-hoc と Hardened Runtime と埋め込みコード**: ad-hoc 署名には Team ID がないため、Hardened Runtime のプロセスは、どう ad-hoc 署名した dylib・framework も読み込めません（dyld が `different Team IDs` で拒み、起動時に `SIGABRT` で終わります）。そこで、ad-hoc 署名に `hardened_runtime = true` を付け、`embed` が空でなく、Entitlements に `com.apple.security.cs.disable-library-validation` の `<true/>` がなければ、ビルドの時点で `E2000`（`macos_signing_conflict`）として停止します。手元で Hardened Runtime を試すときは、この Entitlement を足すか Developer ID で署名します（Developer ID で署名すると内側のコードも同じ Team ID になります。本物の Developer ID では未確認）。`embed` でなく `--link`・`[native]` でバンドル外の dylib をリンクしたアプリや、GPU ランタイム（Homebrew の `libvulkan` など）の `dlopen` にも同じ規則が当たりますが、ビルド時には区別できないため検査しません（GPU を使うアプリは Hardened Runtime の ad-hoc 署名で `Gpu.request` が失敗し、Entitlement を足すと動くことを確かめています）。
 - **`.dSYM` バンドルの生成**: `-g`（`--debug-info`）を併用すると、`--emit exe` 時の単一 `.dwarf` ファイルの代わりに、標準の `Name.app.dSYM/Contents/Resources/DWARF/Name` とその `Info.plist`（識別子 `com.apple.xcode.dsym.<bundle_id>`）をバンドルの隣に生成します。ビルド UUID が実行ファイルと一致するため、追加コマンドなしでそのまま LLDB からソース行デバッグを行えます。
 
   ```sh
@@ -138,10 +157,34 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 
   `-g` を付けないビルドでは `Name.app.dSYM` を生成せず、既存の `.dSYM` にも変更を加えません（UUID が異なる古い `.dSYM` を LLDB が誤読することはありません）。
 
+## 公証（`tsuzuri notarize`）
+
+Gatekeeper はインターネットから取得したアプリに Developer ID の署名と公証を求め、公証には Hardened Runtime・安全なタイムスタンプ・Developer ID 署名が必要です。`tsuzuri notarize` は、`--emit app` で作ったバンドルを Apple の公証サービスへ送り、ticket をステープルします（バンドルは作り直しません）。
+
+```sh
+# 1 回だけ: 資格情報をキーチェーンに入れる（パスワードは対話で入力）
+xcrun notarytool store-credentials tsuzuri-release --apple-id you@example.com --team-id ABCDE12345
+# 署名キーを書いた Tsuzuri.toml でバンドルを作り、公証する
+tsuzuri build Probe --emit app -o out/Probe.app
+tsuzuri notarize out/Probe.app --keychain-profile tsuzuri-release
+spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
+```
+
+1. ホストが macOS でなければ `E2000`（`option_unsupported_platform`）です。
+2. 引数は `.app` で終わるディレクトリ 1 つと必須の `--keychain-profile <名前>`（1 回だけ）です。ほかのオプション・2 つ目のパス・パスなし・`.app` ディレクトリでないものは `E2000`（`usage_error`）、値のない `--keychain-profile`（次の引数が `-` で始まる場合を含む）は `E2000`（`option_missing_value`）、2 回目の指定は `E2000`（`duplicate_option`）で、終了コードは 2 です。
+3. **事前検査**: `codesign --verify --deep --strict` が通り、`codesign -dv --verbose=4` の表示に `Authority=Developer ID Application:` の行、`flags=` の括弧内の `runtime`、`Timestamp=` の行の 3 つがそろわなければ、zip も送信も行わずに `E2000`（`notarize_signature_unsuitable`）で終わります（終了コード 1）。メッセージは欠けたものだけを挙げます（例: `'Probe.app' is not ready for notarization: it needs a Developer ID Application signature and a secure timestamp; set [macos] sign_identity and timestamp = true, then build it again with --emit app`）。
+4. **送信**: バンドルの横の一時ディレクトリに `ditto -c -k --keepParent` で zip を作り、`notarytool submit <zip> --keychain-profile <名前> --wait --output-format json` を実行します。`notarytool` は環境変数 `TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool` です（`PATH` に `notarytool` はありません）。標準出力の JSON の `status` で判定し、`Accepted` 以外（`Invalid` など）は `notarytool log` の `issues` の先頭 20 件を添えて `E2002`（`notarization_rejected`）です。標準出力が JSON でないとき（資格情報の誤りなど）は、終了コードと標準エラーの文を添えて `E2002`（`external_tool_failed`）です。
+5. **ステープル**: `xcrun stapler staple`、続いて `xcrun stapler validate` を実行し、失敗は `E2002`（`external_tool_failed`）です。
+6. 成功すると標準出力に `notarized 'Probe.app' (submission <id>); the ticket is stapled` を出力し、終了コード 0 です。一時ディレクトリは成否によらず削除します。
+
+- **秘密を渡さない**: Apple ID・アプリ用パスワード・API キーは、引数・マニフェスト・環境変数のどれでも受け取りません。履歴・ログ・プロセス一覧に残さないためで、`store-credentials` で作ったキーチェーンのプロファイル名だけを `notarytool` に渡します。
+- **ネットワーク**: `timestamp = true` の署名と公証はネットワークを使います。オフラインの開発では `timestamp = false` で署名し、配布前に `true` で作り直します。
+- **確認の範囲**: 本物の Developer ID による署名・公証・ステープルはまだ確かめていません。テストは偽の `notarytool`・`stapler` で成功と失敗の両方の経路を確かめます。ad-hoc のバンドルは `spctl -a` で常に拒まれます。
+
 ## アトミックな出力置換とビルドキャッシュ
 
 - **一時ステージングによる安全な置換**: バンドルは出力先と同じ親ディレクトリ内の一時ディレクトリで構築・署名されたのち、最後にリネームで配置されます。コンパイル・リンク・署名のいずれの段階で失敗しても、既存の正常なバンドルが壊れたり不完全な `.app` が残ったりすることはありません。
-- **上書き対象の所有確認**: 出力先に既存の `Name.app` が存在する場合、それがシンボリックリンクではない実ディレクトリであり、かつ内部の `Contents/Info.plist` の `CFBundleIdentifier` と `CFBundleExecutable` が今回のビルド設定と一致するときに限り置換を行います（`.dSYM` についても `CFBundlePackageType == "dSYM"` と識別子の一致を確認します）。一致しない場合は誤指定による他アプリの消失を防ぐため `E2003`（`app_output_not_owned`）で停止します。また、出力パスがプロジェクト自身のソース・マニフェスト・リソース入力を内包する場合は `E2003`（`output_overwrites_input` / `output_overwrites_link_input`）になります。
+- **上書き対象の所有確認**: 出力先に既存の `Name.app` が存在する場合、それがシンボリックリンクではない実ディレクトリであり、かつ内部の `Contents/Info.plist` の `CFBundleIdentifier` と `CFBundleExecutable` が今回のビルド設定と一致するときに限り置換を行います（`.dSYM` についても `CFBundlePackageType == "dSYM"` と識別子の一致を確認します）。一致しない場合は誤指定による他アプリの消失を防ぐため `E2003`（`app_output_not_owned`）で停止します。また、出力パスがプロジェクト自身のソース・マニフェスト・リソース入力（`entitlements` のファイルを含む）を内包する場合は `E2003`（`output_overwrites_input` / `output_overwrites_link_input`）になります。
 - **ビルドキャッシュの範囲**: キャッシュ対象となるのは内部の Mach-O 実行ファイルのみであり、同一ソース・同一オプションの `--emit exe` とキャッシュエントリを共有します。リソースのコピー、`Info.plist` の生成、および `codesign` の実行はキャッシュヒット時も毎回高速に行われます。
 
 ## 関連する診断コード
@@ -153,9 +196,13 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 | 出力パスが `.app` で終わらない、またはベース名が空 | `E2000` | `output_extension_invalid` |
 | ルート `Tsuzuri.toml` に `[macos] bundle_id` が未設定 | `E2000` | `macos_bundle_id_missing` |
 | `info_plist` 内のキーがコンパイラ管理の 12 キーと重複 | `E2000` | `macos_bundle_conflict` |
+| ad-hoc 署名・`hardened_runtime = true`・`embed` があり、Entitlements に `disable-library-validation` がない | `E2000` | `macos_signing_conflict` |
+| `tsuzuri notarize` のバンドルの署名が Developer ID・Hardened Runtime・安全なタイムスタンプを欠く、または検証できない | `E2000` | `notarize_signature_unsuitable` |
+| `tsuzuri notarize` の引数の誤り | `E2000` | `usage_error` / `option_missing_value` / `duplicate_option` |
 | アイコン・リソース・埋め込み対象の読み取り失敗 | `E2001` | `io_failure` |
-| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`、外部参照シンボリックリンク | `E2001` | `macos_bundle_input_invalid` |
-| `codesign` の起動失敗または署名エラー | `E2002` | `external_tool_not_runnable` / `external_tool_failed` |
+| 不正な `.icns`、非コードファイルの `embed`、不正な `info_plist`・`entitlements`、外部参照シンボリックリンク | `E2001` | `macos_bundle_input_invalid` |
+| `codesign`・`ditto`・`notarytool`・`stapler` の起動失敗またはエラー | `E2002` | `external_tool_not_runnable` / `external_tool_failed` |
+| 公証の結果が `Accepted` でない | `E2002` | `notarization_rejected` |
 | 出力先の既存 `.app` / `.dSYM` が同一アプリのものではない | `E2003` | `app_output_not_owned` |
 | 出力先ディレクトリがソース・入力ファイル・リンク入力を含んでいる | `E2003` | `output_overwrites_input` / `output_overwrites_link_input` |
 
@@ -163,7 +210,8 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 
 ## 運用上の注意点と制限事項
 
-- **外部配布向けの署名と公証**: ad-hoc 署名はローカル開発機での起動や開発用配布に適しています。第三者へ配布する際の Developer ID 証明書による署名・Hardened Runtime・Entitlements・Apple 公証（Notarization）は、ビルド後のバンドルに対して別途実施する必要があります。
+- **外部配布向けの署名と公証**: ad-hoc 署名はローカル開発機での起動や開発用配布に適しています。第三者へ配布するときは、`[macos]` に Developer ID の `sign_identity`・`hardened_runtime = true`・`timestamp = true` を書いてバンドルを作り、`tsuzuri notarize` で公証します。`--emit exe`・`--emit shared` の単体の成果物は署名しないので、必要なら `codesign` を手で実行します。`.pkg`・`.dmg` の作成と公証、App Sandbox と Mac App Store への提出は対象外です。
+- **生成コードの硬化**: 実行ファイルのセキュリティ機能（PIE、W+X セグメントなし、実行可能スタックなし、JIT なし、Hardened Runtime 下での動作）は [対応プラットフォーム](./platforms.md#macos-の実行ファイルのセキュリティ機能) に記録しています。
 - **`.framework` や出力先の配置場所**: Tsuzuri のパッケージソース探索はプロジェクトルート配下を走査し、ディレクトリへのシンボリックリンクを検出すると `E1011` で拒否します。内部に `Versions/Current` 等のシンボリックリンクを含む `.framework` はプロジェクトディレクトリの外側に配置して `embed = ["../vendor/Foo.framework"]` のように参照し、それを埋め込む `.app` の出力先（`-o`）もプロジェクトツリーの外側（または除外対象外の別出力ディレクトリ）に指定してください。
 - **Finder 起動時のログ出力先**: Finder・Dock・`open` から起動されたアプリの標準出力・標準エラーは `/dev/null` に接続されるため、`IO.writeln` の出力は表示されません。一方、`--trap-info` のトラップ位置報告、スタックオーバーフロー、および `tzroutine` ランタイムの致命的エラー報告は自動的に macOS の Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録され、Console.app や `/usr/bin/log show` で確認できます（[Finder 等から起動したアプリのランタイム報告](./debugging.md#finder-から起動したアプリの報告)）。
 - **UI スレッドとの連携**: AppKit などの UI 操作はメインスレッドで行う必要があります。`tzroutine` からメインスレッドへ処理をディスパッチする際は [`MainThread`](../stdlib/sync/mainthread.md) を使用します。

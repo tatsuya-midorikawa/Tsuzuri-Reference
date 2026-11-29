@@ -323,6 +323,8 @@ tsuzuri build quote --emit bindings-cpp --trap-mode return -o quote.hpp
 
 数値の配列の引数（`ref [i8]`〜`ref [i64u]`・`ref [f32]`・`ref [f64]`）は、C# では `ReadOnlySpan<sbyte>`〜`ReadOnlySpan<ulong>`・`ReadOnlySpan<float>`・`ReadOnlySpan<double>`、C++ では `std::span<const T>`、Python では数値の列か同じ要素型のバッファ（`array.array`・`memoryview`）になります。Python は、要素型の違うバッファを `TypeError`、範囲外の整数を `OverflowError` にし、黙って変換しません。
 
+- **Hardened Runtime のホストへ dylib を組み込む場合（macOS）**: `--emit shared` の出力はリンカーの ad-hoc 署名だけを持ち、Team ID がありません。Hardened Runtime を有効にしたホスト（公証を受けたアプリなど）は、ライブラリ検証により別の Team ID の dylib を拒否し、ad-hoc 署名の dylib はどう署名し直しても読み込めません（dyld が `different Team IDs` で拒否し、起動時に `SIGABRT` で終わります）。ホストと同じ Team ID の Developer ID で `codesign --force --sign "Developer ID Application: …" --options runtime --timestamp libquote.dylib` のように署名するか（未確認）、ホストに `com.apple.security.cs.disable-library-validation` の Entitlement を付けます。同じ規則は、Hardened Runtime のアプリが `dlopen` する GPU ランタイム（Homebrew の `libvulkan` など）にも当たり、ad-hoc 署名のアプリでは `Gpu.request` が失敗します。`--emit app` のバンドルの署名は [macOS アプリケーションバンドル](./macos-app-bundle.md#コード署名と-dsym-デバッグシンボル) を参照してください。
+
 ライブラリとバインディングの双方に `--trap-mode return` を付与すると、`tsuzuri_try_<name>` が使用され、Tsuzuri 内のゼロ除算や境界外アクセスでホストプロセス全体が終了する代わりに各言語の例外（`TsuzuriTrapException` / `TsuzuriTrap` / `tsuzuri::<name>::trap_error`）へ安全に変換されます。
 
 ## 言語間 ThinLTO（`--emit bitcode`）

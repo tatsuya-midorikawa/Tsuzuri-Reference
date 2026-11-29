@@ -2,14 +2,14 @@
 
 `tsuzuri` コマンドは、ソースファイル（`.tz`・`.tt`・`.tc`）の型検査、ネイティブ実行ファイルや WebAssembly の生成、テスト・ベンチマークの実行、パッケージ管理、知識グラフの照会、エディタ・AI エージェント連携までを一貫して担う統合ツールチェーンです。暗黙のディレクトリ探索や環境依存の挙動を排し、単一の入力指定から決定的な成果物と診断を得られるように設計されています。
 
-本章では、配布アーカイブとソースからの導入方法、全 26 サブコマンドの仕様と使い方、入力解決規則、キャッシュ機構、および終了コードについて解説します。個々のコマンドラインフラグと環境変数の詳細は [コンパイラオプションと環境変数](./options.md) を参照してください。
+本章では、配布アーカイブとソースからの導入方法、全 27 サブコマンドの仕様と使い方、入力解決規則、キャッシュ機構、および終了コードについて解説します。個々のコマンドラインフラグと環境変数の詳細は [コンパイラオプションと環境変数](./options.md) を参照してください。
 
 ## 要点
 
 - 入力は常に単一のファイルまたはディレクトリ 1 つです。ディレクトリを渡すと直下の `Main.tz` がエントリーポイントになり、ファイルを渡すとその親ディレクトリがプロジェクトルートになります。
 - 公式配布アーカイブを利用する際、macOS と Linux では `bin/` 全体ではなく `bin/tsuzuri` へのシンボリックリンクのみを `PATH` に配置します。ツールチェーンの解決状況は `tsuzuri toolchain info` で確認できます。
 - 日常の開発サイクルは `tsuzuri check`（高速な静的検査）、`tsuzuri run`（ビルドと実行）、`tsuzuri test`（単体・プロパティ・ドキュメントテスト）、`tsuzuri [build]`（成果物の出力）を中心に回ります。
-- パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します。
+- パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します（例外は Apple の道具がネットワークを使う 2 つで、`tsuzuri notarize` の `notarytool`・`stapler` と、`[macos] timestamp = true` の `--emit app` の `codesign --timestamp` です）。
 - `tsuzuri fix` は診断が持つ自動修正案の適用に加え、`--edition 2028 --from 2027` などによる安全なエディション移行を提供します。
 - 終了コードは成功が `0`、コンパイルエラー・実行時トラップ・検査不合格が `1`、コマンドライン引数の指定誤りが `2` です。
 
@@ -22,7 +22,7 @@ flowchart TD
   cli["tsuzuri のコマンドライン引数"] --> kind{"先頭引数の判定"}
   kind -->|引数なし| usage["使い方を stderr に出力（終了コード 2）"]
   kind -->|--help / --version| info["ヘルプまたは版を stdout に出力（終了コード 0）"]
-  kind -->|new / bindgen / toolchain| meta["ソース検査を伴わない単体処理"]
+  kind -->|new / bindgen / toolchain / notarize| meta["ソース検査を伴わない単体処理"]
   kind -->|fetch / publish| pkg["依存パッケージの取得・公開エントリ生成"]
   kind -->|lsp / mcp / serve| daemon["標準入出力サーバーまたは常駐ビルドサーバー"]
   kind -->|repl / script| interactive["対話評価または単一ファイル即時実行"]
@@ -39,7 +39,7 @@ flowchart TD
 
 ### サブコマンド一覧
 
-`tsuzuri --help` が提供する全 26 サブコマンドの役割は次のとおりです。
+`tsuzuri --help` が提供する全 27 サブコマンドの役割は次のとおりです。
 
 | コマンド | 主な用途 |
 | --- | --- |
@@ -56,6 +56,7 @@ flowchart TD
 | `tsuzuri publish` | パッケージを検証し、レジストリインデックスに追加する JSON エントリを出力 |
 | `tsuzuri api-diff` | 2 つのバージョンの公開 API を比較し破壊的変更・非破壊的変更を報告 |
 | `tsuzuri audit` | パッケージごとの権限（capabilities）使用状況と `extern` の `@trusted` 状態を監査 |
+| `tsuzuri notarize` | Developer ID で署名した `--emit app` のバンドルを Apple の公証サービスへ送り、ticket をステープル（macOS） |
 | `tsuzuri prove` | `@requires`・`@ensures` 契約を SMT ソルバー（`z3` / `cvc5`）で形式検証 |
 | `tsuzuri repl` | 宣言・束縛・式を 1 入力ずつ検査・実行する対話型評価環境 |
 | `tsuzuri script` | 任意の単一ファイルを引数付きで実行（`#!` shebang 対応） |
@@ -222,7 +223,7 @@ tsuzuri build demo --target wasm32 -o demo/hello.wasm
 
 既定のターゲットは `native`、既定の出力種別（`--emit`）はネイティブで `exe`、WebAssembly（`wasm32` / `wasm64`）で `wasm` です。ネイティブ実行ファイル（`--emit exe`）では、`main` またはトップレベル式、`export def`、および `Drop` 実装から到達可能な関数のみがコード生成・リンクされます。そのため、未使用の公開関数だけが参照する未定義の `extern` シンボルや C ランタイムが実行ファイルのリンクを妨げることはありません。一方、`--emit object`・`llvm`・`header`・`shared`・`wasm` ではすべての公開関数が出力されます。
 
-macOS では `--emit app` を指定することで、実行ファイル本体・`Info.plist`・バンドルリソース・埋め込みフレームワークを一括構築し、ad-hoc コード署名まで完了したアプリケーションバンドル `Name.app` を直接出力できます（`tsuzuri build demo --emit app -o out/Demo.app`。ルート `Tsuzuri.toml` に `[macos] bundle_id` が必須。詳細は [macOS アプリケーションバンドル](./macos-app-bundle.md) を参照）。
+macOS では `--emit app` を指定することで、実行ファイル本体・`Info.plist`・バンドルリソース・埋め込みフレームワークを一括構築し、コード署名（既定は ad-hoc、`[macos]` の署名キーで Developer ID・Hardened Runtime・タイムスタンプ）まで完了したアプリケーションバンドル `Name.app` を直接出力できます（`tsuzuri build demo --emit app -o out/Demo.app`。ルート `Tsuzuri.toml` に `[macos] bundle_id` が必須。詳細は [macOS アプリケーションバンドル](./macos-app-bundle.md) を参照）。
 
 開発中の `-O0` ビルド時間を短縮したい場合は `--backend fast`（`--features fast-backend` 付きでビルドされたコンパイラで利用可能）、実行時の分岐プロファイルに基づいて最適化したい場合は `--profile-generate DIR` と `--profile-use PATH`、バイナリサイズを抑えたい場合は `-Os` / `-Oz` や `--strip`・`--wasm-opt` を使用します（詳細は [コンパイラオプションと環境変数](./options.md) を参照）。
 
@@ -344,6 +345,17 @@ tsuzuri audit app/ --json --deny-warnings
 ```
 
 標準出力には決定的な監査レポート（`--json` 指定時はスキーマ `tz-audit/1` の JSON Lines）を出力し、標準エラーには権限違反 `E1036` と未検証外部関数 `W1010` を出力します。権限違反がある場合、型エラーがある場合、または `--deny-warnings` 指定時に `W1010` がある場合は終了コード `1` となります。なお、権限検査はコンパイル時の静的解析であり、実行時の OS サンドボックスではありません（`ffi` を許可されたパッケージは任意の C 関数を呼び出せます）。
+
+### `tsuzuri notarize`
+
+macOS で、`tsuzuri build --emit app` が Developer ID で署名したバンドルを Apple の公証サービスへ送り、ticket をステープルします。バンドルは作り直しません。
+
+```sh
+xcrun notarytool store-credentials tsuzuri-release --apple-id you@example.com --team-id ABCDE12345   # 1 回だけ
+tsuzuri notarize out/Probe.app --keychain-profile tsuzuri-release
+```
+
+署名（`codesign --verify --deep --strict` と、`codesign -dv --verbose=4` の Developer ID Application の Authority・`runtime` の旗・安全なタイムスタンプ）を先に検査し、欠けていれば何も送らずに `E2000`（`notarize_signature_unsuitable`）で終了コード `1` です。そのあと `ditto` の zip を `notarytool submit --wait --output-format json`（`TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool`）で送り、`Accepted` なら `xcrun stapler staple`・`validate` を実行して `notarized 'Probe.app' (submission <id>); the ticket is stapled` を出力します。受理されなければ `notarytool log` の問題点を添えて `E2002`（`notarization_rejected`）です。引数の誤りは `E2000`（終了コード `2`）、macOS 以外のホストでは `E2000`（`option_unsupported_platform`）です。Apple ID・パスワード・API キーは受け取らず、キーチェーンのプロファイル名だけを渡します（詳細は [macOS アプリケーションバンドル](./macos-app-bundle.md#公証tsuzuri-notarize)）。
 
 ### `tsuzuri api-diff`
 

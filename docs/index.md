@@ -206,7 +206,7 @@
 - [コンパイラオプションと環境変数](./compiler/options.md) — 全フラグ・全環境変数、最適化、PGO、`--backend fast`、`TSUZURI_RANGE_FLAGS`、`TSUZURI_STRINGS`
 - [コンパイラディレクティブと条件分岐の代替](./compiler/directives.md) — プリプロセッサ非採用の設計理由と、属性・`Tsuzuri.toml`（全 8 セクション）・CLI による代替手法
 - [対応プラットフォームとクロスコンパイル](./compiler/platforms.md) — サポート対象 5 環境、全 9 ネイティブトリプル、同梱ツールチェーン / `TSUZURI_SYSROOT` によるクロスビルド手順
-- [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` マニフェスト設定、`Info.plist`、ad-hoc コード署名、`.dSYM`、アトミック置換
+- [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` マニフェスト設定、`Info.plist`、ad-hoc・Developer ID のコード署名と Hardened Runtime、`tsuzuri notarize` による公証、`.dSYM`、アトミック置換
 
 ### 診断・デバッグ・互換性ポリシー
 
