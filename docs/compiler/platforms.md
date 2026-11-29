@@ -105,7 +105,7 @@ TSUZURI_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
 
 ## macOS の実行ファイルのセキュリティ機能
 
-macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は次のとおりです。どれもリンカーの旗を足さずに Apple ld の既定で成り立ち、`tests/macos_hardening.mjs` が hello・`examples/tzroutines`・`tests/fixtures/net_tzroutine`・`tests/fixtures/preemption` を `-O0`・`-O3` でビルドして固定しています（macOS 27.2.1、Apple clang 21、Apple ld、Apple M1 Max で確認。CI は `macos-15`）。
+macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は次のとおりです。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしは、リンカーの旗を足さずに Apple ld の既定で成り立ちます。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C のコードと、それをコンパイルする Apple clang の既定によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。`tests/macos_hardening.mjs` が hello・`examples/tzroutines`・`tests/fixtures/net_tzroutine`・`tests/fixtures/preemption` を `-O0`・`-O3` でビルドして固定しています（macOS 27.2.1、Apple clang 21、Apple ld、Apple M1 Max で確認。CI は `macos-15`）。
 
 | 性質 | 確かめ方 | 結果 |
 | --- | --- | --- |
