@@ -62,7 +62,7 @@ Linux では C ライブラリの種類（`gnu` = glibc 動的リンク、`musl`
 - **OS API とエラーコード**: `File`・`Dir`・`Env`・`Time`・`Random`・`Process`・`Net` はすべてのネイティブターゲットで利用できます。`Os.Error.code` は macOS / Linux では POSIX の `errno`、Windows では Win32 エラーコード（または Winsock エラーコード）を保持します。
 - **macOS 専用の UI スレッド機能**: [`MainThread`](../stdlib/sync/mainthread.md)（`post`・`after`・`is_current`）およびメインスレッド専用ハンドル（`extern type main` / `extern class main`）の境界スレッド検査は macOS（`aarch64-apple-darwin`）専用です。他のネイティブターゲットでは `E2002`（`platform_unsupported_api`）、WebAssembly では `E2000`（`wasm_main_thread_unsupported`）となります。
 - **デバッグ情報（`-g`）**: Mach-O 実行ファイルの `.dwarf` バンドル生成には `dsymutil`（macOS ホスト）、MSVC 実行ファイルの `.pdb` 生成には MSVC `link.exe`（Windows ホスト）が必要なため、別 OS ホストからのクロスビルドでこれらを要する `-g` を指定すると `E2000` になります（オブジェクトや LLVM IR への DWARF 出力はどのホストからでも可能です）。なお、Windows Arm64 版の VS Code 拡張機能では編集・診断・ビルド・実行・テストがすべて動作しますが、同梱 CodeLLDB が未提供のため IDE 上のソースデバッグのみ対象外です。
-- **macOS アプリケーションバンドル（`--emit app`）**: macOS ホストでは `--emit app` により、実行ファイル・`Info.plist`・バンドルリソース・埋め込みフレームワークを `Name.app` として構築し ad-hoc 署名まで一括実行できます（[macOS アプリケーションバンドル](./macos-app-bundle.md)）。署名に `codesign` を要するため他 OS ホストでは `E2000` になります（`embed` した `@rpath` 動的ライブラリを解決させるには `--rpath @executable_path/../Frameworks` を併用します）。
+- **macOS アプリケーションバンドル（`--emit app`）**: macOS ホストでは `--emit app` により、実行ファイル・`Info.plist`・バンドルリソース・埋め込みフレームワークを `Name.app` として構築し、署名（既定は ad-hoc、`[macos]` の署名キーで Developer ID・Hardened Runtime）まで一括実行できます。配布前の公証は `tsuzuri notarize` です（[macOS アプリケーションバンドル](./macos-app-bundle.md)）。署名に `codesign` を要するため他 OS ホストでは `E2000` になります（`embed` した `@rpath` 動的ライブラリを解決させるには `--rpath @executable_path/../Frameworks` を併用します）。
 
 ## クロスコンパイルとリンク手順
 
@@ -103,6 +103,25 @@ TSUZURI_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
 - `TSUZURI_RUNNER` が未設定のまま異種ターゲットで `run`・`test` を呼ぶと `E2000`、指定したランナーが起動できない場合は `E2001` となります。
 - `tsuzuri bench`、`tsuzuri test --coverage`、`tsuzuri test -g` は実機での計測・計装・デバッグを前提とするため、`TSUZURI_RUNNER` があっても異種ターゲットでは `E2000` で拒否されます。
 
+## macOS の実行ファイルのセキュリティ機能
+
+macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は次のとおりです。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしは、リンカーの旗を足さずに Apple ld の既定で成り立ちます。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C のコードと、それをコンパイルする Apple clang の既定によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。`tests/macos_hardening.mjs` が hello・`examples/tzroutines`・`tests/fixtures/net_tzroutine`・`tests/fixtures/preemption` を `-O0`・`-O3` でビルドして固定しています（macOS 27.2.1、Apple clang 21、Apple ld、Apple M1 Max で確認。CI は `macos-15`）。
+
+| 性質 | 確かめ方 | 結果 |
+| --- | --- | --- |
+| PIE（位置独立実行ファイル） | `otool -hv` の旗 | `PIE` あり |
+| 実行可能スタック | 同上 | `MH_ALLOW_STACK_EXECUTION` なし |
+| 書き込みと実行を同時に許すセグメント（W+X） | `otool -l` の各 `LC_SEGMENT_64` | なし（`__TEXT` は `r-x`、`__DATA_CONST`・`__DATA` は `rw-`、`__LINKEDIT` は `r--`） |
+| JIT・実行可能メモリ | `nm -u`、ランタイムの C のソース | `pthread_jit_write_protect_np`・`MAP_JIT`・`PROT_EXEC` なし（tzroutine のスタックは `PROT_READ \| PROT_WRITE` と `PROT_NONE` の番兵） |
+| Hardened Runtime | ad-hoc の `codesign --options runtime` で署名して実行 | 署名なしと同じ出力・終了コード。`allow-jit` などの Entitlement は不要 |
+| ライブラリ検証 | ad-hoc 署名の dylib をリンクした実行ファイル | macOS 27.2 では Hardened Runtime の ad-hoc 署名で起動時に dyld が拒否（`SIGABRT`）、macOS 15（CI）では拒否されずに動作。どちらも `com.apple.security.cs.disable-library-validation` 付きなら動作 |
+| C ランタイムのスタック保護 | `nm -u` | Apple clang 既定の `ssp`（`___stack_chk_guard` を参照） |
+| 生成コードのスタック保護 | `--emit llvm` | なし（`ssp`・`sspstrong`・`sspreq` を付けない） |
+
+- **生成コードに `ssp` を付けない理由**: 生成コードのスタック上の配列への書き込みは境界検査で守られ、言語の意味では範囲外へ書けません。`ssp` を付けても保護される関数は 1 プログラムにつき 1〜4 個（IO の書き込みの 256 バイトの UTF-8 作業領域など）で、実行時間の差は測定のばらつきの範囲でした。一方で、付けると `--freestanding` のオブジェクトが C ライブラリの `__stack_chk_guard` を要するようになり、全ネイティブターゲットの生成コードが変わります。測定は Tsuzuri の `docs/benchmarks.md`（M16）にあります。
+- **Hardened Runtime とライブラリ検証**: ad-hoc 署名には Team ID がないため、Hardened Runtime のプロセスは、ad-hoc 署名の dylib（`--link`・`[native]`・`embed` のどれでも）と、Homebrew の GPU ランタイム（`libvulkan` など。`Gpu.request` が失敗します）を読み込めません。手元で試すときは `disable-library-validation` の Entitlement を足すか、ホストと同じ Team ID の Developer ID で両方を署名します（Developer ID での確認は未実施）。`--emit app` は、ad-hoc・`hardened_runtime = true`・`embed` の組み合わせを、Entitlements に `com.apple.security.cs.disable-library-validation` の `<true/>` がないときに `E2000`（`macos_signing_conflict`）で止めます（この Entitlement があれば、そのままビルドします）。
+- **配布**: Gatekeeper の下で配るアプリは、Developer ID の署名・Hardened Runtime・安全なタイムスタンプ・公証が要ります。`[macos]` の `sign_identity`・`hardened_runtime`・`timestamp` で署名し、`tsuzuri notarize` で公証します（[macOS アプリケーションバンドル](./macos-app-bundle.md#公証tsuzuri-notarize)）。本物の Developer ID での署名・公証は未確認です。Linux の ELF の硬化（RELRO・CET）と Windows の硬化は、この節の対象外です。
+
 ## ターゲットごとに切り替わるコード生成仕様
 
 言語仕様上の意味は不変ですが、ターゲットに応じて以下の低レベル表現が切り替わります。
@@ -116,7 +135,7 @@ TSUZURI_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
 ## 現時点のプラットフォーム別制限事項
 
 - **Objective-C 連携の対象ターゲット**: `extern class`・`ObjC`・メッセージ送信（[Objective-C 連携](./objective-c.md)）の宣言と `tsuzuri check` は全ホストで機能しますが、`build` 時に到達した場合は Apple 以外のネイティブターゲットで `E1008`（`abi_apple_only`）、WebAssembly で `E1008`（`abi_native_only`）になります。
-- **`--emit app` の対象環境**: macOS ホストかつ Apple ターゲット専用であり、それ以外の環境では `E2000`（`option_unsupported_platform`）になります。Intel Mac を含む Universal 2 バンドルの出力には対応していません。
+- **`--emit app` と `tsuzuri notarize` の対象環境**: macOS ホストかつ Apple ターゲット専用であり、それ以外の環境では `E2000`（`option_unsupported_platform`）になります。Intel Mac を含む Universal 2 バンドルの出力には対応していません。
 - **Windows ターゲットの未対応出力**: `--emit shared`（DLL 直接出力）、`--emit bitcode`（ThinLTO ビットコード出力）、プロファイル誘導最適化（`--profile-generate` / `--profile-use`）、高速デバッグバックエンド（`--backend fast`）、常駐ビルドサーバー（`tsuzuri serve`）、および純粋計算トラップ隔離領域 `Domain.run` は現在 macOS / Linux のみ対応しており、Windows では `E2000`（`Domain.run` は `E1038`）となります。
 - **ランタイム埋め込みオブジェクトの制限**: Windows COFF の `--emit object` で tzroutine・OS API・標準入出力・`Net` などの C ランタイムを含むオブジェクトを生成しようとした場合、および同梱ツールチェーンで C ランタイムを含む Mach-O の `--emit object` を生成しようとした場合は `E2002` となります（実行ファイル `--emit exe` の直接リンク、または C ランタイム不要の純粋計算オブジェクトは問題なく生成できます）。
 - **Windows のトラップ出力先**: Windows の `--trap-info` 報告は CRT のファイル記述子 2 ではなく Win32 の `STD_ERROR_HANDLE` へ直接書き込まれ、ハンドルが無効な場合はデバッガー向けの `OutputDebugStringW` へ送出されます。
