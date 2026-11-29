@@ -8,7 +8,7 @@
 
 - **移植可能・決定的**: すべてのアルゴリズムは純 Tsuzuri で実装されており、WebAssembly を含む全ターゲットで外部リンクなしに同一の丸め規則・決定的な結果を得られます。外部ライブラリを呼び出す [`Blas` / `Lapack`](blas-lapack.md) への暗黙の切り替えや自動フォールバックは行いません。
 - **バッチ次元対応**: `matmul`・`lu`・`cholesky`・`qr`・`solve`・`inv`・`slogdet`・`det`・`svd`・`eigh` などの主要ルーチンは、末尾 2 軸を行列とみなす 3 軸以上のバッチテンソルにも対応します（`Blas` / `Lapack` は 1〜2 軸専用）。
-- **ビュー入力とゼロコピー出力**: 入力はすべて `ref Tensor.View<'a>`（または `einsum` の `ref [Tensor.View<'a>]`）を受け取り、転置窓やスライス窓をコピーなしで直接渡せます。インプレース書き込み用の `Linalg.matmul_into` は事前確保済みの `ref mut Tensor.Mut<'a>` へ結果を格納します。
+- **ビュー入力と事前確保出力**: 入力はすべて `ref Tensor.View<'a>`（または `einsum` の `ref [Tensor.View<'a>]`）を受け取り、転置ビューやスライスビューをコピーなしで直接渡せます。事前確保済みの `ref mut Tensor.Mut<'a>` へ結果を格納する `Linalg.matmul_into` は、`Linalg.matmul` と同一の軸昇格・バッチブロードキャスト規則で中間結果を確保・計算したうえで出力先へコピー格納します。
 - **失敗は `Result`**: 形状不一致・非正方行列・特異行列・非正定値・反復未収束・不正な `einsum` 添字指定はすべて `Result<_, Linalg.Error>` として返却されます。
 
 ## 引数の順序
@@ -87,7 +87,7 @@ ok_solve && ok_det
 | 関数 | シグネチャ | 計算量（代表値） | 説明 |
 | --- | --- | --- | --- |
 | `Linalg.matmul` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(m \cdot k \cdot n)$ | ベクトル・行列・バッチテンソルの行列積（NumPy `matmul` 互換の軸昇格・バッチブロードキャスト） |
-| `Linalg.matmul_into` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> ref mut Tensor.Mut<'a> -> Result<unit, Error>` | $O(m \cdot k \cdot n)$ | 事前確保された書き込み可能ビュー `out` へのゼロ確保行列積（2 次元 `[m, k] × [k, n] -> [m, n]`） |
+| `Linalg.matmul_into` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> ref mut Tensor.Mut<'a> -> Result<unit, Error>` | $O(m \cdot k \cdot n)$ | `matmul` と同一の軸昇格・バッチブロードキャスト規則で計算した積を事前確保済みの書き込み可能ビュー `out` へコピー格納（中間結果の確保とコピーを伴う） |
 | `Linalg.matmul_complex` | `(Float<'a>, Neg<'a>) => ref Tensor.View<Complex<'a>> -> ref Tensor.View<Complex<'a>> -> Result<Tensor<Complex<'a>>, Error>` | $O(m \cdot k \cdot n)$ | 複素テンソルの行列積（共役を取らない通常の積） |
 | `Linalg.dot` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n)$〜$O(m \cdot k \cdot n)$ | 1 次元同士は内積スカラーテンソル `[]`、2 次元同士は行列積、一般ランクは `left` 末尾軸と `right` 最後から 2 番目の軸の縮約 |
 | `Linalg.vdot` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<'a, Error>` | $O(N)$ | 平坦化した全要素同士の内積スカラー |
@@ -112,7 +112,7 @@ ok_solve && ok_det
 
 | 関数 | シグネチャ | 計算量（$n \times n$） | 説明 |
 | --- | --- | --- | --- |
-| `Linalg.lu` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a> * Tensor<'a> * Tensor<i64>), Error>` | $O(n^3)$ | 部分ピボット選択付き LU 分解 $(P, L, U, \text{pivots})$（$P A = L U$） |
+| `Linalg.lu` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a> * Tensor<'a> * Tensor<i64>), Error>` | $O(n^3)$ | 部分ピボット選択付き LU 分解 $(P, L, U, \text{pivots})$（$A = P L U$、すなわち $P^\top A = L U$） |
 | `Linalg.cholesky` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 実対称正定値行列のコレスキー分解 $L$（$A = L L^\top$、非正定値は `NotPositiveDefinite`） |
 | `Linalg.qr` | `QrMode -> ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(m n^2)$ | ハウスホルダー反射による QR 分解 $(Q, R)$（`Reduced` または `Complete`） |
 | `Linalg.solve_triangular` | `Triangle -> bool -> ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 下三角/上三角行列 $T X = B$ の前進・後退代入求解（第 2 引数 `unit_diagonal` が `true` なら対角を 1 とみなす） |
@@ -125,6 +125,8 @@ ok_solve && ok_det
 | `Linalg.matrix_power` | `i64 -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3 \log |p|)$ | 繰り返し二乗法による正方行列の整数累乗 $A^p$（$p = 0$ は単位行列、$p < 0$ は $A^{-1}$ の累乗） |
 
 ### 3. ノルム・特異値分解（SVD）・擬似逆行列・階数・条件数・最小二乗法（9 関数）
+
+すべての関数は型クラス制約 `Elementary<'a> =>`（`f32` / `f64`）を持ちます。
 
 | 関数 | シグネチャ | 計算量（代表値） | 説明 |
 | --- | --- | --- | --- |
@@ -142,8 +144,8 @@ ok_solve && ok_det
 
 | 関数 | シグネチャ | 計算量（$n \times n$） | 説明 |
 | --- | --- | --- | --- |
-| `Linalg.eigh` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(n^3)$ | 実対称行列の固有値（昇順）と正規直交固有ベクトル列行列 $(w, V)$（$A V = V \operatorname{diag}(w)$） |
-| `Linalg.eigvalsh` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 実対称行列の昇順固有値ベクトルのみを計算 |
+| `Linalg.eigh` | `Elementary<'a> => ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(n^3)$ | 実対称行列の固有値（昇順）と正規直交固有ベクトル列行列 $(w, V)$（$A V = V \operatorname{diag}(w)$） |
+| `Linalg.eigvalsh` | `Elementary<'a> => ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 実対称行列の昇順固有値ベクトルのみを計算 |
 | `Linalg.eigh_complex` | `(Elementary<'a>, Neg<'a>) => ref Tensor.View<Complex<'a>> -> Result<(Tensor<'a> * Tensor<Complex<'a>>), Error>` | $O(n^3)$ | 複素エルミート行列の実固有値（昇順）とユニタリ固有ベクトル列行列 $(w, V)$ |
 | `Linalg.eigvalsh_complex` | `(Elementary<'a>, Neg<'a>) => ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 複素エルミート行列の昇順実固有値のみを計算 |
 | `Linalg.eig` | `(Elementary<'a>, Neg<'a>) => ref Tensor.View<'a> -> Result<(Tensor<Complex<'a>> * Tensor<Complex<'a>>), Error>` | $O(n^3)$ | 一般実正方行列の複素固有値と右固有ベクトル列行列 $(w, V)$（QR 反復） |
