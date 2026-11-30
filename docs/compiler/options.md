@@ -125,7 +125,7 @@
 
 - **`exe` / `wasm`**: ネイティブ実行ファイル（`--target native` または `TRIPLE`）および WebAssembly モジュール（`wasm32` / `wasm64`）。逆の組み合わせは `E2000` で拒否されます。
 - **`object` / `llvm` / `header`**: C/C++ ホスト等とリンクするオブジェクトファイル（`.o` / `.obj`）、LLVM IR テキスト（`.ll`）、および `export def` の C プロトタイプ宣言ヘッダー（`.h`）です。
-- **`shared` / `bindings-cs` / `bindings-py` / `bindings-cpp` / `bindings-swift`**: ネイティブ共有ライブラリ（macOS は `.dylib`、Linux は `.so`、Windows は `.dll` とインポートライブラリ `<stem>.lib`）と、それを呼び出す C#（`.cs`）・Python `ctypes` + DLPack ゼロコピーテンソル（`.py`）・C++20（`.hpp`）・Swift 5.9+／Swift 6（`.swift`、`-h <header.h>` 指定時は `<header>.modulemap` も併せて出力）の型付きバインディングを生成します（[ネイティブ連携と C ABI](./native-interop.md) 参照）。
+- **`shared` / `bindings-cs` / `bindings-py` / `bindings-cpp` / `bindings-swift`**: ネイティブ共有ライブラリ（macOS は `.dylib`、Linux は `.so`、Windows は `.dll` とインポートライブラリ `<stem>.lib`）と、それを呼び出す C#（`.cs`）・Python `ctypes` + DLPack ゼロコピーテンソル（`.py`）・C++20（`.hpp`）・Swift 5.9+／Swift 6（`.swift`、`--emit header` の `.h` を `-import-objc-header` または Clang module map で併用）の型付きバインディングを生成します（[ネイティブ連携と C ABI](./native-interop.md) 参照）。
 - **`bindings-js`**: `--target wasm32` 専用の JavaScript モジュール（`<name>.mjs`）および TypeScript 型宣言（`<name>.d.mts`）を生成します（[WebAssembly 出力](./webassembly.md) 参照）。
 - **`bitcode`**: ホスト側の C/C++ コードと同一バージョンの Clang で `-flto=thin` リンクし、小さな公開関数を呼び出し元へインライン化するための ThinLTO ビットコード（`.bc`）を出力します（Windows と `wasm64` を除くネイティブおよび `wasm32` に対応）。
 - **`wgsl` / `wgsl-relaxed` / `spirv` / `spirv-relaxed`**: 単一の `export` カーネル関数から WebGPU 用 WGSL シェーダーまたは Vulkan 用 SPIR-V バイナリを生成します（実験的機能。`-O`・`--target`・`--cpu`・`-g` 等とは併用不可）。

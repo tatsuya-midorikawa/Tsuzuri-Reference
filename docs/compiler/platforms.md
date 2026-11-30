@@ -56,7 +56,7 @@ Linux では C ライブラリの種類（`gnu` = glibc 動的リンク、`musl`
 | --- | --- | --- | --- | --- | --- |
 | macOS Arm64 | `aarch64-apple-darwin` | 拡張子なし | `.o` | `.dylib` | 対応（POSIX） |
 | Linux x64 / Arm64 | `*-unknown-linux-gnu` / `*-musl` | 拡張子なし | `.o` | `.so` | 対応（POSIX） |
-| Windows x64 / Arm64 | `*-pc-windows-msvc` / `*-gnu` | `.exe` | `.obj` | 未対応（`E2000`） | 対応（Win32 / Winsock2） |
+| Windows x64 / Arm64 | `*-pc-windows-msvc` / `*-gnu` | `.exe` | `.obj` | `.dll`（と `<stem>.lib`） | 対応（Win32 / Winsock2） |
 
 - **tzroutine ランタイム**: 全 9 種のネイティブターゲットで M:N スケジューラが動作します（Windows では Win32 Fiber を用いてコンテキストスイッチを行います）。
 - **OS API とエラーコード**: `File`・`Dir`・`Env`・`Time`・`Random`・`Process`・`Net` はすべてのネイティブターゲットで利用できます。`Os.Error.code` は macOS / Linux では POSIX の `errno`、Windows では Win32 エラーコード（または Winsock エラーコード）を保持します。
@@ -128,15 +128,15 @@ macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run
 
 - **シンボル可視性と ABI**: Windows ターゲットでは `export def` に `dllexport` が付与され、C 構造体や呼び出し規約も対象 OS（System V AMD64 / AAPCS64 / Windows x64 / Windows Arm64）に従います。
 - **C 構造体の値渡し・値返し（`@c_layout`）**: `extern def` に `ref` なしで指定した `@c_layout` レコードは、全 9 種のネイティブターゲットで各プラットフォームの標準 C ABI に従って受け渡されます（Windows x64 はサイズに応じた整数レジスタまたは一時複製ポインタ、AArch64 は HFA・整数レジスタ・間接結果レジスタ `x8`、System V AMD64 は 8 バイト単位のレジスタ分類）。WebAssembly（`wasm32` / `wasm64`）では `E1008`（`abi_native_only`）になります。
-- **`@cpu` マルチバージョニング**: Linux x64 では `sse4.2`・`avx2`・`avx512`、Linux Arm64 では `sve`・`sve2` の各バリアントを生成し、それ以外のターゲットでは基準のポータブル実装のみを生成します。
-- **`Math.fma`（融合積和演算）**: Arm64 ネイティブではハードウェア FMA 命令に下げ、x64 ネイティブおよび WebAssembly では単一丸めを厳密に満たすソフトウェアルーチンを呼び出します（得られるビット列は全環境で同一です）。
+- **`@cpu` マルチバージョニング**: x64 では `sse4.2`・`avx2`・`avx512`（`avx2`・`avx512` は CPUID で FMA3 も検査）、Linux Arm64 では `sve`・`sve2` の各バリアントを生成し、それ以外のターゲットでは基準のポータブル実装のみを生成します。
+- **`Math.fma`（融合積和演算）**: Arm64 ネイティブ、および x64 ネイティブの `@cpu ["avx2" | "avx512"]` クローンまたは FMA3 対応機での `--cpu native` ビルド（`f32` / `f64`）ではハードウェア FMA 命令に下げ、x64 の baseline／SSE4.2 クローンおよび WebAssembly では単一丸めを厳密に満たすソフトウェアルーチンを呼び出します（得られるビット列は全環境で同一です）。
 - **`--cpu native` の制約**: ビルド機自身の CPU 命令セットを検出して特化するオプションであるため、クロスコンパイル時（ホストと異なる `--target TRIPLE` 指定時）に併用すると `E2000` になります。クロスコンパイル時は既定の `--cpu generic` を使用します。
 
 ## 現時点のプラットフォーム別制限事項
 
 - **Objective-C 連携の対象ターゲット**: `extern class`・`ObjC`・メッセージ送信（[Objective-C 連携](./objective-c.md)）の宣言と `tsuzuri check` は全ホストで機能しますが、`build` 時に到達した場合は Apple 以外のネイティブターゲットで `E1008`（`abi_apple_only`）、WebAssembly で `E1008`（`abi_native_only`）になります。
 - **`--emit app` と `tsuzuri notarize` の対象環境**: macOS ホストかつ Apple ターゲット専用であり、それ以外の環境では `E2000`（`option_unsupported_platform`）になります。Intel Mac を含む Universal 2 バンドルの出力には対応していません。
-- **Windows ターゲットの未対応出力**: `--emit shared`（DLL 直接出力）、`--emit bitcode`（ThinLTO ビットコード出力）、プロファイル誘導最適化（`--profile-generate` / `--profile-use`）、高速デバッグバックエンド（`--backend fast`）、常駐ビルドサーバー（`tsuzuri serve`）、および純粋計算トラップ隔離領域 `Domain.run` は現在 macOS / Linux のみ対応しており、Windows では `E2000`（`Domain.run` は `E1038`）となります。
+- **Windows ターゲットの未対応機能**: `--trap-mode return`、`--emit bitcode`（ThinLTO ビットコード出力）、プロファイル誘導最適化（`--profile-generate` / `--profile-use`）、高速デバッグバックエンド（`--backend fast`）、常駐ビルドサーバー（`tsuzuri serve`）、および純粋計算トラップ隔離領域 `Domain.run` は現在 macOS / Linux のみ対応しており、Windows では `E2000`（`Domain.run` は `E1038`）となります。
 - **ランタイム埋め込みオブジェクトの制限**: Windows COFF の `--emit object` で tzroutine・OS API・標準入出力・`Net` などの C ランタイムを含むオブジェクトを生成しようとした場合、および同梱ツールチェーンで C ランタイムを含む Mach-O の `--emit object` を生成しようとした場合は `E2002` となります（実行ファイル `--emit exe` の直接リンク、または C ランタイム不要の純粋計算オブジェクトは問題なく生成できます）。
 - **Windows のトラップ出力先**: Windows の `--trap-info` 報告は CRT のファイル記述子 2 ではなく Win32 の `STD_ERROR_HANDLE` へ直接書き込まれ、ハンドルが無効な場合はデバッガー向けの `OutputDebugStringW` へ送出されます。
 - **macOS のトラップ・ランタイム報告出力先**: macOS の実行ファイル（`--emit exe`・`tsuzuri run` および `--emit app` 内のバイナリ）は、標準エラー出力が閉じているか `/dev/null` に接続されている場合（Finder・Dock・`open`・`launchd` から起動された場合）に限り、トラップ報告（位置出力は `--trap-info` 指定時のみ）・`tzroutine` ランタイムエラー・スタックオーバーフローを Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録します。ターミナル・パイプ・ファイル接続時は標準エラーへ出力され、`--emit object` や `--emit shared` では転送を行いません（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）。

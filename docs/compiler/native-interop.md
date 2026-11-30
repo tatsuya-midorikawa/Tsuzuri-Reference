@@ -306,7 +306,7 @@ export def point_norm :: f64 -> f64 -> f64 = \x y ->
 
 ## 共有ライブラリ（`--emit shared`）と各言語バインディング
 
-macOS（`.dylib`）・Linux（`.so`）・Windows（`.dll` と `<stem>.lib`）向けに公開 C ABI シンボルのみをエクスポートする共有ライブラリを生成し、同じソースから C#・Python・C++20・Swift の型付きラッパーを生成できます。
+macOS（`.dylib`）・Linux（`.so`）・Windows（`.dll` と `<stem>.lib`）向けに公開 C ABI シンボルのみをエクスポートする共有ライブラリを生成し、同じソースから C#・Python・C++20・Swift の型付きラッパーを生成できます（`--trap-mode return` は macOS・Linux の共有ライブラリおよびバインディングで利用でき、Windows では `E2000` となります）。
 
 ```sh
 tsuzuri build quote --emit shared --trap-mode return -o libquote.dylib
@@ -314,7 +314,7 @@ tsuzuri build quote --emit bindings-py --trap-mode return -o quote.py
 tsuzuri build quote --emit bindings-cs --trap-mode return -o quote.cs
 tsuzuri build quote --emit header --trap-mode return -o quote.h
 tsuzuri build quote --emit bindings-cpp --trap-mode return -o quote.hpp
-tsuzuri build quote --emit bindings-swift -h quote.h --trap-mode return -o Quote.swift
+tsuzuri build quote --emit bindings-swift --trap-mode return -o Quote.swift
 ```
 
 | 出力種別 | 対象言語・要件 | 特徴とメモリ・トラップ管理 |
@@ -322,7 +322,7 @@ tsuzuri build quote --emit bindings-swift -h quote.h --trap-mode return -o Quote
 | `bindings-cs` | C#（.NET 8 以降、`AllowUnsafeBlocks`） | `[LibraryImport]` と `ReadOnlySpan<T>` によるゼロコピー入力、所有結果は `SafeHandle` 派生クラス（`OwnedBuffer<T>`・`OwnedString`）で自動 `tsuzuri_free` |
 | `bindings-py` | Python 3（標準 `ctypes`、NumPy・DLPack 任意連携） | 整数範囲と UTF-8 妥当性を事前検査し、通常バッファは複製して即座に `tsuzuri_free`。`ref Tensor.View<T>` は NumPy `ndarray`・`memoryview`・DLPack カプセルを任意ストライドのままゼロコピー借用し、`Tensor<T>` 戻り値は PEP 3118 `memoryview()`・`__array_interface__`・DLPack 0.8／1.0 `__dlpack__()` を備えた `TensorBuffer` で返却 |
 | `bindings-cpp` | C++20（生成した `.h` を併用） | `tsuzuri::<name>` 名前空間の `inline` 関数、`std::span` / `std::u16string_view` / `std::string_view` 入力、ムーブ専用 RAII バッファ（デストラクタで自動 `tsuzuri_free`） |
-| `bindings-swift` | Swift 5.9 以降／Swift 6 strict concurrency（生成した `.h` を併用） | 単一 `.swift` ファイル（`-h <header.h>` 指定時は `<header>.modulemap` も生成）。`Array` / `UnsafeBufferPointer` / `Data` 借用入力、`~Copyable` ハンドルの `deinit`、`Optional` 写像、`@main_thread` 関数の `@MainActor`、`TsuzuriTrapError` 例外変換 |
+| `bindings-swift` | Swift 5.9 以降／Swift 6 strict concurrency（生成した `.h` を併用） | 単一 `.swift` ファイル（生成した `<name>.h` を `-import-objc-header <name>.h` の bridging header または `#if canImport(<Name>C)` の Clang module map で共有）。`Array` / `UnsafeBufferPointer` / `Data` 借用入力、`~Copyable` ハンドルの `deinit`、`Optional` 写像、`@main_thread` 関数の `@MainActor`、`TsuzuriTrapError` 例外変換 |
 
 数値の配列の引数（`ref [i8]`〜`ref [i64u]`・`ref [f32]`・`ref [f64]`）は、C# では `ReadOnlySpan<sbyte>`〜`ReadOnlySpan<ulong>`・`ReadOnlySpan<float>`・`ReadOnlySpan<double>`、C++ では `std::span<const T>`、Python では数値の列か同じ要素型のバッファ（`array.array`・`memoryview`）になります。Python は、要素型の違うバッファを `TypeError`、範囲外の整数を `OverflowError` にし、黙って変換しません。
 
