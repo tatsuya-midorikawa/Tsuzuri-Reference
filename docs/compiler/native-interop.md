@@ -9,7 +9,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 - `extern type` にはムーブ専用の所有ハンドル、`copy`（非所有識別子）、`local`（OS スレッド拘束ハンドル）、`main`（メインスレッド専用ハンドル）の 4 種があり、ネイティブでは `Maybe<Handle>` のゼロコスト NULL ニッチ表現や `ref mut`・`@count`・`ZString`・`extern view` を利用できます。
 - macOS では Objective-C のクラスを `extern class` で型として宣言し、メソッドを型付きで呼び出せます（[Objective-C 連携](./objective-c.md)）。
 - `tsuzuri bindgen` は Clang AST から ABI が厳密に一致する C 宣言のみを抽出し、不一致な宣言は推測せず `W2002` と `// skipped` コメントで明示します。
-- `--emit shared` で共有ライブラリ（`.dylib` / `.so` / `.dll`）を生成し、`--emit bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift` で C#（.NET 8 `LibraryImport`）・Python（`ctypes` と NumPy／`memoryview`／DLPack ゼロコピー `TensorBuffer`）・C++20・Swift（Swift 5.9+／Swift 6 strict concurrency）の型付きバインディングを出力できます。
+- `--emit shared` で共有ライブラリ（`.dylib` / `.so` / `.dll`）を生成し、`--emit bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift` で C#（.NET 8 `LibraryImport`）・Python（`ctypes` と NumPy／`memoryview`／DLPack ゼロコピー `TensorBuffer`）・C++20・Swift（Swift 6.1+ コンパイラ、言語モード 5・6／`-default-isolation MainActor` 対応）の型付きバインディングを出力できます。
 
 ## 公開 C ABI で受け渡し可能な型
 
@@ -322,7 +322,7 @@ tsuzuri build quote --emit bindings-swift --trap-mode return -o Quote.swift
 | `bindings-cs` | C#（.NET 8 以降、`AllowUnsafeBlocks`） | `[LibraryImport]` と `ReadOnlySpan<T>` によるゼロコピー入力、所有結果は `SafeHandle` 派生クラス（`OwnedBuffer<T>`・`OwnedString`）で自動 `tsuzuri_free` |
 | `bindings-py` | Python 3（標準 `ctypes`、NumPy・DLPack 任意連携） | 整数範囲と UTF-8 妥当性を事前検査し、通常バッファは複製して即座に `tsuzuri_free`。`ref Tensor.View<T>` は NumPy `ndarray`・`memoryview`・DLPack 0.8／1.0 カプセルを任意ストライドのままゼロコピー借用し、`Tensor<T>` 戻り値は PEP 3118 `memoryview()`・`__array_interface__`・`__dlpack__()`（`"dltensor"` カプセル）を備えた `TensorBuffer` で返却 |
 | `bindings-cpp` | C++20（生成した `.h` を併用） | `tsuzuri::<name>` 名前空間の `inline` 関数、`std::span` / `std::u16string_view` / `std::string_view` 入力、ムーブ専用 RAII バッファ（デストラクタで自動 `tsuzuri_free`） |
-| `bindings-swift` | Swift 5.9 以降／Swift 6 strict concurrency（生成した `.h` を併用） | 単一 `.swift` ファイル（生成した `<name>.h` を `-import-objc-header <name>.h` の bridging header または `#if canImport(<Name>C)` の Clang module map で共有）。`nonisolated public enum` 配下の `[Scalar]` 借用配列入力、所有バッファの自動 `tsuzuri_free`、`OpaquePointer` ハンドルラッパー、`Optional` 写像、`TrapError`／`NestedCallError` 例外変換 |
+| `bindings-swift` | Swift 6.1 以降のコンパイラ（型宣言の `nonisolated` を使用。言語モード 5・6／`-default-isolation MainActor` 対応、Swift 6.4.2 で検証済み。生成した `.h` を併用） | 単一 `.swift` ファイル（生成した `<name>.h` を `-import-objc-header <name>.h` の bridging header または `#if canImport(<Name>C)` の Clang module map で共有）。`nonisolated public enum` 配下の `[Scalar]` 借用配列入力、所有バッファの自動 `tsuzuri_free`、`OpaquePointer` ハンドルラッパー、`Optional` 写像、`TrapError`／`NestedCallError` 例外変換 |
 
 数値の配列の引数（`ref [i8]`〜`ref [i64u]`・`ref [f32]`・`ref [f64]`）は、C# では `ReadOnlySpan<sbyte>`〜`ReadOnlySpan<ulong>`・`ReadOnlySpan<float>`・`ReadOnlySpan<double>`、C++ では `std::span<const T>`、Python では数値の列か同じ要素型のバッファ（`array.array`・`memoryview`）になります。Python は、要素型の違うバッファを `TypeError`、範囲外の整数を `OverflowError` にし、黙って変換しません。
 
