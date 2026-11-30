@@ -80,13 +80,14 @@ let ok_det = match Linalg.det va with
 ok_solve && ok_det
 ```
 
-## 公開関数一覧（全 45 関数）
+## 公開関数一覧（全 46 関数）
 
-### 1. 行列積・内積・外積・クロネッカー積・対角・縮約（19 関数）
+### 1. 行列積・内積・外積・クロネッカー積・対角・縮約（20 関数）
 
 | 関数 | シグネチャ | 計算量（代表値） | 説明 |
 | --- | --- | --- | --- |
-| `Linalg.matmul` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(m \cdot k \cdot n)$ | ベクトル・行列・バッチテンソルの行列積（NumPy `matmul` 互換の軸昇格・バッチブロードキャスト） |
+| `Linalg.matmul` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(m \cdot k \cdot n)$ | ベクトル・行列・バッチテンソルの行列積（NumPy `matmul` 互換の軸昇格・バッチブロードキャスト、$B$ パネルパッキングとキャッシュタイル化高速経路つき） |
+| `Linalg.matmul_parallel` | `(Numeric<'a>, Send<'a>) => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(m \cdot k \cdot n)$ | 形状のみでチャンク境界が決まるゼロコピー入力共有データ並列版 `matmul`（スレッド数によらず `matmul` とビット完全一致） |
 | `Linalg.matmul_into` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> ref mut Tensor.Mut<'a> -> Result<unit, Error>` | $O(m \cdot k \cdot n)$ | `matmul` と同一の軸昇格・バッチブロードキャスト規則で計算した積を事前確保済みの書き込み可能ビュー `out` へコピー格納（中間結果の確保とコピーを伴う） |
 | `Linalg.matmul_complex` | `(Float<'a>, Neg<'a>) => ref Tensor.View<Complex<'a>> -> ref Tensor.View<Complex<'a>> -> Result<Tensor<Complex<'a>>, Error>` | $O(m \cdot k \cdot n)$ | 複素テンソルの行列積（共役を取らない通常の積） |
 | `Linalg.dot` | `Numeric<'a> => ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n)$〜$O(m \cdot k \cdot n)$ | 1 次元同士は内積スカラーテンソル `[]`、2 次元同士は行列積、一般ランクは `left` 末尾軸と `right` 最後から 2 番目の軸の縮約 |
@@ -113,7 +114,7 @@ ok_solve && ok_det
 | 関数 | シグネチャ | 計算量（$n \times n$） | 説明 |
 | --- | --- | --- | --- |
 | `Linalg.lu` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a> * Tensor<'a> * Tensor<i64>), Error>` | $O(n^3)$ | 部分ピボット選択付き LU 分解 $(P, L, U, \text{pivots})$（$A = P L U$、すなわち $P^\top A = L U$） |
-| `Linalg.cholesky` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 実対称正定値行列のコレスキー分解 $L$（$A = L L^\top$、非正定値は `NotPositiveDefinite`） |
+| `Linalg.cholesky` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 実対称正定値行列のコレスキー分解 $L$（$A = L L^\top$、$B=32$ 左参照 2×2 レジスタブロック化により昇順内積を維持、非正定値は `NotPositiveDefinite`） |
 | `Linalg.qr` | `QrMode -> ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(m n^2)$ | ハウスホルダー反射による QR 分解 $(Q, R)$（`Reduced` または `Complete`） |
 | `Linalg.solve_triangular` | `Triangle -> bool -> ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 下三角/上三角行列 $T X = B$ の前進・後退代入求解（第 2 引数 `unit_diagonal` が `true` なら対角を 1 とみなす） |
 | `Linalg.lu_solve` | `ref Tensor.View<'a> -> ref Tensor.View<'a> -> ref Tensor.View<i64> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 分解済みの $(L, U, \text{pivots})$ を用いた右辺 `rhs` の高速求解 |

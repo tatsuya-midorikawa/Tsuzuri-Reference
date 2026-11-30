@@ -118,7 +118,7 @@ $"diff={Tensor.to_array diff} lin={Tensor.to_array lin} z_ok={z_ok}"
 - **`round` と `sign(-0.0)`**: `Tensor.round` は中間値 `.5` をゼロから遠い側へ丸めます（最近接偶数丸めは `Tensor.round_even`）。`Tensor.sign` は浮動小数点ゼロの符号ビットを保持します。
 - **`==` とブールマスク演算**: `t1 == t2` はテンソル全体の構造的等価判定（`bool`）です。要素ごとの比較マスク生成には `Tensor.elem_eq`〜`elem_ge` や `gt_scalar` を、マスク同士の論理結合には `Tensor.logical_and` / `logical_or` / `logical_xor` / `logical_not` を使用します。
 
-## 公開関数一覧（全 398 関数）
+## 公開関数一覧（全 410 関数）
 
 ### 1. 所有テンソル構築・変換・Matrix 相互変換・連続性検査（32 関数）
 
@@ -479,6 +479,28 @@ let other = Tensor.of_array [3] [2, 3, 4]
 let uniq = Tensor.to_array (Tensor.unique (Tensor.view dup))
 let inter = Tensor.to_array (Tensor.intersect1d (Tensor.view dup) (Tensor.view other))
 $"sorted={sorted} uniq={uniq} inter={inter}"
+```
+
+### 16. 形状決定論的データ並列カーネル（12 関数）
+
+`Send<'a>` を満たす要素型に対し、入力形状のみから決まるチャンク境界（$2^{16}$ 要素単位）と `Parallel.for_each_chunk_with` によるゼロコピー共有借用で並列実行する関数群です。C 連続・スカラーブロードキャスト・最終軸連続の窓には `@cpu ["avx2", "avx512"]` のベクトル化高速経路が適用され、スレッド数（`TSUZURI_MAXPROCS`）によらず対応する逐次関数と全要素がビット単位で完全一致します。
+
+| 分類 | 関数 | 主な型・仕様 |
+| --- | --- | --- |
+| 並列二項・三項算術（5） | `Tensor.add_parallel` / `Tensor.sub_parallel` / `Tensor.mul_parallel` / `Tensor.div_parallel` | `(Numeric<'a>, Copy<'a>, Send<'a>) => ref View<'a> -> ref View<'a> -> Result<Tensor<'a>, Error>` |
+| | `Tensor.fma_parallel` | `(Float<'a>, Send<'a>) => ref View<'a> -> ref View<'a> -> ref View<'a> -> Result<Tensor<'a>, Error>` |
+| 並列事前確保出力（1） | `Tensor.add_into_parallel` | `(Numeric<'a>, Copy<'a>, Send<'a>) => ref View<'a> -> ref View<'a> -> ref mut Mut<'a> -> Result<unit, Error>` |
+| 並列単項初等関数（5） | `Tensor.sqrt_parallel` / `Tensor.sin_parallel` / `Tensor.cos_parallel` / `Tensor.exp_parallel` / `Tensor.log_parallel` | `(Elementary<'a>, Copy<'a>, Send<'a>) => ref View<'a> -> Tensor<'a>` |
+| 並列単一軸総和（1） | `Tensor.sum_axis_parallel` | `(Numeric<'a>, Copy<'a>, Send<'a>) => i64 -> ref View<'a> -> Tensor<'a>`（外側出力位置のチャンク分割、軸方向に沿う昇順加算を厳密保持） |
+
+```tsuzuri run=sum%3D%5B6%2C%2015%5D%20col%3D%5B5%2C%207%2C%209%5D
+let a = Tensor.of_array [2, 3] [1, 2, 3, 4, 5, 6]
+let b = Tensor.of_array [3] [10, 10, 10]
+let s = Result.get (Tensor.add_parallel (Tensor.view a) (Tensor.view b))
+let row_sums = Tensor.to_array (Tensor.sum_axis_parallel 1 (Tensor.view a))
+let col_sums = Tensor.to_array (Tensor.sum_axis_parallel 0 (Tensor.view a))
+assert (s == Result.get (Tensor.add (Tensor.view a) (Tensor.view b)))
+$"sum={row_sums} col={col_sums}"
 ```
 
 ## 借用検査・診断コードの要点

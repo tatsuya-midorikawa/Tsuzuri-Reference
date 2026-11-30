@@ -22,7 +22,7 @@
 | `--` | — | これ以降の引数をすべてオプションではなくファイル・ディレクトリパスとして解釈 |
 | `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
 | `--target native\|wasm32\|wasm64\|TRIPLE` | `native` | コード生成ターゲット。`build`・`test`（全ターゲット）、`run`（ネイティブのみ）、`bench`（ホスト同一ターゲットのみ）で有効。`TRIPLE` には対応 5 環境の 9 種のネイティブトリプルを指定可能（[対応プラットフォームとクロスコンパイル](./platforms.md) 参照） |
-| `--emit KIND` | ネイティブは `exe`、WASM は `wasm` | `build` 専用。`exe`・`object`・`llvm`・`header`・`wasm`・`wgsl`・`wgsl-relaxed`・`spirv`・`spirv-relaxed`・`shared`・`bitcode`・`bindings-js`・`bindings-cs`・`bindings-py`・`bindings-cpp`・`app` の 16 種から選択 |
+| `--emit KIND` | ネイティブは `exe`、WASM は `wasm` | `build` 専用。`exe`・`object`・`llvm`・`header`・`wasm`・`wgsl`・`wgsl-relaxed`・`spirv`・`spirv-relaxed`・`shared`・`bitcode`・`bindings-js`・`bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift`・`app` の 17 種から選択 |
 | `--subsystem console\|windows` | `[windows]` の設定、未設定時は `console` | Windows ネイティブ実行ファイル（`build --emit exe` および `run`）の PE サブシステム。`windows` はコンソールウィンドウを生成しない。非 Windows ターゲットや `exe` 以外での指定は `E2000` |
 
 ### 最適化・コード生成バックエンド・サイズ削減・PGO
@@ -55,7 +55,7 @@
 | `-g`, `--debug-info` | オフ | `build`・`run`・`test`（単一 `--index` と `-o` 併用時）でソースレベル DWARF デバッグ情報を生成（Windows MSVC リンカー使用時は CodeView と `.pdb` / natvis も出力） |
 | `--debug-output` | オフ | `build`・`run` で WebAssembly モジュールの `Debug.print` / `Debug.trace` 用ホスト import を有効化（ネイティブは常時出力） |
 | `--trap-info` | `run` はオン、`build` はオフ | トラップ発生箇所のソース位置保持と `<output>.trap.json` の出力を有効化 |
-| `--trap-mode return` | オフ | ネイティブの `object`・`llvm`・`header`・`shared`・`bitcode` および `bindings-cs`・`bindings-py`・`bindings-cpp` で、プロセス終了の代わりにトラップ状態を返す `tsuzuri_try_<name>` を追加 |
+| `--trap-mode return` | オフ | ネイティブの `object`・`llvm`・`header`・`shared`・`bitcode` および `bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift` で、プロセス終了の代わりにトラップ状態を返す `tsuzuri_try_<name>` を追加 |
 | `--overflow-report` | `test` はオン、`build` / `run` はオフ | 範囲証明で非飽和と示せない整数演算の折り返しを実行時に検出・報告 |
 | `--allow-overflow` | オフ | `test` 専用（`-g` 除く）。整数折り返しを検出してもテストを失敗にせず警告のみ報告 |
 
@@ -121,11 +121,11 @@
 
 ## 出力種別（`--emit`）と最適化の詳細
 
-### `--emit` の 16 種別と制約
+### `--emit` の 17 種別と制約
 
 - **`exe` / `wasm`**: ネイティブ実行ファイル（`--target native` または `TRIPLE`）および WebAssembly モジュール（`wasm32` / `wasm64`）。逆の組み合わせは `E2000` で拒否されます。
 - **`object` / `llvm` / `header`**: C/C++ ホスト等とリンクするオブジェクトファイル（`.o` / `.obj`）、LLVM IR テキスト（`.ll`）、および `export def` の C プロトタイプ宣言ヘッダー（`.h`）です。
-- **`shared` / `bindings-cs` / `bindings-py` / `bindings-cpp`**: ネイティブ共有ライブラリ（macOS は `.dylib`、Linux は `.so`、Windows は未対応で `E2000`）と、それを呼び出す C#（`.cs`）・Python `ctypes`（`.py`）・C++20（`.hpp`）の型付きバインディングを生成します（[ネイティブ連携と C ABI](./native-interop.md) 参照）。
+- **`shared` / `bindings-cs` / `bindings-py` / `bindings-cpp` / `bindings-swift`**: ネイティブ共有ライブラリ（macOS は `.dylib`、Linux は `.so`、Windows は `.dll` とインポートライブラリ `<stem>.lib`）と、それを呼び出す C#（`.cs`）・Python `ctypes` + DLPack ゼロコピーテンソル（`.py`）・C++20（`.hpp`）・Swift 5.9+／Swift 6（`.swift`、`-h <header.h>` 指定時は `<header>.modulemap` も併せて出力）の型付きバインディングを生成します（[ネイティブ連携と C ABI](./native-interop.md) 参照）。
 - **`bindings-js`**: `--target wasm32` 専用の JavaScript モジュール（`<name>.mjs`）および TypeScript 型宣言（`<name>.d.mts`）を生成します（[WebAssembly 出力](./webassembly.md) 参照）。
 - **`bitcode`**: ホスト側の C/C++ コードと同一バージョンの Clang で `-flto=thin` リンクし、小さな公開関数を呼び出し元へインライン化するための ThinLTO ビットコード（`.bc`）を出力します（Windows と `wasm64` を除くネイティブおよび `wasm32` に対応）。
 - **`wgsl` / `wgsl-relaxed` / `spirv` / `spirv-relaxed`**: 単一の `export` カーネル関数から WebGPU 用 WGSL シェーダーまたは Vulkan 用 SPIR-V バイナリを生成します（実験的機能。`-O`・`--target`・`--cpu`・`-g` 等とは併用不可）。
