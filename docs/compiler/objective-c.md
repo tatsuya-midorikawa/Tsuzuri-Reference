@@ -131,7 +131,7 @@ flowchart LR
 | `init` ファミリ（インスタンスメソッドのみ） | `+1`（レシーバを消費し、初期化後の値を返す） | レシーバ `C` をムーブで消費し、戻り値（通常 `Maybe<Self>`）をそのまま所有する |
 | 上記以外のメソッド、または `@returns_not_retained` | `+0`（autoreleased / 非所有参照） | 受け取った直後に `objc_retain` を呼び出して強参照を獲得する |
 
-- **メソッドファミリの判定規則**: セレクタの第 1 ラベルから先頭のアンダースコア `_` を除いた文字列が `alloc`・`new`・`copy`・`mutableCopy`・`init` のいずれかで始まり、かつその直後の文字が英小文字でない場合に該当ファミリと判定されます（例: `newObject`・`copyWithZone:`・`initWithFrame:` は該当、`newer`・`copying`・`initialize` は非該当）。この判定は戻り値がオブジェクト型のときにのみ作用します。
+- **メソッドファミリの判定規則**: セレクタの第 1 ラベルから先頭のアンダースコア `_` を除いた文字列が `alloc`・`new`・`copy`・`mutableCopy`・`init` のいずれかで始まり、かつその直後の文字が英小文字でない場合に該当ファミリと判定されます（例: `newObject`・`copyWithZone:`・`initWithFrame:` は該当、`newer`・`copying`・`initialize` は非該当）。この判定は Clang ARC の `getMethodFamily` と同一であり、戻り値が Objective-C オブジェクト型のときにのみ作用します（`ObjC.Block` 戻り値には作用せず `+0` となります）。
 - **`init` 失敗時の安全性**: `init` メソッドが初期化失敗により `nil`（`Maybe.None`）を返した場合、渡した未初期化レシーバは Cocoa の規約どおり呼び出し先で解放済みであるため、Tsuzuri 側で二重に `release` されることはありません。
 - **オブジェクト引数の借用規則**: メソッドに渡すオブジェクト引数は共有借用 `ref C` または `Maybe<ref C>`（`+0` 渡し）で宣言します。所有値 `C` を引数に取る宣言は `E1008`（`objc_owned_object_argument`）となります。
 
@@ -349,9 +349,93 @@ extern class main NSWindow : NSObject {
 }
 ```
 
+## クラスを定義する（`extern class export` と `extern protocol`）
+
+AppKit のカスタムビュー（`NSView` サブクラス）、デリゲート（`NSApplicationDelegate`・`NSWindowDelegate`）、target-action のレシーバなどは、`extern class export` と `extern protocol` により Tsuzuri の関数として型安全に定義できます。
+
+```tsuzuri
+@trusted
+extern "TzCounting" protocol Counting {
+    "countBy:" count_by :: i64 -> i64
+    optional "resetCount" reset_count :: unit -> unit
+}
+
+@trusted
+extern class NSObject : ObjC.Object {
+    class "new" new_ :: unit -> Self
+    "isEqual:" is_equal :: Maybe<ref ObjC.Object> -> bool
+}
+
+@trusted
+extern "TzCounter" class export TzCounter : NSObject with Counting {
+    override "isEqual:" is_equal :: Maybe<ref ObjC.Object> -> bool = on_is_equal
+    "countBy:" count_by :: i64 -> i64 = on_count_by
+}
+
+def on_is_equal :: ref TzCounter -> i64 -> Maybe<ref ObjC.Object> -> bool = \self _token other ->
+    TzCounter.Super.is_equal self other
+
+def on_count_by :: ref TzCounter -> i64 -> i64 -> i64 = \_self token delta ->
+    match token |> Anchor.update (\(n: i64) -> n + delta) with
+    | Result.Ok () ->
+        match token |> Anchor.read (\(n: ref i64) -> deref n) with
+        | Result.Ok n -> n
+        | Result.Error _ -> -1
+    | Result.Error _ -> -1
+
+def run_counter :: unit -> i64 = \() ->
+    let total = Anchor.create 0
+    let counter = TzCounter.new_ ()
+    ObjC.set_state (Anchor.token (ref total)) (ref counter)
+    let _ = Counting.count_by (ObjC.upcast (ref counter)) 5
+    Counting.count_by (ObjC.upcast (ref counter)) 37
+```
+
+- **宣言と登録**: `extern ["RuntimeName"] class export [main | sync] Name : Base [with P, Q] { ... }`（`Base` は `NSObject` などの宣言済み `extern class` が必須であり、`ObjC.Object` 指定は `E1003` `objc_class_base_not_class`）はロード時のコンストラクタ（`@tz.objc.register_classes`）で `objc_allocateClassPair`・`class_addIvar`・`class_addMethod`・`class_addProtocol`・`objc_registerClassPair` を実行します。プロセス内に同一の実行時クラス名がすでに登録されている場合は診断メッセージを出力してトラップします（動的ロードした `.dylib` は実行時クラスがイメージから切り離せないため `dlclose` でアンロードしないでください）。
+- **実装関数と状態（`ObjC.set_state`）**: 各メンバーは `[override] ["selector:"] name :: P1 -> ... -> Pn -> R = impl` と記述し、単相トップレベル関数 `impl :: ref Name -> i64 -> P1 -> ... -> Pn -> R`（無引数は `ref Name -> i64 -> R`、型不一致は `E1003` `objc_impl_type`）を結びます。第 2 引数の `i64` は最上位 `export` クラスの 8 バイト ivar `tz_state` から `monotonic` アトミック読み出しされたトークンです。生成直後は `0`（`Anchor` では `Stale`）であり、`ObjC.set_state key (ref obj)` で [`Anchor`](../stdlib/memory/anchor.md) のトークンを設定します（オブジェクト自身は状態を所有しません）。登録コンストラクタで ivar オフセットを 1 度だけ解決するため、IMP 呼び出しのオーバーヘッドは Clang の `.m` 実装と同等です（Apple Silicon `-O3` 実測で約 2.58 ns / 回）。
+- **`override` と `Super` 送信**: 宣言された基底クラス連鎖に同一セレクタが存在する場合は先頭に文脈キーワード `override` が必須です（欠落は `E1008` `objc_missing_override`、基底不在の `override` は `E1008` `objc_override_without_base`、型不一致は `E1003` `objc_override_mismatch`）。なお、基底クラスの Tsuzuri 宣言に書かれていないセレクタを誤って同名定義すると実行時に上書きされるため、必要に応じて `method_getTypeEncoding` で基底と照合してください。クラスメソッド（`E1008` `objc_export_class_method_unsupported`）および `init`・`copy`・`mutableCopy`・`new` 族と `dealloc`（`E1008` `objc_export_family_unsupported`）は定義対象外です。`impl` の本体内では `Name.Super.m self a1 ... an` により `objc_msgSendSuper2` で基底実装を呼び出せます（外部での使用は `E1008` `objc_super_outside_export_class`）。
+- **構造体の値渡し・値返し IMP**: `NSView` の `drawRect:`（`CGRect` 引数）や `intrinsicContentSize`（`CGSize` 戻り値）、`NSTextInputClient` の `selectedRange`（`NSRange` 戻り値）、32 バイト超の `sret` 構造体など、`@c_layout` レコードを値で受け渡しするメソッドを直接実装できます（`_objc_msgForward` と `forwardInvocation:` による回避策は不要です）。`@encode` の構造体タグにはレコードの短い型名が使用されます。
+- **プロトコル（`extern protocol` と `with`）**: `extern ["RuntimeName"] protocol P [: Q, ...] { ... }` はプロトコル型（`local` 性質）を宣言します。`optional` を付けたメンバーは実装を省略できますが、未実装時の例外を防ぐため直接送信はできません（`E1008` `objc_optional_member_called`）。`with P`（通常の `extern class` にも指定可）を宣言したクラスからは `ObjC.upcast` / `ObjC.upcast_owned` で変換できます（非適合は `E1003` `objc_not_conforming`）。`ObjC.downcast` はプロトコル参照から具象クラスへの検査付き変換を受理し、プロトコル型自身への変換は拒否します（`E1005` `objc_target_not_class`）。また、実行時プロセス内に該当プロトコル実体が存在しない場合、`conformsToProtocol:` は `false` を返します。
+- **`main` 終了前の解除手順**: AppKit の `delegate`（多くは weak 参照のため `main` 側で所有値を保持し続ける必要があります）や `NSTimer` が残ったまま `main` が戻ると、その後のメソッド呼び出しは W12 の寿命検査によりトラップします。`main` が終了する前に `[NSApp setDelegate:nil]` やタイマーの `invalidate` を実行してください（`[NSApp terminate:]` は `exit()` を呼ぶため `main` に戻らず `Drop` が走りません）。
+
+## Block（`ObjC.Block<F>`）
+
+Grand Central Dispatch（GCD）、Foundation の列挙メソッド（`enumerateObjectsUsingBlock:`）、AppKit・Network.framework の完了ハンドラーで使用される Apple C / Objective-C の Block（`R (^)(P1, ..., Pn)`）を生成・複製・受領・呼び出しできます。
+
+```tsuzuri
+@trusted
+extern class NSObject : ObjC.Object
+
+@trusted
+extern class NSArray : NSObject {
+    "enumerateObjectsUsingBlock:" enumerate :: ref ObjC.Block<(Maybe<ref ObjC.Object> -> i64u -> ref mut bool -> unit)> -> unit
+}
+
+def on_item :: i64 -> Maybe<ref ObjC.Object> -> i64u -> ref mut bool -> unit = \token _obj idx stop ->
+    let _ = token |> Anchor.update (\(n: i64) -> n + 1)
+    if idx == 1i64u then
+        deref stop = true
+    else
+        ()
+
+def count_first_two :: ref NSArray -> i64 = \items ->
+    let visited = Anchor.create 0
+    let blk = ObjC.block on_item (Anchor.token (ref visited))
+    NSArray.enumerate items (ref blk)
+    match Anchor.token (ref visited) |> Anchor.read (\(n: ref i64) -> deref n) with
+    | Result.Ok n -> n
+    | Result.Error _ -> -1
+```
+
+- **所有とスレッド特性**: `ObjC.Block<F>` はヒープ上の Block を 1 つ所有し、`Drop` で `libSystem` の `_Block_release` を呼び出します（非関数型 `F` は `E1005` `objc_block_not_function`）。`Send` かつ `Sync` であるため `tzroutine` や `Owned.function` へムーブしたり `Arc` で共有したりできますが、`Copy` ではなく再利用可能な関数値には捕捉できません（`E1005`）。複製には `ObjC.copy_block :: ref ObjC.Block<F> -> ObjC.Block<F>` を使用します。
+- **構築と確保コスト**: `ObjC.block f token` は単相トップレベル関数 `f :: i64 -> P1 -> ... -> Pn -> R`（`f :: i64 -> R` は `ObjC.Block<(unit -> R)>`、先頭引数が `i64` 以外は `E1003` `objc_block_function_type`）と `i64` トークンから `@encode` 署名付きスタックリテラルを生成し、`_Block_copy` でヒープへ昇格します。1 回の構築・呼び出し・解放のコストは Clang のヒープ Block と同等の約 35.1 ns（Apple Silicon `-O3` 実測）です。Block の構築・複製・呼び出し・解放および `+0` 借用引数や `@returns_retained` 戻り値の受領のみを使用するプログラムは `libSystem` のみで動作し `-lobjc` を必要としません（`+0` の Block 戻り値を `objc_retainBlock` で保持する場合のみ `libobjc` が自動リンクされます）。
+- **`F` に指定可能な型**: 引数はスカラー・`bool`（`i1 zeroext`）・`ObjC.Sel`・`ObjC.Class`・非 ObjC 外部ハンドル・借用オブジェクト／プロトコル（`ref C`・`Maybe<ref C>`）・入れ子の借用 Block（`ref ObjC.Block<G>`・`Maybe<ref ObjC.Block<G>>`）・1 バイト `BOOL *` を含む可変スカラー借用（`ref mut bool`・`ref mut T`）、戻り値は `unit`・スカラー・`bool` です（範囲外は `E1008` `objc_block_type`）。
+- **受領と直接呼び出し（`ObjC.call_block`）**: `extern def`・クラスメンバー・`extern class export` の IMP 引数では `+0` 借用 `ref ObjC.Block<F>`・`Maybe<ref ObjC.Block<F>>` として受け渡せます（IMP が受領する Block は呼び出し元のスタック Block でありうるため、呼び出し後に保持する場合は `Anchor.update (\_ -> Maybe.Some (ObjC.copy_block completion))` のように `ObjC.copy_block` でヒープ所有値に変換してください）。`extern def` とメンバーの戻り値では `ObjC.Block<F>`・`Maybe<ObjC.Block<F>>` を受領可能であり、Clang ARC の規約どおりメソッド名にかかわらず既定は `+0` として `objc_retainBlock` を呼び出します（`NS_RETURNS_RETAINED` に対応する `@returns_retained` 指定時は `+1` として省略）。任意の `ref ObjC.Block<F>` は `ObjC.call_block (ref blk) a1 ... an`（無引数は `ObjC.call_block (ref blk) ()`）で直接呼び出せます（部分適用・関数値化は `E1008` `objc_block_not_called`）。
+- **GCD スレッドと `main` 終了前の取り消し**: GCD のワーカースレッドから呼ばれた Block 内で通常の `Anchor` を引くと `WrongThread` が返ります。メインスレッド上の状態を更新する場合は [`MainThread.post`](../stdlib/sync/mainthread.md) でメインスレッドへディスパッチするか、[`Anchor.Shared`](../stdlib/memory/anchor.md) を使用してください。また `main` 終了後に非同期 Block が呼ばれると W12 の検査でトラップするため、`main` が戻る前に `dispatch_source_cancel`・`nw_connection_cancel`・イベントモニター解除を実行してください。
+
 ## 組み込みモジュール `ObjC`
 
-`ObjC` はコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。型引数を持つ型 `ObjC.Weak` だけはオプトインの標準ライブラリファイル `std/ObjC.tz` に置かれ、`ObjC` を記述したプログラムが読み込みます（`ObjC.Weak` を使わないプログラムの生成コードは変わりません）。`ObjC.with_autorelease_pool`・`ObjC.exception_name`・`ObjC.exception_reason` を除く関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`）になります。
+`ObjC` はコンパイラ組み込みの予約モジュールです（同名のユーザーファイル `ObjC.tz` は `E1011`）。型引数を持つ型 `ObjC.Weak` と `ObjC.Block` はオプトインの標準ライブラリファイル `std/ObjC.tz` に置かれ、`ObjC` を記述したプログラムが読み込みます（未使用のプログラムの生成コードは変わりません）。`ObjC.with_autorelease_pool`・`ObjC.exception_name`・`ObjC.exception_reason` を除く関数は直接呼び出し専用であり、関数値として取り出すと `E1008`（`objc_builtin_not_called`、`ObjC.call_block` は `objc_block_not_called`）になります。
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
@@ -367,6 +451,11 @@ extern class main NSWindow : NSObject {
 | `ObjC.weak` | `ref C -> ObjC.Weak<C>` | オブジェクトへの弱参照を作る |
 | `ObjC.load_weak` | `ref ObjC.Weak<C> -> Maybe<C>` | 生きていれば retain して `Some`、解放済みなら `None` を返す |
 | `ObjC.copy_weak` | `ref ObjC.Weak<C> -> ObjC.Weak<C>` | 同じオブジェクトへの弱参照をもう 1 つ作る |
+| `ObjC.set_state` | `i64 -> ref C -> unit` | `extern class export`（またはその派生クラス）のインスタンス変数 `tz_state` へ `Anchor` トークンを書き込む |
+| `ObjC.Block<F>` | 型 | 関数型 `F` の Apple C / Objective-C ヒープ Block 所有参照（`Send`・`Sync`、[Block](#blockobjcblockf)） |
+| `ObjC.block` | `(i64 -> P1 -> ... -> Pn -> R) -> i64 -> ObjC.Block<(P1 -> ... -> Pn -> R)>` | トップレベル関数と `i64` トークンからヒープ Block を構築する（`i64 -> R` は `ObjC.Block<(unit -> R)>`） |
+| `ObjC.copy_block` | `ref ObjC.Block<F> -> ObjC.Block<F>` | `_Block_copy` により同じ Block の所有参照をもう 1 つ返す |
+| `ObjC.call_block` | `ref ObjC.Block<F> -> P1 -> ... -> Pn -> R` | 借用した Block を全引数で直接呼び出す |
 | `ObjC.Exception` | 組み込み型 | 例外の境界が受け取った Objective-C オブジェクト（`sync`。[Objective-C 例外の境界](#objective-c-例外の境界resultr-objcexception)） |
 | `ObjC.exception_name` | `ref ObjC.Exception -> string` | `NSException` なら `-name`、そうでなければ空文字列。関数値としても渡せる |
 | `ObjC.exception_reason` | `ref ObjC.Exception -> string` | `NSException` なら `-reason`（`nil` は空文字列）、そうでなければ `-description`（応答しなければ空文字列）。関数値としても渡せる |
@@ -375,17 +464,17 @@ extern class main NSWindow : NSObject {
 
 ### 引数の順序
 
-`ObjC` モジュールの全関数は単一引数を取り、その引数が操作対象です（`ObjC.weak`・`ObjC.load_weak`・`ObjC.copy_weak` も同じで、規約の例外は要りません）。一方、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり、標準ライブラリの「処理対象を末尾引数に置く」規約（[標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)）の対象外として、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます。
+`ObjC.set_state key (ref obj)` は書き込み対象のオブジェクトを最後の引数に置き、`ObjC.block f token` は対象を持たない構築関数、`ObjC.call_block (ref blk) a1 ... an` はリソースハンドルの例外（[`Owned.call`](../stdlib/memory/owned.md) と同じくハンドルが先頭）であり、その他の `ObjC` 関数はすべて単一引数です。また、`extern class`・`extern category`・`extern protocol` のメンバーは外部 FFI バインディングとして Objective-C のメッセージ構文に合わせ、レシーバを第 1 引数に置きます（[標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)）。
 
 ## C 関数（`extern def`）との相互運用
 
-CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス型や `ObjC.Class` / `ObjC.Sel` を受け渡すことができます。
+CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス・プロトコル型、`ObjC.Block<F>`、および `ObjC.Class` / `ObjC.Sel` を受け渡すことができます。
 
 | 宣言位置 | 使用可能な型 | 参照カウント規約 |
 | --- | --- | --- |
-| `extern def` の引数 | `ref C` / `Maybe<ref C>` | `+0`（呼び出し中のみの共有借用） |
+| `extern def` の引数 | `ref C` / `Maybe<ref C>` / `ref ObjC.Block<F>` / `Maybe<ref ObjC.Block<F>>` | `+0`（呼び出し中のみの共有借用） |
 | `extern def`・メンバーの出力引数 | `ref mut Maybe<C>`（`C * __autoreleasing *`） | 呼ぶ前は retain せずにコピー、戻った後に `objc_storeStrong` で書き戻し（[オブジェクト出力引数](#オブジェクト出力引数nserror-)） |
-| `extern def` の戻り値 | `C` / `Maybe<C>` | 既定は `+0`（受領直後に自動 retain）。`@returns_retained` 付与時は `+1`（retain せずそのまま所有） |
+| `extern def` の戻り値 | `C` / `Maybe<C>` / `ObjC.Block<F>` / `Maybe<ObjC.Block<F>>` | 既定は `+0`（受領直後に自動 retain / `objc_retainBlock`）。`@returns_retained` 付与時は `+1`（retain せずそのまま所有） |
 | C グローバルデータシンボルの読み取り（`extern "sym" view def :: unit -> C`） | `C` / `Maybe<C>` | 読み取り時に自動 retain（`@weak` 併用時は `Maybe<C>` が必須） |
 | `extern def` の引数・戻り値、静的コールバックの引数 | `ObjC.Class` / `ObjC.Sel` | 非所有の `Copy` 値 |
 
@@ -404,7 +493,7 @@ CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス型�
 - **`NSWindow` の二重解放防止（`releasedWhenClosed`）**: コードから生成した `NSWindow` は、Cocoa の既定動作では `close` 時に自身を一度 `release` します。Tsuzuri 側の所有権による `Drop` 時の `objc_release` と重なって二重解放になるのを防ぐため、`close` を呼ぶ前に必ず `setReleasedWhenClosed:` へ `false` を渡してください。
 - **セレクタ文字列の省略条件**: セレクタ文字列を省略できるのは Tsuzuri メソッド名と Objective-C セレクタ名が完全に一致する無引数メソッドに限られます。たとえばセレクタ文字列を書かずに `double_value :: unit -> f64` と宣言すると、実行時に未定義セレクタ `double_value` が送信されて例外終了するため、`"doubleValue" double_value :: unit -> f64` のように明記してください。
 - **借用バッファの長さ単位**: メソッドへ借用スライス `ref [T]` を渡した際に付随する長さ引数は、バイト数ではなく**要素数**です。バイト長を要求する `initWithBytes:length:` 等には `ref [ubyte]` を渡すか、バイト数を別途計算して渡してください。
-- **未対応の Objective-C 機能**: 例外の境界（`Result<R, ObjC.Exception>`）でない呼び出しから Objective-C 例外が Tsuzuri フレームを越えて送出された場合は、プロセスが異常終了します。C++ の例外は受け取れず、`@finally` に当たる構文や、Tsuzuri から例外を送出する操作もありません。現時点では Tsuzuri 側での新規 Objective-C サブクラス定義、プロトコル宣言、`super` 送信、Objective-C Block、呼ばれる側が書く出力引数（Tsuzuri で実装するメソッドや Block の `NSError **`）、`NULL` を渡す出力引数、弱参照の代入関数（`objc_storeWeak`）、および可変長引数メソッドには対応していません。
+- **未対応の Objective-C 機能**: 例外の境界（`Result<R, ObjC.Exception>`）でない呼び出しから Objective-C 例外が Tsuzuri フレームを越えて送出された場合は、プロセスが異常終了します。C++ の例外は受け取れず、`@finally` に当たる構文や、Tsuzuri から例外を送出する操作もありません。現時点では `extern class export` におけるクラスメソッドと `init`・`copy`・`mutableCopy`・`new` 族および `dealloc` のオーバーライド、プロトコル型を目的型とする `ObjC.downcast`、`optional` メンバーへの送信、オブジェクトや構造体を返す Block、呼ばれる側が書くオブジェクト出力引数（IMP や Block の `NSError **`）、`NULL` を渡す出力引数、弱参照の代入関数（`objc_storeWeak`）、および可変長引数メソッドには対応していません。
 
 ## 関連項目
 

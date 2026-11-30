@@ -48,6 +48,22 @@ union Error =
     deriving (Eq)             // instance Display<Error> 実装済み
 
 union PadMode<'a> = Constant of 'a | Edge | Reflect | Symmetric | Wrap
+
+record AxisOptions { axis: i64, keepdims: bool } deriving (Eq)
+record AxesOptions { axes: [i64], keepdims: bool } deriving (Eq)
+record VarianceOptions { axis: Maybe<i64>, keepdims: bool, ddof: i64 }
+
+union ConvolveMode = Full | Same | Valid deriving (Eq)
+union QuantileMethod = Linear | Lower | Higher | Midpoint | Nearest deriving (Eq)
+record QuantileOptions { method: QuantileMethod, axis: Maybe<i64>, keepdims: bool }
+
+union SearchSide = Left | Right deriving (Eq)
+record UniqueResult<'a> {
+    values: Tensor<'a>,
+    indices: Tensor<i64>,
+    inverse: Tensor<i64>,
+    counts: Tensor<i64>,
+}
 ```
 
 ランク `0`（`shape == []`）は要素 1 個のスカラーテンソルを表し、長さ `0` の軸を 1 つでも含む形状は要素数 `0` の空テンソルを表します。`Display` インスタンスは要素数が `1000` を超える場合に中央部を `...` で省略整形します。
@@ -102,7 +118,7 @@ $"diff={Tensor.to_array diff} lin={Tensor.to_array lin} z_ok={z_ok}"
 - **`round` と `sign(-0.0)`**: `Tensor.round` は中間値 `.5` をゼロから遠い側へ丸めます（最近接偶数丸めは `Tensor.round_even`）。`Tensor.sign` は浮動小数点ゼロの符号ビットを保持します。
 - **`==` とブールマスク演算**: `t1 == t2` はテンソル全体の構造的等価判定（`bool`）です。要素ごとの比較マスク生成には `Tensor.elem_eq`〜`elem_ge` や `gt_scalar` を、マスク同士の論理結合には `Tensor.logical_and` / `logical_or` / `logical_xor` / `logical_not` を使用します。
 
-## 公開関数一覧（全 258 関数）
+## 公開関数一覧（全 398 関数）
 
 ### 1. 所有テンソル構築・変換・Matrix 相互変換・連続性検査（32 関数）
 
@@ -299,9 +315,9 @@ $"picked={Tensor.to_array picked} updated={Tensor.to_array updated} clipped={Ten
 | | `Tensor.logical_and` / `Tensor.logical_or` / `Tensor.logical_xor` | `ref View<bool> -> ref View<bool> -> Result<Tensor<bool>, Error>`（ブールマスク結合） |
 | | `Tensor.logical_not` | `ref View<bool> -> Tensor<bool>`（ブールマスク反転） |
 
-### 8. 両側スカラー演算・ゼロ確保 `_into` カーネル・累積 `_in_place` カーネル（29 関数）
+### 8. 両側スカラー演算・ゼロ確保 `_into` カーネル・累積 `_in_place` カーネル（34 関数）
 
-ループ内で中間テンソルのヒープ確保を完全にゼロにしたい場合は、あらかじめ確保した配列から `Tensor.borrow_mut` で `Mut` を作り、`*_into` または `*_in_place` を呼び出します。
+ループ内で中間テンソルのヒープ確保を完全にゼロにしたい場合は、あらかじめ確保した配列から `Tensor.borrow_mut` で `Mut` を作り、`*_into` または `*_in_place` を呼び出します。`Mut` に対する複合代入演算子（`mt += view`、`mt *= 2.0` など）もこれらのインプレース関数と同一の更新を行います。
 
 | 分類 | 関数 | シグネチャ・説明 |
 | --- | --- | --- |
@@ -317,6 +333,7 @@ $"picked={Tensor.to_array picked} updated={Tensor.to_array updated} clipped={Ten
 | | `Tensor.fma_into` | `ref View<'a> -> ref View<'a> -> ref View<'a> -> ref mut Mut<'a> -> Result<unit, Error>`（1 回丸め `Math.fma`） |
 | 単項 `_into`（5） | `Tensor.neg_into` / `Tensor.abs_into` / `Tensor.sqrt_into` / `Tensor.exp_into` / `Tensor.log_into` | `ref View<'a> -> ref mut Mut<'a> -> Result<unit, Error>` |
 | 累積 `_in_place`（5） | `Tensor.add_in_place` / `Tensor.sub_in_place` / `Tensor.mul_in_place` / `Tensor.div_in_place` / `Tensor.rem_in_place` | `ref View<'a> -> ref mut Mut<'a> -> Result<unit, Error>`（`target` へブロードキャスト累積更新） |
+| スカラー累積 `_scalar_in_place`（5） | `Tensor.add_scalar_in_place` / `Tensor.sub_scalar_in_place` / `Tensor.mul_scalar_in_place` / `Tensor.div_scalar_in_place` / `Tensor.rem_scalar_in_place` | `'a -> ref mut Mut<'a> -> unit`（全要素に対するスカラー複合代入 `+=/−=/*=//=/%=` の関数形式） |
 
 ```tsuzuri run=out%3D%5B11%2C%2022%2C%2013%2C%2024%5D
 let a = Tensor.of_array [2, 2] [1, 2, 3, 4]
@@ -354,12 +371,115 @@ $"out={scratch}"
 | `Tensor.elem_lt` / `Tensor.elem_le` / `Tensor.elem_gt` / `Tensor.elem_ge` | `(Ord<'a>, Copy<'a>) => ref View<'a> -> ref View<'a> -> Result<Tensor<bool>, Error>` | ブロードキャスト対応の要素別 `<`, `<=`, `>`, `>=` マスク |
 | `Tensor.eq_scalar` / `Tensor.ne_scalar` | `(Eq<'a>, Copy<'a>) => 'a -> ref View<'a> -> Tensor<bool>` | `x == s` / `x != s` の要素比較マスク |
 | `Tensor.lt_scalar` / `Tensor.le_scalar` / `Tensor.gt_scalar` / `Tensor.ge_scalar` | `(Ord<'a>, Copy<'a>) => 'a -> ref View<'a> -> Tensor<bool>` | `x < s`, `x <= s`, `x > s`, `x >= s` の要素比較マスク |
-| `Tensor.isclose` | `(Float<'a>, ...) => 'a -> 'a -> bool -> ref View<'a> -> ref View<'a> -> Result<Tensor<bool>, Error>` | `rtol`, `atol`, `equal_nan` に基づく要素別近傍一致マスク（$|a - b| \le \text{atol} + \text{rtol} \cdot |b|$） |
+| `Tensor.isclose` | `(Float<'a>, ...) => 'a -> 'a -> bool -> ref View<'a> -> ref View<'a> -> Result<Tensor<bool>, Error>` | `rtol`, `atol`, `equal_nan` に基づく要素別近傍一致マスク（$\lvert a - b \rvert \le \text{atol} + \text{rtol} \cdot \lvert b \rvert$） |
 | `Tensor.allclose` | `(Float<'a>, ...) => 'a -> 'a -> bool -> ref View<'a> -> ref View<'a> -> bool` | ブロードキャスト可能かつ全要素が許容誤差内で一致すれば `true` |
 | `Tensor.array_equal` | `Eq<'a> => ref View<'a> -> ref View<'a> -> bool` | 形状と全要素が完全一致すれば `true` |
 | `Tensor.array_equiv` | `(Eq<'a>, Copy<'a>) => ref View<'a> -> ref View<'a> -> bool` | ブロードキャスト後に全要素が一致すれば `true` |
 | `Tensor.outer_with` | `(Copy<'a>, Copy<'b>) => ('a -> 'b -> 'c) -> ref View<'a> -> ref View<'b> -> Tensor<'c>` | 2 入力の直積形状（`shape_a ++ shape_b`）に関数を適用した一般化外積 |
 | `Tensor.accumulate` | `Copy<'a> => ('a -> 'a -> 'a) -> i64 -> ref View<'a> -> Tensor<'a>` | 指定軸 `axis` に沿って二項演算を左から累積適用（累積和・累積積など） |
+
+### 11. 還元・モーメント統計・極値・論理還元（49 関数）
+
+単一軸還元は `*_axis`（`keepdims = false`）と `AxisOptions { axis, keepdims }` を受け取る `*_with`、複数軸還元は `AxesOptions { axes, keepdims }` を受け取る `*_axes`、分散・標準偏差の自由度補正 `ddof` 指定は `VarianceOptions { axis, keepdims, ddof }` を受け取る `var_with` / `std_with` を使い分けます。
+
+| 分類 | 関数 | シグネチャ・説明 |
+| --- | --- | --- |
+| 総和・補償総和・総乗（11） | `Tensor.sum` / `Tensor.sum_axis` / `Tensor.sum_with` / `Tensor.sum_axes` | `Numeric<'a> =>` 全要素総和 `'a`、単一軸 `i64 -> ref View<'a> -> Tensor<'a>`、`AxisOptions` 版、`AxesOptions` 版 |
+| | `Tensor.sum_kahan` / `Tensor.sum_kahan_axis` / `Tensor.sum_kahan_with` | `Float<'a> =>` カハン（Kahan）補償加算による高精度総和（全要素・単一軸・`AxisOptions` 版） |
+| | `Tensor.prod` / `Tensor.prod_axis` / `Tensor.prod_with` / `Tensor.prod_axes` | `Numeric<'a> =>` 全要素総乗 `'a`、単一軸、`AxisOptions` 版、`AxesOptions` 版 |
+| 平均・加重平均・分散・標準偏差（12） | `Tensor.mean` / `Tensor.mean_axis` / `Tensor.mean_with` / `Tensor.mean_axes` | `Float<'a> =>` 算術平均（全要素・単一軸・`AxisOptions` 版・`AxesOptions` 版） |
+| | `Tensor.average` / `Tensor.average_axis` | `Float<'a> => ref View<'a> -> ref View<'a> -> 'a` / `i64 -> ref View<'a> -> ref View<'a> -> Tensor<'a>`（`weights` を先行引数に取る加重平均） |
+| | `Tensor.var` / `Tensor.var_axis` / `Tensor.var_with` | `Float<'a> =>` 分散（既定は母分散 `ddof = 0`、`var_with` で標本分散 `ddof = 1` 等を指定） |
+| | `Tensor.std` / `Tensor.std_axis` / `Tensor.std_with` | `Float<'a> =>` 標準偏差 $\sqrt{\operatorname{var}}$（全要素・単一軸・`VarianceOptions` 版） |
+| 最小・最大・位置・値域幅（15） | `Tensor.min` / `Tensor.min_axis` / `Tensor.min_with` / `Tensor.min_axes` | 最小値（全要素・単一軸・`AxisOptions` 版・`AxesOptions` 版） |
+| | `Tensor.max` / `Tensor.max_axis` / `Tensor.max_with` / `Tensor.max_axes` | 最大値（全要素・単一軸・`AxisOptions` 版・`AxesOptions` 版） |
+| | `Tensor.argmin` / `Tensor.argmin_axis` / `Tensor.argmin_with` | `(Ord<'a>, Copy<'a>) =>` 最小要素の最初に出現するインデックス（平坦化 `i64`・単一軸・`AxisOptions` 版） |
+| | `Tensor.argmax` / `Tensor.argmax_axis` / `Tensor.argmax_with` | `(Ord<'a>, Copy<'a>) =>` 最大要素の最初に出現するインデックス（平坦化 `i64`・単一軸・`AxisOptions` 版） |
+| | `Tensor.ptp` / `Tensor.ptp_axis` / `Tensor.ptp_with` | 値域幅 $\max - \min$（peak-to-peak: 全要素・単一軸・`AxisOptions` 版） |
+| 論理還元・非ゼロ要素計数（11） | `Tensor.all` / `Tensor.all_axis` / `Tensor.all_with` / `Tensor.all_axes` | 全要素が `true` かを判定する論理積還元（`bool` / `Tensor<bool>`） |
+| | `Tensor.any` / `Tensor.any_axis` / `Tensor.any_with` / `Tensor.any_axes` | いずれかの要素が `true` かを判定する論理和還元（`bool` / `Tensor<bool>`） |
+| | `Tensor.count_nonzero` / `Tensor.count_nonzero_axis` / `Tensor.count_nonzero_with` | `Numeric<'a> =>` `0` でない要素の個数（`i64` / `Tensor<i64>`） |
+
+```tsuzuri run=total%3D21%20col_sum%3D%5B5%2C%207%2C%209%5D%20avg%3D3.5
+let m = Tensor.of_array [2, 3] [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+let vm = Tensor.view m
+let total = Tensor.sum vm
+let col_sum = Tensor.to_array (Tensor.sum_axis 0 vm)
+let avg = Tensor.mean vm
+$"total={total} col_sum={col_sum} avg={avg}"
+```
+
+### 12. NaN を除外する還元（25 関数）
+
+`Float<'a>` 要素に対して IEEE 754 の `NaN` を無視して集計します（`nansum` は全要素 `NaN` で `0`、`nanprod` は `1` を返します）。
+
+| 分類 | 関数 | シグネチャ・説明 |
+| --- | --- | --- |
+| NaN 除外の和・積・平均（9） | `Tensor.nansum` / `Tensor.nansum_axis` / `Tensor.nansum_with` | `NaN` を `0` として扱う総和（全要素・単一軸・`AxisOptions` 版） |
+| | `Tensor.nanprod` / `Tensor.nanprod_axis` / `Tensor.nanprod_with` | `NaN` を `1` として扱う総乗（全要素・単一軸・`AxisOptions` 版） |
+| | `Tensor.nanmean` / `Tensor.nanmean_axis` / `Tensor.nanmean_with` | 非 `NaN` 要素数で割る算術平均（全要素・単一軸・`AxisOptions` 版） |
+| NaN 除外の分散・標準偏差（6） | `Tensor.nanvar` / `Tensor.nanvar_axis` / `Tensor.nanvar_with` | 非 `NaN` 要素に対する分散（全要素・単一軸・`VarianceOptions` 版） |
+| | `Tensor.nanstd` / `Tensor.nanstd_axis` / `Tensor.nanstd_with` | 非 `NaN` 要素に対する標準偏差（全要素・単一軸・`VarianceOptions` 版） |
+| NaN 除外の極値・位置（10） | `Tensor.nanmin` / `Tensor.nanmin_axis` / `Tensor.nanmin_with` | `NaN` を除外した最小値（全要素・単一軸・`AxisOptions` 版） |
+| | `Tensor.nanmax` / `Tensor.nanmax_axis` / `Tensor.nanmax_with` | `NaN` を除外した最大値（全要素・単一軸・`AxisOptions` 版） |
+| | `Tensor.nanargmin` / `Tensor.nanargmin_axis` | `NaN` を除外した最小値インデックス（平坦化 `i64`・単一軸 `Tensor<i64>`） |
+| | `Tensor.nanargmax` / `Tensor.nanargmax_axis` | `NaN` を除外した最大値インデックス（平坦化 `i64`・単一軸 `Tensor<i64>`） |
+
+### 13. 累積・差分・勾配・台形積分・1 次元畳み込み・線形補間（17 関数）
+
+| 分類 | 関数 | シグネチャ・説明 |
+| --- | --- | --- |
+| 累積和・累積積（6） | `Tensor.cumsum` / `Tensor.cumsum_flat` | `Numeric<'a> => i64 -> ref View<'a> -> Tensor<'a>` / `ref View<'a> -> Tensor<'a>`（指定軸または平坦化列の累積和） |
+| | `Tensor.cumprod` / `Tensor.cumprod_flat` | `Numeric<'a> => i64 -> ref View<'a> -> Tensor<'a>` / `ref View<'a> -> Tensor<'a>`（指定軸または平坦化列の累積積） |
+| | `Tensor.nancumsum` / `Tensor.nancumprod` | `Float<'a> => i64 -> ref View<'a> -> Tensor<'a>`（`NaN` をそれぞれ `0` / `1` とみなす軸累積和・軸累積積） |
+| 離散差分・数値勾配（5） | `Tensor.diff` / `Tensor.diff_n` | `Numeric<'a> => i64 -> ref View<'a> -> Tensor<'a>` / `i64 -> i64 -> ref View<'a> -> Tensor<'a>`（指定軸に沿う 1 階差分と `n` 階反復差分） |
+| | `Tensor.ediff1d` | `Numeric<'a> => ref View<'a> -> Tensor<'a>`（平坦化した隣接要素の 1 次元差分） |
+| | `Tensor.gradient` / `Tensor.gradient_1d` | `Float<'a> => 'a -> i64 -> ref View<'a> -> Tensor<'a>` / `ref View<'a> -> Tensor<'a>`（格子間隔 `spacing` と軸を指定する 2 次中心差分勾配・1 次元単位間隔版） |
+| 台形数値積分（2） | `Tensor.trapezoid` / `Tensor.trapezoid_x` | `Float<'a> => 'a -> i64 -> ref View<'a> -> Tensor<'a>` / `i64 -> ref View<'a> -> ref View<'a> -> Tensor<'a>`（等間隔 `dx` または標本座標 `x` を先行引数に取る台形則積分） |
+| 畳み込み・相互相関・補間（4） | `Tensor.convolve` / `Tensor.correlate` | `Numeric<'a> => ConvolveMode -> ref View<'a> -> ref View<'a> -> Tensor<'a>`（1 次元信号の離散畳み込み・相互相関: `Full` / `Same` / `Valid`） |
+| | `Tensor.interp` / `Tensor.interp_extrap` | `Float<'a> => ref View<'a> -> ref View<'a> -> ref View<'a> -> Tensor<'a>` / `'a -> 'a -> ref View<'a> -> ref View<'a> -> ref View<'a> -> Tensor<'a>`（単調増加節点 `xp`, 値 `fp` による区分線形補間 `interp xp fp x` と範囲外定数指定版 `interp_extrap left right xp fp x`） |
+
+### 14. 順序統計・分位数・ヒストグラム・共分散・相関係数（29 関数）
+
+| 分類 | 関数 | シグネチャ・説明 |
+| --- | --- | --- |
+| 中央値（6） | `Tensor.median` / `Tensor.median_axis` / `Tensor.median_with` | `Float<'a> =>` 中央値（全要素・単一軸・`AxisOptions` 版） |
+| | `Tensor.nanmedian` / `Tensor.nanmedian_axis` / `Tensor.nanmedian_with` | `Float<'a> =>` `NaN` を除外した中央値（全要素・単一軸・`AxisOptions` 版） |
+| 分位数・パーセンタイル（9） | `Tensor.quantile` / `Tensor.quantile_with` / `Tensor.quantiles` | `Float<'a> =>` 確率 $q \in [0, 1]$ の分位数（スカラー版・`QuantileOptions` 版・複数分位点ビュー `qs` を取る `quantiles method qs view`） |
+| | `Tensor.percentile` / `Tensor.percentile_with` | `Float<'a> =>` 百分率 $p \in [0, 100]$ のパーセンタイル（スカラー版・`QuantileOptions` 版） |
+| | `Tensor.nanquantile` / `Tensor.nanquantile_with` / `Tensor.nanpercentile` / `Tensor.nanpercentile_with` | `Float<'a> =>` `NaN` を除外した分位数・パーセンタイル |
+| ヒストグラム・ビン集計（8） | `Tensor.histogram` | `Float<'a> => i64 -> ref View<'a> -> (Tensor<i64> * Tensor<'a>)`（等幅 `bins` 個の度数と境界値ペア） |
+| | `Tensor.histogram_edges` / `Tensor.histogram_weighted` | `Float<'a> => ref View<'a> -> ref View<'a> -> Tensor<i64>` / `ref View<'a> -> ref View<'a> -> ref View<'a> -> Tensor<'a>`（明示境界 `edges` による度数・重み `weights` 付き集計） |
+| | `Tensor.histogram2d` / `Tensor.histogramdd` | 2 変数ヒストグラム `i64 -> i64 -> ref View<'a> -> ref View<'a> -> (Tensor<i64> * Tensor<'a> * Tensor<'a>)`、および $D$ 次元標本行列 `[N, D]` の多次元ヒストグラム `ref [i64] -> ref View<'a> -> (Tensor<i64> * [Tensor<'a>])` |
+| | `Tensor.bincount` / `Tensor.bincount_weighted` | 非負整数値の出現頻度 `i64 -> ref View<i64> -> Tensor<i64>`（先頭 `minlength`）と浮動小数点重み付き版 `i64 -> ref View<'a> -> ref View<i64> -> Tensor<'a>` |
+| | `Tensor.digitize` | `(Ord<'a>, Copy<'a>) => bool -> ref View<'a> -> ref View<'a> -> Tensor<i64>`（単調境界列 `bins` に対するビン番号割り当て `digitize right bins view`） |
+| 共分散・相関行列（4） | `Tensor.cov` / `Tensor.cov_with` | `Float<'a> => ref View<'a> -> Tensor<'a>` / `bool -> i64 -> ref View<'a> -> Tensor<'a>`（標本共分散行列・`rowvar` と `ddof` 指定版） |
+| | `Tensor.corrcoef` / `Tensor.corrcoef_with` | `Float<'a> => ref View<'a> -> Tensor<'a>` / `bool -> ref View<'a> -> Tensor<'a>`（ピアソン積率相関係数行列・`rowvar` 指定版） |
+
+### 15. ソート・部分整列・二分探索・1 次元集合演算（15 関数）
+
+すべての関数は `(Ord<'a>, Copy<'a>) =>` を満たす任意の順序型（整数・浮動小数点数など）で動作します。
+
+| 分類 | 関数 | シグネチャ・説明 |
+| --- | --- | --- |
+| ソート・順序添字（5） | `Tensor.sort` / `Tensor.sort_flat` | `i64 -> ref View<'a> -> Tensor<'a>` / `ref View<'a> -> Tensor<'a>`（指定軸または平坦化列の安定昇順ソート） |
+| | `Tensor.argsort` / `Tensor.argsort_flat` | `i64 -> ref View<'a> -> Tensor<i64>` / `ref View<'a> -> Tensor<i64>`（安定ソートを与えるインデックス列） |
+| | `Tensor.lexsort` | `ref View<'a> -> Tensor<i64>`（2 次元キー行列 `[K, N]` の最終行を主キーとする辞書順ソートインデックス） |
+| 部分整列・二分探索（3） | `Tensor.partition` / `Tensor.argpartition` | `i64 -> i64 -> ref View<'a> -> Tensor<'a>` / `Tensor<i64>`（指定軸 `axis` で `kth` 番目要素を正しい順位位置へ配置する $O(N)$ 部分整列とそのインデックス） |
+| | `Tensor.searchsorted` | `SearchSide -> ref View<'a> -> ref View<'a> -> Tensor<i64>`（昇順 1 次元列 `sorted` に対する `values` の二分探索挿入位置 `searchsorted side sorted values`） |
+| 重複除去・集合演算（7） | `Tensor.unique` / `Tensor.unique_full` | 昇順重複除去 1 次元テンソル `ref View<'a> -> Tensor<'a>`、および先頭出現位置・逆変換添字・出現回数を伴う `UniqueResult<'a>` |
+| | `Tensor.isin` | `ref View<'a> -> ref View<'a> -> Tensor<bool>`（第 1 引数 `test_elements` に含まれるかを判定する同形状ブールマスク `isin test_elements view`） |
+| | `Tensor.intersect1d` / `Tensor.union1d` / `Tensor.setdiff1d` / `Tensor.setxor1d` | `ref View<'a> -> ref View<'a> -> Tensor<'a>`（昇順重複なしの積集合 $A \cap B$・和集合 $A \cup B$・差集合 $A \setminus B$・対称差 $A \triangle B$） |
+
+```tsuzuri run=sorted%3D%5B1%2C%202%2C%203%2C%205%2C%208%5D%20uniq%3D%5B1%2C%202%2C%203%5D%20inter%3D%5B2%2C%203%5D
+let xs = Tensor.of_array [5] [5, 1, 8, 2, 3]
+let sorted = Tensor.to_array (Tensor.sort_flat (Tensor.view xs))
+let dup = Tensor.of_array [6] [3, 1, 2, 3, 2, 1]
+let other = Tensor.of_array [3] [2, 3, 4]
+let uniq = Tensor.to_array (Tensor.unique (Tensor.view dup))
+let inter = Tensor.to_array (Tensor.intersect1d (Tensor.view dup) (Tensor.view other))
+$"sorted={sorted} uniq={uniq} inter={inter}"
+```
 
 ## 借用検査・診断コードの要点
 
@@ -369,6 +489,8 @@ $"out={scratch}"
 
 ## 関連項目
 
+- [Linalg](linalg.md)
+- [Blas / Lapack](blas-lapack.md)
 - [Slice](slice.md)
 - [Matrix](matrix.md)
 - [MatrixView](matrix-view.md)

@@ -137,7 +137,8 @@
 - [Slice](./stdlib/numeric/slice.md) — 多次元ブラケット添字・範囲・末尾相対位置を表すスライス記述子
 - [Matrix](./stdlib/numeric/matrix.md) — 行優先連続バッファを持つ 2 次元行列 `Matrix<'a>` の生成・変換・決定的行列積
 - [MatrixView](./stdlib/numeric/matrix-view.md) — コピーなしで部分行列・行・列・転置を参照または排他更新するビュー
-- [Tensor](./stdlib/numeric/tensor.md) — 任意次元配列 `Tensor<'a>` のブロードキャスト演算・軸操作・ビュー・インプレースカーネル
+- [Tensor](./stdlib/numeric/tensor.md) — 任意次元配列 `Tensor<'a>` のブロードキャスト演算・還元統計・軸操作・ビュー・インプレースカーネル
+- [Linalg](./stdlib/numeric/linalg.md) — 移植可能な線形代数・`einsum` 縮約・行列分解・連立方程式求解・特異値分解・最小二乗法・固有値計算
 - [RandomTensor](./stdlib/numeric/random-tensor.md) — 16 種の確率分布によるテンソル生成、ディリクレ分布・多変量正規分布、軸シャッフル・重み付き抽出
 - [Fft](./stdlib/numeric/fft.md) — 任意長の高速フーリエ変換（複素・実数・N 次元）、事前計算プラン `Fft.Plan<'a>`、マルチコア並列変換
 - [Polynomial](./stdlib/numeric/polynomial.md) — 多項式の評価・四則演算・微積分・最小二乗フィッティング・求根、チェビシェフ / ルジャンドル級数
