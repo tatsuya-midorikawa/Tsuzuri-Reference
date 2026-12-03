@@ -82,6 +82,31 @@ let box = Shape.Rect (32, 10)
 Shape.width box + Shape.width (Shape.Circle 5)
 ```
 
+自モジュールの共用体と同じ名前の別モジュールが見えている場合（自モジュールに `union Tools` があり、`Tools.tz` というモジュールも参照できる場合）、名前空間を付けない `Tools.Name` は次の順序で解決されます。この順序は、モジュール `Tools` の配置（ルート直下、サブディレクトリ、別の名前空間）に依存しません。
+
+1. モジュール `Tools` の関数・定数・ケース
+2. 自モジュールの `union Tools` のケース
+3. モジュール `Tools` のアクティブパターン（パターンの位置のみ）
+
+どれにも該当しない場合は `E1002` です。名前空間を付けた `Lib::Tools.Name` はモジュール `Tools` だけを指し、自モジュールの共用体には解決されません。
+
+```tsuzuri project=own-union-beside-module file=Lib/Tools.tz
+namespace Lib
+
+def helper :: unit -> i64 = \() -> 40
+```
+
+```tsuzuri project=own-union-beside-module file=Main.tz run=42
+using Lib
+
+union Tools = Hammer | Saw
+
+let weight = match Tools.Saw with
+    | Tools.Hammer -> 1
+    | Tools.Saw -> 2
+weight + Tools.helper ()
+```
+
 ### ローカル共用体による `Maybe.Some` 等のシャドーイング規則
 
 名前解決では常にユーザー定義の宣言が標準ライブラリ（`std`）よりも優先されます。
