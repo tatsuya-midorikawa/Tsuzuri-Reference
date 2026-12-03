@@ -52,6 +52,25 @@ $"{accept_i64 base}:{total_len}"
 
 上の `Array.map (\w -> w.length) words` では、第 2 引数 `words`（`[string]`）が先に検査されて要素型が `string` と確定するため、第 1 引数のラムダで `\w` に型注釈を書かなくても `w.length` が正しく解決されます。
 
+後続の式が接尾辞のない整数リテラルの型を整数でない型に決定した場合は `E1003`（`expected an integer, found T`）になります。診断の主位置はその型を決定した式で、リテラルは関連位置（`note: required by this integer literal`、JSON の `role` は `required_by`）として示されます。型を決定した式の位置を特定できない場合に限り、リテラルが主位置になります。
+
+```text
+def main :: unit -> i32 = \() ->
+    let n = 0
+    let u: unit = n
+    0
+```
+
+```text
+./Main.tz:3:19: error[E1003]: expected an integer, found unit
+  3 |     let u: unit = n
+    |                   ^
+  note: required by this integer literal
+    --> ./Main.tz:2:13
+  2 |     let n = 0
+    |             ^
+```
+
 ### 型クラス制約の自動推論
 
 ジェネリック関数のシグネチャに型クラス制約を明記しなくても、関数本体で使用された演算子・所有権操作・呼び出し先関数の制約がコールグラフ全体（相互再帰を含む）を通じて自動推論されます。
@@ -74,10 +93,12 @@ Tsuzuri はランク 1 多相（Rank-1 polymorphism）を採用しています�
 ```text
 def bad :: unit -> i64 = \() ->
     let id = \x -> x
-    let a = id 42        // ここで id の型が i32 -> i32 に確定
-    let b = id "hello"   // E1003: expected i32, found string
+    let a = id 42        // ここで id の引数と戻り値の型が、整数リテラル 42 の型に確定
+    let b = id "hello"   // E1003: expected an integer, found string
     0
 ```
+
+この `E1003` の主位置は 4 行目の `"hello"` で、3 行目のリテラル `42` は関連位置（`note: required by this integer literal`）に示されます。
 
 複数の型に対して呼び分けたい補助関数は、トップレベルの `def`（または `private def`）として定義します。
 
