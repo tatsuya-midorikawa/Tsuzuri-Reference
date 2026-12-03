@@ -539,7 +539,7 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 | ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 を鍵とする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB） |
 | `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用） |
 | `bundle/` | 同梱ツールチェーン使用時 | 配布アーカイブ全体の署名（`manifest.json` や `bin/`・`lib/`・`zig/` のメタデータ）に紐づくツールチェーン識別ハッシュの控え |
-| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時 | モジュール単位に分割した LLVM IR のオブジェクトキャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日） |
+| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、および macOS の `build -g --debug-map` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日）。`--debug-map` の実行ファイルは、ここのオブジェクトを debug map で名指してデバッグ情報の置き場として使用 |
 | `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・エディション・コンパイラ識別子を鍵とする構文解析結果キャッシュ（上限 1 GiB、未使用 30 日） |
 | `packages/` | `fetch` が書き込み、全コマンドが参照 | 取得済み `git` / `registry` 依存パッケージのストア（容量・期限による自動削除の対象外） |
 | `kg-std/` | `find` / `kg`（標準ライブラリ照会時） | 標準ライブラリの知識グラフキャッシュ（最新 3 世代を保持） |

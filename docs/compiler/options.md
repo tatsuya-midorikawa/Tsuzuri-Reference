@@ -33,6 +33,7 @@
 | `-Os`, `-Oz` | 未指定時は `-O3` | `build`・`run` 専用。コードサイズを優先する LLVM 最適化（`-Oz` はより強くサイズを縮小） |
 | `--cpu generic\|native` | `generic` | `build`・`run`・`repl`・`script` のネイティブコード生成における CPU 命令セット選択。`native` はビルド機の ISA（AVX2 / AVX512-FP16 / SVE 等）を使用する（クロスコンパイル時は使用不可） |
 | `--backend llvm\|fast` | `llvm` | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要） |
+| `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` 専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
 | `--strip` | オフ | `build` のネイティブ `--emit exe` 専用。リンク時にローカルシンボルを除去（`-g` とは併用不可、Windows リンクでは無変更） |
 | `--wasm-opt` | オフ | `build --target wasm32 --emit wasm` 専用。リンク後の `.wasm` に Binaryen の `wasm-opt -Oz` を適用（`-g`・`threads`・`wasm64` とは併用不可） |
 | `--profile-generate DIR` | オフ | `build`（ネイティブ `exe` / `object`、`wasm32` の `wasm`）および `run`（ネイティブ）で PGO 計装バイナリを生成し、正常終了時に `DIR` 配下へ `.profraw` を出力 |
@@ -194,7 +195,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降） |
 | `TSUZURI_WASM_LD` | `wasm-ld` | WebAssembly モジュールのリンクに使用する LLD |
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
-| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー |
+| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない） |
 | `TSUZURI_WASM_OPT` | `wasm-opt` | `--wasm-opt` 指定時に起動する Binaryen の実行ファイルパス（この変数を設定しただけでは実行されない） |
 | `TSUZURI_RC` | 同梱ツールチェーンの `zig rc`、Clang の隣か `PATH` の `llvm-rc`、`PATH` の `rc.exe` の順 | Windows ターゲットの `[windows]` の `.rc` リソースをコンパイルするリソースコンパイラ |
 | `TSUZURI_CODESIGN` | `codesign` | `--emit app` のバンドルの署名と、`tsuzuri notarize` の署名の検査に使う `codesign`（変数 → 配布物の `bin/` → `PATH`。ビルドキャッシュのキーには入らない） |

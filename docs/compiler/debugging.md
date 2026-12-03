@@ -5,6 +5,7 @@
 ## 要点
 
 - ソースレベルで変数の値まで観察するには `-g -O0`（既定の `--backend llvm`）でビルドします。macOS では実行ファイルの隣に `<output>.dwarf` が生成され、Linux では実行ファイル内に直接 DWARF が格納されます。
+- macOS の大規模プロジェクトで編集とデバッグを繰り返す場合は `tsuzuri build -g -O0 --debug-map` を使用できます。DWARF をビルドキャッシュのオブジェクトに残すため `dsymutil` の実行と `.dwarf` の生成が省略され、LLDB は `target symbols add` なしでデバッグ情報を読み込みます（[macOS の debug map ビルド](#macos-の-debug-map-ビルド--debug-map)）。
 - LLDB では `command script import <配布物>/share/lldb/tsuzuri_lldb.py` で Tsuzuri 型フォーマッターを有効化できます（VS Code 拡張機能でのデバッグ起動時は自動適用されます）。
 - ブレークポイント設定やコールスタック表示には、内部リンカーシンボルではなく `Main.show` のような Tsuzuri の関数名をそのまま使用できます。
 - 単一のテストケースだけをデバッガーで追うには `tsuzuri test . --index N -g -o PATH` で専用ランナーバイナリをビルドし、引数 `0` を渡して起動します。
@@ -31,6 +32,22 @@ lldb \
 ```
 
 毎回自動でフォーマッターを有効化したい場合は、`~/.lldbinit` に `command script import .../tsuzuri_lldb.py` を追記します（ソースツリーから利用する場合はリポジトリ内の `scripts/lldb/tsuzuri_lldb.py` を指定します）。なお、`--backend fast -g` でビルドした場合は関数名と行番号の DWARF のみが出力され、ブレークポイント停止やステップ実行・バックトレースは同様に機能しますが、ローカル変数と型の情報は含まれません。変数を観察する場合は既定の `--backend llvm` を使用してください。
+
+### macOS の debug map ビルド（`--debug-map`）
+
+macOS の `-g` ビルドは、既定ではリンク後に `dsymutil` が全オブジェクトの DWARF を 1 つの `<output>.dwarf` へ統合します。この処理時間はプロジェクトの規模に比例するため、1 モジュールだけを編集した再ビルドでも毎回発生します。`--debug-map` は、この統合を省略する opt-in のオプションです。
+
+```sh
+tsuzuri build . -g -O0 --debug-map -o app
+lldb -o "command script import .../share/lldb/tsuzuri_lldb.py" app
+```
+
+- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<鍵>/artifact`）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
+- **LLDB の操作**: `target symbols add` は不要です。ブレークポイント・ステップ実行・変数とフォーマッターの表示は `.dwarf` のビルドと同一です。
+- **`.dwarf` を生成する場合**: 全 unit のオブジェクトをキャッシュに保持できないビルド（`-O0` 以外（`--lto thin` を含む）、`--no-cache`、キャッシュディレクトリが使用できない環境、リンク入力（`--link`・`-l`・`-L`・`--framework` など）のあるビルド、`--trap-mode return`・PGO など codegen unit の対象外の構成、Clang が警告を出した unit を含むビルド）は、オプションなしの `-g` と同じく `dsymutil` を実行して `<output>.dwarf` を生成します。どちらの形式になったかは `.dwarf` の有無で判別できます。
+- **制約**: 実行ファイルは自己完結しません。デバッグ情報を読み込めるのは、ビルドした機械のビルドキャッシュに unit のオブジェクトがビルド時のまま残っている間だけです（`units/` は上限 2 GiB・未使用 30 日で古い項目から削除されます）。別の機械へ渡す実行ファイルや保存する実行ファイルには、オプションなしの `-g` を使用してください。
+- **再ビルド**: 無変更の再ビルドは、キャッシュ済みの実行ファイルが名指すオブジェクトがすべてリンク時のファイルのままである場合に限りキャッシュから復元し、そうでなければ欠けた unit だけをコンパイルしてリンクし直します。
+- **対象**: `build` の macOS 向け `--emit exe` だけです。`-g` なし、`--emit app`・`shared`・`object`、macOS 以外のターゲット、`run`・`test` への指定は `E2000` になります。VS Code 拡張機能のデバッグ起動と `tsuzuri test --index N -g -o PATH` は `.dwarf` を使用します。
 
 ## LLDB フォーマッターによる値の表示
 
