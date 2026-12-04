@@ -5,7 +5,7 @@
 ## 要点
 
 - ソースレベルで変数の値まで観察するには `-g -O0`（既定の `--backend llvm`）でビルドします。macOS では実行ファイルの隣に `<output>.dwarf` が生成され、Linux では実行ファイル内に直接 DWARF が格納されます。
-- macOS の大規模プロジェクトで編集とデバッグを繰り返す場合は `tsuzuri build -g -O0 --debug-map` を使用できます。DWARF をビルドキャッシュのオブジェクトに残すため `dsymutil` の実行と `.dwarf` の生成が省略され、LLDB は `target symbols add` なしでデバッグ情報を読み込みます（[macOS の debug map ビルド](#macos-の-debug-map-ビルド--debug-map)）。
+- macOS の大規模プロジェクトで編集とデバッグを繰り返す場合は `tsuzuri build -g -O0 --debug-map` を使用できます。DWARF をビルドキャッシュのオブジェクトに残すため `dsymutil` の実行と `.dwarf` の生成が省略され、LLDB は `target symbols add` なしでデバッグ情報を読み込みます（[macOS の debug map ビルド](#macos-の-debug-map-ビルド--debug-map)）。VS Code 拡張機能のデバッグ起動は macOS で自動的にこの形式を使用し、macOS の `tsuzuri run -g -O0` も同じ形式でビルドし、`dsymutil` はトラップのバックトレースを解決するときだけ実行します。
 - LLDB では `command script import <配布物>/share/lldb/tsuzuri_lldb.py` で Tsuzuri 型フォーマッターを有効化できます（VS Code 拡張機能でのデバッグ起動時は自動適用されます）。
 - ブレークポイント設定やコールスタック表示には、内部リンカーシンボルではなく `Main.show` のような Tsuzuri の関数名をそのまま使用できます。
 - 単一のテストケースだけをデバッガーで追うには `tsuzuri test . --index N -g -o PATH` で専用ランナーバイナリをビルドし、引数 `0` を渡して起動します。
@@ -42,12 +42,15 @@ tsuzuri build . -g -O0 --debug-map -o app
 lldb -o "command script import .../share/lldb/tsuzuri_lldb.py" app
 ```
 
-- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<鍵>/artifact`）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
+- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<鍵>/artifact.o`。キャッシュ項目の `artifact` のハードリンク）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
 - **LLDB の操作**: `target symbols add` は不要です。ブレークポイント・ステップ実行・変数とフォーマッターの表示は `.dwarf` のビルドと同一です。
 - **`.dwarf` を生成する場合**: 全 unit のオブジェクトをキャッシュに保持できないビルド（`-O0` 以外（`--lto thin` を含む）、`--no-cache`、キャッシュディレクトリが使用できない環境、リンク入力（`--link`・`-l`・`-L`・`--framework` など）のあるビルド、`--trap-mode return`・PGO など codegen unit の対象外の構成、Clang が警告を出した unit を含むビルド）は、オプションなしの `-g` と同じく `dsymutil` を実行して `<output>.dwarf` を生成します。どちらの形式になったかは `.dwarf` の有無で判別できます。
 - **制約**: 実行ファイルは自己完結しません。デバッグ情報を読み込めるのは、ビルドした機械のビルドキャッシュに unit のオブジェクトがビルド時のまま残っている間だけです（`units/` は上限 2 GiB・未使用 30 日で古い項目から削除されます）。別の機械へ渡す実行ファイルや保存する実行ファイルには、オプションなしの `-g` を使用してください。
 - **再ビルド**: 無変更の再ビルドは、キャッシュ済みの実行ファイルが名指すオブジェクトがすべてリンク時のファイルのままである場合に限りキャッシュから復元し、そうでなければ欠けた unit だけをコンパイルしてリンクし直します。
-- **対象**: `build` の macOS 向け `--emit exe` だけです。`-g` なし、`--emit app`・`shared`・`object`、macOS 以外のターゲット、`run`・`test` への指定は `E2000` になります。VS Code 拡張機能のデバッグ起動と `tsuzuri test --index N -g -o PATH` は `.dwarf` を使用します。
+- **対象**: `build` の macOS 向け `--emit exe` だけです。`-g` なし、`--emit app`・`shared`・`object`、macOS 以外のターゲット、`run`・`test` への指定は `E2000` になります。`tsuzuri test --index N -g -o PATH` のランナーは `.dwarf` を使用します。
+- **VS Code 拡張機能**: macOS の **Tsuzuri: Debug Project**（F5）は、使用するコンパイラーの `tsuzuri --help` に `--debug-map` があれば自動的に付けてビルドし、`.dwarf` が生成されたときだけ `target symbols add` を実行します。`--debug-map` を持たない古いコンパイラーでは従来どおり `.dwarf` を使用します。Testing ビューの **Debug** は `.dwarf` を使用します。
+- **列を指定した breakpoint の制約**: codegen unit に分割したビルドでは、入口の C の `main` 関数が Tsuzuri の `main` を呼ぶ位置（`def main` の行と列）が、`main` の本体とは別のコンパイル単位に入ります。本体を `def main` と同じ行に書いた `main` で、その行に列を指定した breakpoint（VS Code のインライン breakpoint、LLDB の `breakpoint set -l N -u M`）を置くと、LLDB は入口の呼び出し位置で停止します。行だけの breakpoint とステップ実行は、分割しないビルドと同一です。
+- **`tsuzuri run -g`**: `run` は `--debug-map` を受け付けませんが、macOS の `-O0`（既定の `--backend llvm`）では同じ形式で自動的にビルドし、ビルド中に `dsymutil` を実行しません。プログラムがトラップしてバックトレースを解決するときにだけ、一時ディレクトリの実行ファイルから `.dwarf` を生成して `llvm-symbolizer` に渡すため、出力は `.dwarf` を生成するビルドと同一です（[トラップのバックトレースとクラッシュレポート](#トラップのバックトレースとクラッシュレポート)）。
 
 ## LLDB フォーマッターによる値の表示
 
@@ -172,6 +175,7 @@ trap: integer division by zero at ./Main.tz:2:15
 ```
 
 - `-g` を併用して実行すると、呼び出し側フレームにも `(./Main.tz:5:15)` のようなソース行・列が付記されます。`--json` 指定時は診断オブジェクト末尾の `trap.frames` 配列に格納されます（最大 32 フレーム）。
+- macOS の `-O0 -g` では、実行ファイルを [debug map 形式](#macos-の-debug-map-ビルド--debug-map) でビルドし、`dsymutil` はトラップしてバックトレースを解決するときだけ実行します（トラップしない実行では実行しません）。このときの `dsymutil` が失敗した場合は、関数名だけを実行ファイルのシンボル表から解決し、ソース行・列は付記されません。全 unit のオブジェクトをキャッシュに保持できない実行（`--no-cache` など）と `-O1` 以上では、従来どおりビルド中に `dsymutil` を実行します。
 - シンボル解決には `TSUZURI_LLVM_SYMBOLIZER`（未設定時は `PATH` 上の `llvm-symbolizer`）を使用します。ツールが見つからない場合でもエラーにはならず、テキスト出力では案内ノートを出し、`--json` ではリンク時アドレスのみを記録します。`-O3` ではインライン展開された中間関数はフレームを持たないため省略されます。
 
 ### 配布バイナリからのクラッシュレポート出力（`TSUZURI_TRAP_REPORT`）

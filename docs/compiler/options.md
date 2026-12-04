@@ -195,7 +195,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降） |
 | `TSUZURI_WASM_LD` | `wasm-ld` | WebAssembly モジュールのリンクに使用する LLD |
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
-| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない） |
+| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない。macOS の `run -g -O0` ではトラップのバックトレースを解決するときだけ実行される） |
 | `TSUZURI_WASM_OPT` | `wasm-opt` | `--wasm-opt` 指定時に起動する Binaryen の実行ファイルパス（この変数を設定しただけでは実行されない） |
 | `TSUZURI_RC` | 同梱ツールチェーンの `zig rc`、Clang の隣か `PATH` の `llvm-rc`、`PATH` の `rc.exe` の順 | Windows ターゲットの `[windows]` の `.rc` リソースをコンパイルするリソースコンパイラ |
 | `TSUZURI_CODESIGN` | `codesign` | `--emit app` のバンドルの署名と、`tsuzuri notarize` の署名の検査に使う `codesign`（変数 → 配布物の `bin/` → `PATH`。ビルドキャッシュのキーには入らない） |
