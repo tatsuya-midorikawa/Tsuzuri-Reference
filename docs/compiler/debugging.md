@@ -42,7 +42,7 @@ tsuzuri build . -g -O0 --debug-map -o app
 lldb -o "command script import .../share/lldb/tsuzuri_lldb.py" app
 ```
 
-- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<鍵>/artifact`）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
+- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<鍵>/artifact.o`。キャッシュ項目の `artifact` のハードリンク）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
 - **LLDB の操作**: `target symbols add` は不要です。ブレークポイント・ステップ実行・変数とフォーマッターの表示は `.dwarf` のビルドと同一です。
 - **`.dwarf` を生成する場合**: 全 unit のオブジェクトをキャッシュに保持できないビルド（`-O0` 以外（`--lto thin` を含む）、`--no-cache`、キャッシュディレクトリが使用できない環境、リンク入力（`--link`・`-l`・`-L`・`--framework` など）のあるビルド、`--trap-mode return`・PGO など codegen unit の対象外の構成、Clang が警告を出した unit を含むビルド）は、オプションなしの `-g` と同じく `dsymutil` を実行して `<output>.dwarf` を生成します。どちらの形式になったかは `.dwarf` の有無で判別できます。
 - **制約**: 実行ファイルは自己完結しません。デバッグ情報を読み込めるのは、ビルドした機械のビルドキャッシュに unit のオブジェクトがビルド時のまま残っている間だけです（`units/` は上限 2 GiB・未使用 30 日で古い項目から削除されます）。別の機械へ渡す実行ファイルや保存する実行ファイルには、オプションなしの `-g` を使用してください。
