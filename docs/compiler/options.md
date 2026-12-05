@@ -33,7 +33,7 @@
 | `-Os`, `-Oz` | 未指定時は `-O3` | `build`・`run` 専用。コードサイズを優先する LLVM 最適化（`-Oz` はより強くサイズを縮小） |
 | `--cpu generic\|native` | `generic` | `build`・`run`・`repl`・`script` のネイティブコード生成における CPU 命令セット選択。`native` はビルド機の ISA（AVX2 / AVX512-FP16 / SVE 等）を使用する（クロスコンパイル時は使用不可） |
 | `--backend llvm\|fast` | `llvm` | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要） |
-| `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` 専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
+| `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` と、`test --index N -g -o PATH` のランナー専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
 | `--strip` | オフ | `build` のネイティブ `--emit exe` 専用。リンク時にローカルシンボルを除去（`-g` とは併用不可、Windows リンクでは無変更） |
 | `--wasm-opt` | オフ | `build --target wasm32 --emit wasm` 専用。リンク後の `.wasm` に Binaryen の `wasm-opt -Oz` を適用（`-g`・`threads`・`wasm64` とは併用不可） |
 | `--profile-generate DIR` | オフ | `build`（ネイティブ `exe` / `object`、`wasm32` の `wasm`）および `run`（ネイティブ）で PGO 計装バイナリを生成し、正常終了時に `DIR` 配下へ `.profraw` を出力 |
