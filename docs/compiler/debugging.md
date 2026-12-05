@@ -47,9 +47,9 @@ lldb -o "command script import .../share/lldb/tsuzuri_lldb.py" app
 - **`.dwarf` を生成する場合**: 全 unit のオブジェクトをキャッシュに保持できないビルド（`-O0` 以外（`--lto thin` を含む）、`--no-cache`、キャッシュディレクトリが使用できない環境、リンク入力（`--link`・`-l`・`-L`・`--framework` など）のあるビルド、`--trap-mode return`・PGO など codegen unit の対象外の構成、Clang が警告を出した unit を含むビルド）は、オプションなしの `-g` と同じく `dsymutil` を実行して `<output>.dwarf` を生成します。どちらの形式になったかは `.dwarf` の有無で判別できます。
 - **制約**: 実行ファイルは自己完結しません。デバッグ情報を読み込めるのは、ビルドした機械のビルドキャッシュに unit のオブジェクトがビルド時のまま残っている間だけです（`units/` は上限 2 GiB・未使用 30 日で古い項目から削除されます）。別の機械へ渡す実行ファイルや保存する実行ファイルには、オプションなしの `-g` を使用してください。
 - **再ビルド**: 無変更の再ビルドは、キャッシュ済みの実行ファイルが名指すオブジェクトがすべてリンク時のファイルのままである場合に限りキャッシュから復元し、そうでなければ欠けた unit だけをコンパイルしてリンクし直します。
-- **対象**: `build` の macOS 向け `--emit exe` だけです。`-g` なし、`--emit app`・`shared`・`object`、macOS 以外のターゲット、`run`・`test` への指定は `E2000` になります。`tsuzuri test --index N -g -o PATH` のランナーは `.dwarf` を使用します。
-- **VS Code 拡張機能**: macOS の **Tsuzuri: Debug Project**（F5）は、使用するコンパイラーの `tsuzuri --help` に `--debug-map` があれば自動的に付けてビルドし、`.dwarf` が生成されたときだけ `target symbols add` を実行します。`--debug-map` を持たない古いコンパイラーでは従来どおり `.dwarf` を使用します。Testing ビューの **Debug** は `.dwarf` を使用します。
-- **列を指定した breakpoint**: codegen unit に分割したビルドでも、入口の C の `main` 関数は Tsuzuri の `main` と同じコンパイル単位に入ります。本体を `def main` と同じ行に書いた `main` の行に列を指定した breakpoint（VS Code のインライン breakpoint、LLDB の `breakpoint set -l N -u M`）は、分割しないビルドと同じく本体で停止します。
+- **対象**: `build` の macOS 向け `--emit exe` と、`tsuzuri test --index N -g -o PATH` のランナーです。`-g` なし、`--emit app`・`shared`・`object`、macOS 以外のターゲット、`run` などほかのコマンドへの指定は `E2000` になります。ランナーは `-O0`（既定の `--backend llvm`）でだけ分割し、`-O1` 以上のランナーは `PATH.dwarf` を生成します。
+- **VS Code 拡張機能**: macOS の **Tsuzuri: Debug Project**（F5）は、使用するコンパイラーの `tsuzuri --help` に `--debug-map` があれば自動的に付けてビルドし、`.dwarf` が生成されたときだけ `target symbols add` を実行します。`--debug-map` を持たない古いコンパイラーでは従来どおり `.dwarf` を使用します。Testing ビューの **Debug** も、コンパイラーがテストのランナーで `--debug-map` を受け付ければ（`tsuzuri --help` の `--debug-map` の行に `test` がある）同じように付けてビルドします。
+- **列を指定した breakpoint**: codegen unit に分割したビルドでも、入口の C の `main` 関数は Tsuzuri の `main` と同じコンパイル単位に入ります。本体を `def main` と同じ行に書いた `main` や 1 行で書いたテストの行に列を指定した breakpoint（VS Code のインライン breakpoint、LLDB の `breakpoint set -l N -u M`）は、分割しないビルドと同じく本体で停止します。
 - **`tsuzuri run -g`**: `run` は `--debug-map` を受け付けませんが、macOS の `-O0`（既定の `--backend llvm`）では同じ形式で自動的にビルドし、ビルド中に `dsymutil` を実行しません。プログラムがトラップしてバックトレースを解決するときにだけ、一時ディレクトリの実行ファイルから `.dwarf` を生成して `llvm-symbolizer` に渡すため、出力は `.dwarf` を生成するビルドと同一です（[トラップのバックトレースとクラッシュレポート](#トラップのバックトレースとクラッシュレポート)）。
 
 ## LLDB フォーマッターによる値の表示
@@ -149,7 +149,7 @@ lldb \
   -- target/debug-runner 0
 ```
 
-ビルドされたランナーにコマンドライン引数 `0` を渡して起動すると、該当テストのみが同一プロセス内で実行され、`assert` 失敗やトラップ発生箇所でそのままデバッガーが停止します。VS Code 拡張機能の Testing ビューで各テスト横の **Debug** ボタンを押した場合も、同じ仕組みで一時ランナーが自動生成・起動されます。
+ビルドされたランナーにコマンドライン引数 `0` を渡して起動すると、該当テストのみが同一プロセス内で実行され、`assert` 失敗やトラップ発生箇所でそのままデバッガーが停止します。macOS で `--debug-map` を加える（`tsuzuri test . --index 0 -g --debug-map -o target/debug-runner`）と、`target/debug-runner.dwarf` を生成せず、`target symbols add` なしでデバッグ情報を読み込めます（[macOS の debug map ビルド](#macos-の-debug-map-ビルド--debug-map)）。VS Code 拡張機能の Testing ビューで各テスト横の **Debug** ボタンを押した場合も、同じ仕組みで一時ランナーが自動生成・起動されます。
 
 ## Windows における PDB と natvis
 
