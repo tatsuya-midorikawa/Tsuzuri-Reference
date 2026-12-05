@@ -66,7 +66,7 @@ flowchart TD
 | `tsuzuri find` | 型シグネチャから標準ライブラリやプロジェクトの関数・定数・構築子を検索 |
 | `tsuzuri explain` | 診断の `kind` またはエラーコード（`E1012` など）の原因と修正例を表示 |
 | `tsuzuri guide` | AI エージェント向けの言語ガイド・標準ライブラリ索引・`AGENTS.md` / `llms.txt` を出力 |
-| `tsuzuri bindgen` | C ヘッダーファイルを解析し ABI 互換の `extern` モジュールを自動生成 |
+| `tsuzuri bindgen` | C ヘッダーファイルを解析し ABI 互換の `extern` モジュールを自動生成（`--winmd` は Win32 のメタデータ、`--objc` は macOS SDK の Objective-C のヘッダーから） |
 | `tsuzuri lsp` | エディタ連携用の Language Server Protocol サーバーを標準入出力で起動 |
 | `tsuzuri mcp` | AI エージェント連携用の読み取り専用 Model Context Protocol サーバーを起動 |
 | `tsuzuri toolchain` | `tsuzuri toolchain info` でコンパイラが解決した外部ツールのパスと版を表示 |
@@ -500,6 +500,8 @@ tsuzuri bindgen vendor/sample.h -o Sample.tz --include-dir vendor --buffer sampl
 ```
 
 ポインタと長さの組をスライス `ref [T]` に束ねる `--buffer`、所有ハンドルの消費を表す `--consume`、非 Null を保証する `--nonnull` を指定できます。ABI 一致を静的に保証できない宣言は推測変換せず、`// skipped` コメントと警告 `W2002` で明示します。詳細は [ネイティブ連携と C ABI](./native-interop.md) を参照してください。
+
+macOS では `tsuzuri bindgen --objc --framework NAME... --api LIST -o DIR [-F DIR]... [--min-version X.Y]` が、手元の SDK の framework のヘッダーから、一覧の API とその閉包を framework ごとのモジュールの `extern class`・`extern category`・`extern protocol`・C の関数・データシンボル・定数・`@c_layout` の record として生成します（SDK もその宣言も Tsuzuri には同梱しません）。詳細は [Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) を参照してください。
 
 ### `tsuzuri lsp` と `tsuzuri mcp`
 
