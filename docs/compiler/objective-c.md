@@ -4,6 +4,8 @@ macOS（Apple Silicon）ターゲットでは、Objective-C のクラスを Tsuz
 
 `extern class` の値は Objective-C オブジェクトへの強参照（strong reference）を 1 つ所有し、スコープを抜けて `Drop` される際に自動的に `objc_release` を呼び出します。Tsuzuri の設計原則どおり、生ポインタ型・ポインタ演算・`unsafe` ブロックは導入しておらず、安全性の前提は `extern def` と同じく「外部宣言がホスト側の実装契約と一致していること」（`@trusted` およびパッケージ権限 `ffi` による監査対象）に集約されています。
 
+このページの宣言は手で書くことも、`tsuzuri bindgen --objc` で手元の macOS SDK のヘッダーから生成することもできます（[Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成)）。
+
 ## 要点
 
 - `extern class NSWindow : NSResponder { ... }` で Objective-C クラスを所有型として宣言します。代入や引数渡しはムーブとして扱われ、スコープ終了時に自動解放されます。`nil` はゼロコストのポインタニッチ表現により `Maybe<C>` の `None` で表します。

@@ -20,7 +20,7 @@
 | `-h`, `--help` | — | コマンド一覧・オプション・環境変数・対応ターゲットトリプルを標準出力に表示して終了（終了コード `0`） |
 | `--version` | — | コンパイラのバージョン（`tsuzuri 0.1.0`）を標準出力に表示して終了 |
 | `--` | — | これ以降の引数をすべてオプションではなくファイル・ディレクトリパスとして解釈 |
-| `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
+| `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル（`--winmd`・`--objc` では必須の出力ディレクトリ）、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
 | `--target native\|wasm32\|wasm64\|TRIPLE` | `native` | コード生成ターゲット。`build`・`test`（全ターゲット）、`run`（ネイティブのみ）、`bench`（ホスト同一ターゲットのみ）で有効。`TRIPLE` には対応 5 環境の 9 種のネイティブトリプルを指定可能（[対応プラットフォームとクロスコンパイル](./platforms.md) 参照） |
 | `--emit KIND` | ネイティブは `exe`、WASM は `wasm` | `build` 専用。`exe`・`object`・`llvm`・`header`・`wasm`・`wgsl`・`wgsl-relaxed`・`spirv`・`spirv-relaxed`・`shared`・`bitcode`・`bindings-js`・`bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift`・`app` の 17 種から選択 |
 | `--subsystem console\|windows` | `[windows]` の設定、未設定時は `console` | Windows ネイティブ実行ファイル（`build --emit exe` および `run`）の PE サブシステム。`windows` はコンソールウィンドウを生成しない。非 Windows ターゲットや `exe` 以外での指定は `E2000` |
@@ -113,6 +113,10 @@
 | `fix` | `--dry-run` | ファイルを書き換えず統一差分（unified diff）または計画のみを出力 |
 | `fix` | `--from YEAR` | `--edition YEAR` によるエディション移行時の移行元エディションを指定 |
 | `bindgen` | `--include-dir DIR` | Clang のヘッダー探索パスを追加（繰り返し可） |
+| `bindgen` | `--winmd FILE` | C ヘッダーの代わりに Win32 のメタデータ（`.winmd`）から生成する（`--api` と `-o DIR` が必須） |
+| `bindgen` | `--objc` | C ヘッダーの代わりに macOS SDK の framework のヘッダーから Objective-C の宣言を生成する（macOS のホストだけ。`--framework`・`--api`・`-o DIR` が必須、`-F DIR` で framework の探索ディレクトリを追加）。[Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) |
+| `bindgen` | `--api LIST` | `--winmd`・`--objc` で生成する API の一覧のファイル（1 行に 1 項目） |
+| `bindgen` | `--min-version X.Y` | `--objc` の弱い import（`@weak`）の判定と Clang のターゲットに使う macOS の最低の版（12.0 以上。既定は `MACOSX_DEPLOYMENT_TARGET`、無ければ `12.0`） |
 | `bindgen` | `--buffer F:P:L` | C 関数 `F` のポインタ引数 `P` と直後の長さ引数 `L` を `ref [T]` に統合（繰り返し可） |
 | `bindgen` | `--consume F:P` | C 関数 `F` の不透明ハンドル引数 `P` を借用ではなく所有権ムーブに変更（繰り返し可） |
 | `bindgen` | `--nonnull F:T` | C 関数 `F` の引数または `return` を `Maybe` ではなく非 Null 型として生成（繰り返し可） |
@@ -192,7 +196,7 @@ tsuzuri build app -o app --profile-use target/prof
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
 | `TSUZURI_THREADS` | 利用可能コア数（最大 `8`） | コンパイラ自身の構文解析・型検査・所有権検査の並列スレッド数上限（`1`〜`32` の整数）。`1` でシングルスレッド実行。範囲外や非整数は `E2000`（終了コード `2`）。出力や診断順序はスレッド数に依存しない |
-| `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降） |
+| `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降）。`bindgen --objc` は、未設定なら `xcrun --find clang`（SDK と組の Command Line Tools か Xcode の Clang）を使う |
 | `TSUZURI_WASM_LD` | `wasm-ld` | WebAssembly モジュールのリンクに使用する LLD |
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
 | `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない。macOS の `run -g -O0` ではトラップのバックトレースを解決するときだけ実行される） |
