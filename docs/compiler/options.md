@@ -229,7 +229,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_TRAP_REPORT` | 生成バイナリ（`--trap-info`） | 空でないファイルパスが設定されていると、トラップ発生時に `tz-trap/1 ...` 形式のスタックトレース行を追記 |
 | `TSUZURI_MAXPROCS` | 生成バイナリ（ネイティブ） | tzroutine スケジューラおよび `Parallel.*` が使用する論理プロセッサ数 `P` を指定 |
 | `TSUZURI_CPU_FORCE` | 生成バイナリ（`@cpu` 使用時） | 実行時 CPU ディスパッチの選択版をテスト用に固定（`baseline`・`sse4.2`・`avx2`・`avx512`・`sve`・`sve2`） |
-| `TSUZURI_WEBGPU_LIBRARY` / `TSUZURI_VULKAN_LIBRARY` | 生成バイナリ（`Gpu` 使用時） | 実行時に動的ロードする `wgpu-native` または Vulkan ローダーライブラリの絶対パス（空文字列で該当バックエンドを無効化） |
+| `TSUZURI_WEBGPU_LIBRARY` / `TSUZURI_VULKAN_LIBRARY` | 生成バイナリ（`Gpu` 使用時） | 実行時に動的ロードする `wgpu-native` または Vulkan ローダーライブラリの絶対パス（空文字列で該当バックエンドを無効化）。未設定なら、macOS では `.app` の `Contents/Frameworks`、次に Homebrew の場所を探す |
 | `TSUZURI_GPU_DEBUG` / `TSUZURI_GPU_AUTO_MIN_WORK` | 生成バイナリ（`Gpu` 使用時） | GPU デバイス選択・ディスパッチの標準エラーログ出力、および `Gpu.Auto` が Vulkan を選ぶ最小仕事量閾値の上書き |
 
 ### 整数範囲証明フラグ（`TSUZURI_RANGE_FLAGS`）
