@@ -207,6 +207,7 @@ middle[0] + middle[1] + middle[2]
 | `Array.swap_in` | `i64 -> i64 -> ref mut ['a..] -> unit` | 2箇所の要素をインプレースで交換する |
 | `Array.sort_in_place` | `Ord<'a> => ref mut ['a..] -> unit` | 追加バッファなしで安定ソートする |
 | `Array.split_at_mut` | `i64 -> ref mut ['a..] -> (ref mut ['a..] * ref mut ['a..])` | 重ならない前半・後半2つの可変スライスへ分割する |
+| `Array.prefetch_write` | `i64 -> ref mut ['a..] -> unit` | 指定位置の要素を書き込み用にキャッシュへ先読みするヒント（範囲外は何もしない） |
 
 ```tsuzuri run=130
 let mut data = [4, 1, 3, 2]

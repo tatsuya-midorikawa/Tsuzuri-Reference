@@ -7,7 +7,7 @@
 ## 要点
 
 - 型は `[T]`（別名 `Array<T>`）です。コンパイル時定数長のインライン固定長配列 `[T; N]` とは別の型であり、`Array` という識別子は予約されています（再定義は `E1001`）。
-- F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新・高精度浮動小数点集計を備えています（`std/Array.tz` 公開155関数およびコンパイラ組み込み関数）。
+- F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新・高精度浮動小数点集計・キャッシュの先読みのヒントを備えています（`std/Array.tz` 公開155関数およびコンパイラ組み込み関数）。
 - すべての関数で**操作対象の配列が最後の引数**に統一されているため、`xs |> Array.filter p |> Array.map f` や `Array.sort >> Array.rev` のように自在に合成できます。
 - Edition 2028 では、半開区間スライス `ref xs[a..<b]`、閉区間スライス `ref xs[a..=b]`（および `ref xs[a..b]`）、開境界 `<..` / `<..<`、末尾相対インデックス `^k`（`^0` が末尾要素）をサポートします。
 - Edition 2027 以降では、`map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` のコールバックは要素の読み取りビューを受け取るため、非 `Copy` 型の要素もそのまま処理できます。
@@ -126,6 +126,29 @@ $"target={target} sorted={words}"
 
 元の配列を変更せず更新後の新しい配列を得るには、`Array.update_at`・`Array.update`・`Array.swap`・`Array.insert_at`・`Array.remove_at` を使用します。`update_at`・`update`・`swap` は所有配列を受け取り、呼び出し後に元の局所変数が使われないことをコンパイラが確認できた場合は内部バッファをコピーなしで再利用します。
 
+### キャッシュの先読みのヒント `prefetch_read`・`prefetch_write`
+
+`Array.prefetch_read index values`（`i64 -> ref ['a] -> unit`）と `Array.prefetch_write index slice`（`i64 -> ref mut ['a..] -> unit`）は、添字の要素を含むキャッシュラインを、後の読み取り・書き込みに備えて先に読み込むよう CPU に伝えるコンパイラ組み込み関数です。ハッシュ表のバケットや探索の次の位置のように、先に分かっている添字をランダムに参照する処理で、メモリの待ち時間を隠すために使います。
+
+- 観測できる効果はありません。結果・トラップ・確保は先読みの有無で変わらず、計算量は $O(1)$ です。
+- 範囲外の添字（負の値、`length` 以上、空の配列）はトラップせず、何もしません。範囲内のときだけ要素のアドレスを作ります。
+- ネイティブの全ターゲットでは、最適化の水準に依らず LLVM の `llvm.prefetch`（局所性 3、データキャッシュ。C の `__builtin_prefetch` の既定と同じ）になり、AArch64 では `prfm pldl1keep`（読み取り）・`prfm pstl1keep`（書き込み）、x86-64 では `prefetcht0` になります。WebAssembly と `--backend fast` には先読みの命令がないので、引数を評価するだけです。
+- 効果を持たないので、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` の関数から呼べます。`pure def` からは `prefetch_read` を呼べます（`pure def` は排他参照を受け取れないので、`prefetch_write` は呼べません）。
+- 局所性（キャッシュの階層）を選ぶ形と、任意のアドレスの先読みはありません。効果は CPU・データの大きさ・ループの内容に依存し、ハードウェアの先読みや命令の並べ替えで待ち時間が隠れている処理では速くなりません。計測してから使います。
+
+```tsuzuri run=total%3D4950%20counts%3D%5B0%2C%200%2C%200%2C%201%5D
+let table = Array.init 100 (\i -> i)
+let mut total = 0
+for i in 0 ..< table.length do
+    Array.prefetch_read (i + 8) (ref table)
+    total = total + table[i]
+let mut counts = Array.create 4 0
+Array.prefetch_write 3 counts
+Array.write 3 1 counts
+Array.prefetch_write (-1) counts
+$"total={total} counts={counts}"
+```
+
 ## 引数の順序と F# `Array` モジュールとの対応
 
 ### 引数の順序
@@ -175,7 +198,7 @@ $"lengths={lengths} long_count={long_count} has_fig={has_fig}"
 
 ## 公開関数一覧
 
-以下の表は `std/Array.tz` の全155公開関数に加え、コンパイラ組み込み関数（`Array.update`、`Array.swap`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.concat`、`Array.to_list`、`FixedArray.init`、および `_owned` 入口）を機能別に網羅しています。
+以下の表は `std/Array.tz` の全155公開関数に加え、コンパイラ組み込み関数（`Array.update`、`Array.swap`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write`、`Array.concat`、`Array.to_list`、`FixedArray.init`、および `_owned` 入口）を機能別に網羅しています。
 
 ### 長さ・要素取得
 
@@ -193,6 +216,8 @@ $"lengths={lengths} long_count={long_count} has_fig={has_fig}"
 | `Array.try_last` | `Copy<'a> => ref ['a] -> Maybe<'a>` | 末尾要素を `Some` で返し、空配列なら `None` を返す |
 | `Array.exactly_one` | `Copy<'a> => ref ['a] -> 'a` | 長さが `1` のときその要素を返す（それ以外はトラップ） |
 | `Array.try_exactly_one` | `Copy<'a> => ref ['a] -> Maybe<'a>` | 長さが `1` なら `Some`、それ以外は `None` を返す |
+| `Array.prefetch_read` | `i64 -> ref ['a] -> unit` | 指定位置の要素を読み取り用にキャッシュへ先読みするヒント（範囲外は何もしない。組み込み） |
+| `Array.prefetch_write` | `i64 -> ref mut ['a..] -> unit` | 指定位置の要素を書き込み用にキャッシュへ先読みするヒント（範囲外は何もしない。組み込み） |
 
 ### 生成・コレクション間変換
 
@@ -386,7 +411,7 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 
 ## 計算量
 
-以下の表は `std/Array.tz` の構造化タグ `@complexity` から自動生成された各関数の時間計算量です。`n` は主入力の要素数、`m` は副入力の要素数、`k` は出力要素数（または指定個数）を表し、コールバック・比較・ハッシュ・1要素コピーを $O(1)$ として換算しています。また構文・組み込み操作の `xs[i]`、`xs.length`、`ref xs[a..<b]`、`Array.write`、`Array.swap_in`、`Array.split_at_mut` はいずれも $O(1)$、`Array.concat`・`Array.to_list` は $O(k)$ / $O(n)$ です。
+以下の表は `std/Array.tz` の構造化タグ `@complexity` から自動生成された各関数の時間計算量です。`n` は主入力の要素数、`m` は副入力の要素数、`k` は出力要素数（または指定個数）を表し、コールバック・比較・ハッシュ・1要素コピーを $O(1)$ として換算しています。また構文・組み込み操作の `xs[i]`、`xs.length`、`ref xs[a..<b]`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write` はいずれも $O(1)$、`Array.concat`・`Array.to_list` は $O(k)$ / $O(n)$ です。
 
 <!-- generated:complexity:Array -->
 | 関数 | 計算量 | 導入版 | 関連 |
