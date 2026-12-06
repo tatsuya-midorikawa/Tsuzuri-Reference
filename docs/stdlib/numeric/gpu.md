@@ -164,7 +164,7 @@ def main :: unit -> i32 = \() ->
 - **待ち**: 提示の方式は FIFO です。`Gpu.present` は drawable が空くまで（最大でおよそ 1 フレーム）待ち、画素の写しが終わってから提示します。
 - **提示できないとき**: surface が古くなった、失われた、時間切れ、または layer の大きさと合わない（suboptimal）ときは `Result.Error Gpu.Unavailable` です。`Gpu.resize` で新しい大きさにしてから、提示し直します。MoltenVK は、layer の `bounds` と `contentsScale` から求めた大きさが surface と違うと suboptimal を返します（その画素は提示されます）。ビューの大きさが変わったら、layer と surface の両方の大きさを合わせてください。デバイスの喪失はトラップします。
 - **契約**: `layer` が CAMetalLayer でない（実行時に確かめます）、大きさが 1 未満のときはトラップします。どちらの辺も 65,536 画素を超える大きさと、デバイスの上限を超える大きさは `Result.Error Gpu.Unavailable` です。surface は、生きている間 `layer` の参照を 1 つ持ちます。
-- **破棄**: `Gpu.Surface` を破棄すると、ランタイムの surface を解放し、layer の参照を返します。この `Drop` は予約モジュール名 `GpuSurface` の std モジュールにあり、ソースに `Gpu.surface`・`Gpu.Surface`・`Gpu.resize`・`Gpu.present` のどれかが現れたプログラムだけが読み込みます（`Gpu` は常に読み込むモジュールなので、ほかのプログラムに破棄を持たせないためです）。
+- **破棄**: `Gpu.Surface` を破棄すると、ランタイムの surface を解放し、layer の参照を返します。この `Drop` は予約モジュール名 `GpuSurface` の std モジュールにあり、ソースに `Gpu.surface`・`Gpu.resize`・`Gpu.present` か型の名前 `Surface`（修飾の有無を問わない）が現れたプログラムだけが読み込みます（`Gpu` は常に読み込むモジュールなので、ほかのプログラムに破棄を持たせないためです）。
 - **スレッド**: `Gpu.Surface` は所有の値で、tzroutine へ移せますが（Send）、共有はできません（Sync でなく、共有の借用もほかのスレッドへ渡せません）。layer を作ってビューに付けるのは AppKit のコードで、メインスレッドで行います（[MainThread](../sync/mainthread.md)）。
 - **費用**: 1 回の提示で `width * height * 4` byte をホストから GPU へ写します。`Gpu.Buffer` はホストのメモリにあるので、Gpu で計算した画素は、計算の読み戻しと提示の書き込みで 2 回境界を越えます。性能は測っていません。
 - **target**: `tsuzuri check` はどの target でも受け入れます。`build`・`run` は macOS（`aarch64-apple-darwin`）だけで、ほかの native の target は `E2002` `platform_unsupported_api`、WebAssembly は `E2000` `wasm_gpu_surface_unsupported` です。layer を作る Objective-C のコードは、それより先に `E1008` になります。
