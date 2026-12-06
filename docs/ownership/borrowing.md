@@ -205,6 +205,7 @@ middle[0] + middle[1] + middle[2]
 | --- | --- | --- |
 | `Array.write` | `i64 -> 'a -> ref mut ['a..] -> unit` | 指定位置の要素を置換し、古い要素を破棄する（範囲外はトラップ） |
 | `Array.swap_in` | `i64 -> i64 -> ref mut ['a..] -> unit` | 2箇所の要素をインプレースで交換する |
+| `Array.copy_within` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref mut ['a..] -> unit` | 同じスライスの中で範囲を複写する（範囲は重なってよい。範囲外はトラップ） |
 | `Array.sort_in_place` | `Ord<'a> => ref mut ['a..] -> unit` | 追加バッファなしで安定ソートする |
 | `Array.split_at_mut` | `i64 -> ref mut ['a..] -> (ref mut ['a..] * ref mut ['a..])` | 重ならない前半・後半2つの可変スライスへ分割する |
 | `Array.prefetch_write` | `i64 -> ref mut ['a..] -> unit` | 指定位置の要素を書き込み用にキャッシュへ先読みするヒント（範囲外は何もしない） |

@@ -7,7 +7,7 @@
 ## 要点
 
 - 型は `[T]`（別名 `Array<T>`）です。コンパイル時定数長のインライン固定長配列 `[T; N]` とは別の型であり、`Array` という識別子は予約されています（再定義は `E1001`）。
-- F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新・高精度浮動小数点集計・キャッシュの先読みのヒントを備えています（`std/Array.tz` 公開155関数およびコンパイラ組み込み関数）。
+- F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新（同じ配列の中の複写 `copy_within` を含む）・高精度浮動小数点集計・キャッシュの先読みのヒントを備えています（`std/Array.tz` 公開156関数およびコンパイラ組み込み関数）。
 - すべての関数で**操作対象の配列が最後の引数**に統一されているため、`xs |> Array.filter p |> Array.map f` や `Array.sort >> Array.rev` のように自在に合成できます。
 - Edition 2028 では、半開区間スライス `ref xs[a..<b]`、閉区間スライス `ref xs[a..=b]`（および `ref xs[a..b]`）、開境界 `<..` / `<..<`、末尾相対インデックス `^k`（`^0` が末尾要素）をサポートします。
 - Edition 2027 以降では、`map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` のコールバックは要素の読み取りビューを受け取るため、非 `Copy` 型の要素もそのまま処理できます。
@@ -126,6 +126,27 @@ $"target={target} sorted={words}"
 
 元の配列を変更せず更新後の新しい配列を得るには、`Array.update_at`・`Array.update`・`Array.swap`・`Array.insert_at`・`Array.remove_at` を使用します。`update_at`・`update`・`swap` は所有配列を受け取り、呼び出し後に元の局所変数が使われないことをコンパイラが確認できた場合は内部バッファをコピーなしで再利用します。
 
+### 同じ配列の中の複写 `copy_within` とまとめての書き込み
+
+`Array.copy_within source_index target_index count slice`（`Copy<'a> => i64 -> i64 -> i64 -> ref mut ['a..] -> unit`）は、同じ排他スライスの中で、`source_index` からの `count` 要素を `target_index` からの位置へ複写します。`Array.blit` は複写元を共有借用で、複写先を排他スライスで受け取るので、同じ配列を両方に渡すと `E1014` になります。同じ配列の中で写すときは `copy_within` を使います。
+
+- 2 つの範囲は重なってもかまいません。結果は、複写元の範囲を先にすべて読んでから書き込んだものと同じです（C の `memmove`、Rust の `copy_within`、.NET の 1 つの配列での `Array.Copy` と同じ意味）。
+- 添字の順は `Array.blit` と同じ（複写元、複写先、個数）で、排他スライスが最後です。
+- `count >= 0`、両方の添字が 0 以上、`source_index <= length - count`、`target_index <= length - count` のどれかが偽なら、要素を書き換える前に範囲外（`index out of bounds`）でトラップします。`Array.blit`・`Array.fill` の範囲の違反は、従来どおり `assert` のトラップ（`assertion failed`）です。
+- 書き込みながら複写元を繰り返す LZ77 の一致の展開（重なった範囲を前から 1 要素ずつ写した結果）は `memmove` と意味が異なるので、`copy_within` では行いません。
+
+要素型が何も所有せず借用も持たない `Copy` 型（整数・浮動小数点数・`bool`・文字と、それらだけからなるレコード・タプル・固定長配列など）では、`Array.blit`・`Array.copy_within`・`Array.fill` は範囲を 1 回だけ検査し、要素ごとの呼び出しや境界検査なしにまとめて書き込みます。`blit` は LLVM の `llvm.memcpy`、`copy_within` は `llvm.memmove`、`fill` は 1 バイトの要素とビットがすべて 0 の数値（浮動小数点数はビットで判定するので `-0.0` は含みません）を `llvm.memset` で、それ以外の値を格納のループで書き込みます。最適化の水準（`-O0` を含む）に依らずこの経路を通り、WebAssembly では bulk-memory の `memory.copy`・`memory.fill` になります。配列・関数・借用などを含む要素型は、要素を 1 つずつ複製して書き込み、置き換えた要素を破棄します（`copy_within` は複写元を書き換える前に読む向きで進みます）。結果と計算量 $O(n)$ はどちらでも同じです。この経路の内部の組み込み `Array.__blit`・`Array.__fill`・`Array.__copy_within` は、std の `Array` モジュールの外からは呼べません（`E1022`）。
+
+```tsuzuri run=right%3D%5B1%2C%201%2C%202%2C%203%2C%205%5D%20left%3D%5B2%2C%203%2C%204%2C%204%2C%205%5D%20rows%3D%5B%5B1%5D%2C%20%5B1%5D%2C%20%5B2%2C%202%5D%5D
+let mut right = [1, 2, 3, 4, 5]
+Array.copy_within 0 1 3 right
+let mut left = [1, 2, 3, 4, 5]
+Array.copy_within 1 0 3 left
+let mut rows = [[1], [2, 2], [3]]
+Array.copy_within 0 1 2 rows
+$"right={right} left={left} rows={rows}"
+```
+
 ### キャッシュの先読みのヒント `prefetch_read`・`prefetch_write`
 
 `Array.prefetch_read index values`（`i64 -> ref ['a] -> unit`）と `Array.prefetch_write index slice`（`i64 -> ref mut ['a..] -> unit`）は、添字の要素を含むキャッシュラインを、後の読み取り・書き込みに備えて先に読み込むよう CPU に伝えるコンパイラ組み込み関数です。ハッシュ表のバケットや探索の次の位置のように、先に分かっている添字をランダムに参照する処理で、メモリの待ち時間を隠すために使います。
@@ -167,6 +188,8 @@ $"total={total} counts={counts}"
 | `scan_back` | `Array.scan_back folder state array` | `Array.scanBack folder array state` |
 | `map_fold_back` | `Array.map_fold_back mapping state array` | `Array.mapFoldBack mapping array state` |
 
+F# にない `copy_within` も同じ規則で、`Array.copy_within source_index target_index count slice` と、`blit` と同じ順の添字のあとに排他スライスを最後に取ります（`ref mut values |> Array.copy_within 0 1 3`）。
+
 ```tsuzuri run=top%3D%5B9%2C%204%5D%20folded%3D321
 let sort_down = Array.sort >> Array.rev
 let top = [4, 9, 1] |> sort_down |> Array.take 2
@@ -198,7 +221,7 @@ $"lengths={lengths} long_count={long_count} has_fig={has_fig}"
 
 ## 公開関数一覧
 
-以下の表は `std/Array.tz` の全155公開関数に加え、コンパイラ組み込み関数（`Array.update`、`Array.swap`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write`、`Array.concat`、`Array.to_list`、`FixedArray.init`、および `_owned` 入口）を機能別に網羅しています。
+以下の表は `std/Array.tz` の全156公開関数に加え、コンパイラ組み込み関数（`Array.update`、`Array.swap`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write`、`Array.concat`、`Array.to_list`、`FixedArray.init`、および `_owned` 入口）を機能別に網羅しています。
 
 ### 長さ・要素取得
 
@@ -391,6 +414,7 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 | `Array.write` | `i64 -> 'a -> ref mut ['a..] -> unit` | 排他スライスの指定位置を上書きする（組み込み） |
 | `Array.fill` | `Copy<'a> => own i64 -> own i64 -> own 'a -> ref mut ['a..] -> unit` | 排他スライスの `start` から `count` 個を同値で埋める |
 | `Array.blit` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref ['a] -> ref mut ['a..] -> unit` | `source` の部分範囲を排他スライスへ複写する |
+| `Array.copy_within` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref mut ['a..] -> unit` | 排他スライスの部分範囲を同じスライスの中へ複写する（範囲は重なってよい。`memmove` と同じ意味） |
 | `Array.swap_in` | `i64 -> i64 -> ref mut ['a..] -> unit` | 排他スライス内の2位置をその場で入れ替える（組み込み） |
 | `Array.split_at_mut` | `i64 -> ref mut ['a..] -> (ref mut ['a..] * ref mut ['a..])` | 排他スライスを指定位置で2つに分割する（組み込み） |
 | `Array.random_shuffle_in_place_by` | `own (unit -> f64) -> ref mut ['a..] -> unit` | 乱数関数で排他スライスをその場で Fisher-Yates シャッフルする |
@@ -534,7 +558,8 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 | `Array.update_at` | $O(1)$ | - | - |
 | `Array.set` | $O(1)$ | - | - |
 | `Array.fill` | $O(n)$ | - | - |
-| `Array.blit` | $O(n)$ | - | - |
+| `Array.blit` | $O(n)$ | - | `Array.copy_within` |
+| `Array.copy_within` | $O(n)$ | 0.1.0 | `Array.blit` |
 | `Array.of_list` | $O(n)$ | - | - |
 | `Array.of_seq` | $O(n)$ | - | - |
 | `Array.to_seq` | $O(1)$ | - | `Array.to_seqr` |
