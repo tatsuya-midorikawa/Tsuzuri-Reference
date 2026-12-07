@@ -61,7 +61,7 @@ flowchart TD
 | `tsuzuri repl` | 宣言・束縛・式を 1 入力ずつ検査・実行する対話型評価環境 |
 | `tsuzuri script` | 任意の単一ファイルを引数付きで実行（`#!` shebang 対応） |
 | `tsuzuri watch` | 読み込んだソースやマニフェストの変更を監視し `check`・`build`・`test` を再実行 |
-| `tsuzuri serve` | 単一プロジェクト向けの常駐ビルドサーバーを起動・状態確認・停止（macOS / Linux） |
+| `tsuzuri serve` | 単一プロジェクト向けの常駐ビルドサーバーを起動・状態確認・停止（macOS / Linux / Windows） |
 | `tsuzuri kg` | プロジェクトの知識グラフ（`target/tz/kg`）の構築・検証・削除・出力・照会・影響分析・図表生成 |
 | `tsuzuri find` | 型シグネチャから標準ライブラリやプロジェクトの関数・定数・構築子を検索 |
 | `tsuzuri explain` | 診断の `kind` またはエラーコード（`E1012` など）の原因と修正例を表示 |
@@ -418,7 +418,7 @@ tsuzuri watch test demo --filter parse
 
 ### `tsuzuri serve`
 
-macOS と Linux において、1 つのプロジェクト専用の常駐ビルドサーバーをフォアグラウンドで起動します（Windows では未対応で `E2000`）。
+macOS・Linux・Windows で、1 つのプロジェクト専用の常駐ビルドサーバーをフォアグラウンドで起動します。
 
 ```sh
 tsuzuri serve demo &
@@ -429,7 +429,7 @@ tsuzuri serve --status demo
 tsuzuri serve --stop demo
 ```
 
-同じコンパイラバイナリ・作業ディレクトリ・関連環境変数（`PATH`、`TSUZURI_*`、SDK・ロケール変数等）で起動された `tsuzuri check` と `tsuzuri build` は、Unix ドメインソケット（既定は macOS で `$HOME/Library/Caches/tsuzuri/server`、Linux で `$XDG_RUNTIME_DIR/tsuzuri` 配下の権限 `0700` ディレクトリ。`TSUZURI_SERVER_DIR` で変更可）を通じてサーバーに実行を委譲します。サーバーは読み込んだソースとダイジェストをメモリに保持して起動・ロード負荷を省き、単独実行時とバイト単位で同一の出力・成果物・終了コードを返します。サーバーが起動していない場合や環境不一致で拒否された場合は、クライアントが警告を出さず透過的に自プロセスで実行します（`--no-server` で最初から自プロセス実行を強制できます）。`--idle-timeout SECONDS`（1〜86,400、既定 1,800 秒）の間リクエストがなければ自動終了します。
+同じコンパイラバイナリ・作業ディレクトリ・関連環境変数（`PATH`、`TSUZURI_*`、SDK・ロケール変数等）で起動された `tsuzuri check` と `tsuzuri build` は、サーバーに実行を委譲します。macOS と Linux では Unix ドメインソケット（既定は macOS で `$HOME/Library/Caches/tsuzuri/server`、Linux で `$XDG_RUNTIME_DIR/tsuzuri` 配下の権限 `0700` ディレクトリ）を使います。Windows ではループバック TCP（`127.0.0.1` の空きポート）を使い、ポートと 256 ビットの認証トークンを、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ（既定は `%LOCALAPPDATA%\tsuzuri\server`）のファイルに記録して、要求ごとにトークンを照合します（それ以外のユーザーやグループにも許可したディレクトリは拒否します）。どちらの場所も `TSUZURI_SERVER_DIR` で変えられます。サーバーは読み込んだソースとダイジェストをメモリに保持して起動・ロード負荷を省き、単独実行時とバイト単位で同一の出力・成果物・終了コードを返します。サーバーが起動していない場合や環境不一致で拒否された場合は、クライアントが警告を出さず透過的に自プロセスで実行します（`--no-server` で最初から自プロセス実行を強制できます）。`--idle-timeout SECONDS`（1〜86,400、既定 1,800 秒）の間リクエストがなければ自動終了します。
 
 ## 検索・診断解説・知識グラフ・外部連携コマンド
 

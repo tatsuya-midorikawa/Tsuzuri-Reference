@@ -9,7 +9,7 @@
 - `Domain.run (\() -> 式)` は、計算が正常終了すれば `Result.Ok value` を、トラップが発生すれば `Result.Error failure`（`Domain.Failure` 型）を返します。
 - `Domain.Failure` はトラップ位置 ID（`site`）、トラップ種別番号（`kind`）、および発生箇所付きのメッセージ（`message`）を保持します。
 - 隔離の安全性を保証するため、渡すクロージャは純粋（`pure`）であり、キャプチャする環境と戻り値の双方がプレーンデータ（関数値・`dyn`・`Rc`/`Arc`・extern ハンドル・ユーザー定義 `Drop` を含まない型）でなければなりません（違反時は `E1038`）。
-- 対応環境はシステムアロケータを使用する **macOS および Linux のネイティブビルド**のみです（Windows・WebAssembly・`--freestanding`・カスタムアロケータでは `E1038`）。
+- 対応環境はシステムアロケータを使用する **macOS・Linux・Windows のネイティブビルド**です（WebAssembly・`--freestanding`・カスタムアロケータでは `E1038`、Windows COFF の `--emit object` では `E2002`）。
 - スタックオーバーフローおよび無限ループ（非停止）は隔離対象外です。
 
 ## 型定義と公開関数
@@ -113,7 +113,7 @@ test "out-of-bounds access traps with kind 3" =
 | キャプチャの制限 | `domain_capture_not_plain` | ラムダがキャプチャする値（`ref` を1段剥がした中身を含む）がすべてプレーンデータであること |
 | 本体の純粋性 | `domain_body_not_plain` / `domain_body_not_pure` | 本体およびそこから到達するすべての呼び出し（入れ子の `Domain.run` を含む）が `pure def` と同じ純粋性規則を満たすこと |
 | 戻り値の制限 | `domain_result_not_plain` | 戻り値型 `'a` がプレーンデータであること |
-| ターゲット要件 | `domain_target_unsupported` | システムアロケータを用いるネイティブ POSIX（macOS / Linux）ビルドであること |
+| ターゲット要件 | `domain_target_unsupported` | システムアロケータを用いるネイティブ（macOS / Linux / Windows）ビルドであること（`--emit llvm` は `--trap-mode return` の併用が必要） |
 
 ここで**プレーンデータ**とは、関数値（クロージャ・関数ポインタ）、型消去オブジェクト `dyn`、参照カウント `Rc` / `Arc`、`extern` ハンドル、およびユーザー定義 `Drop` インスタンスのいずれも含まない型（プリミティブ、文字列、配列、`Vec`、`List`、プレーンなレコード・共用体・タプルなど）を指します。
 
@@ -128,8 +128,9 @@ let b = Domain.run (\() -> { Debug.print "x"; 1 })  // E1038: 本体が副作用
 | ビルド条件 | 挙動 |
 | --- | --- |
 | macOS / Linux ネイティブ + システムアロケータ（`build`, `run`, `script`, `test`, `bench`） | 利用可能（入れ子の `Domain.run` や `--trap-mode return` 境界内での併用にも対応） |
+| Windows ネイティブ + システムアロケータ（実行ファイル・`--emit shared` の DLL・`run`・`test`） | 利用可能（COFF の `--emit object` は、`Domain.Failure.message` が参照する C ランタイムを埋め込めないため `E2002`） |
 | `--emit llvm` | `--trap-mode return` の併用が必要（リンク時にホスト側でランタイムの `trap.c` を組み込む） |
-| Windows ネイティブ、`wasm32` / `wasm64`、`--freestanding`、`--allocator host` / `counting` / `small`、`bench --allocs`、`Alloc` モジュール併用テスト | `E1038`（コンパイル時拒否） |
+| `wasm32` / `wasm64`、`--freestanding`、`--allocator host` / `counting` / `small`、`bench --allocs`、`Alloc` モジュール併用テスト | `E1038`（コンパイル時拒否） |
 | `extern` 関数へコールバックを渡すプログラム | `E2000`（ホストスタックフレームを跨ぐ非局所ジャンプを防止するため併用不可） |
 
 `Domain.run` を含むプログラムは追跡付きヒープを用いて動作します。
