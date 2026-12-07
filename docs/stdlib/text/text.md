@@ -106,7 +106,7 @@ $"{Text.length word} {Text.length bytes} {cut_length word 1 3} {cut_length bytes
 一方で、型ごとに意味や要素型が異なる以下の操作は意図的に `Text` から除外されています。
 
 - **`char_count`・`chars`・`decode_at`**: `String.char_count` はコード単位数（$O(1)$）、`Utf8String.char_count` はスカラー数（$O(n)$）であり、要素型も `char` と `utf8char` で異なるため。
-- **生の配列変換・相互変換・整形式検査**: `to_code_units` / `to_bytes`、`String.from_utf8` / `Utf8String.from_string`、`String.is_well_formed` / `to_well_formed` はエンコーディング固有の操作であるため。
+- **生の配列変換・相互変換・整形式検査**: `to_code_units` / `to_bytes`、`Utf8String.as_bytes` / `is_valid` / `from_slice`、`String.from_utf8` / `Utf8String.from_string`、`String.is_well_formed` / `to_well_formed` はエンコーディング固有の操作であるため。
 
 ## 型推論・借用・独自インスタンス実装上の注意
 

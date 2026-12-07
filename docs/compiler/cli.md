@@ -66,7 +66,7 @@ flowchart TD
 | `tsuzuri find` | 型シグネチャから標準ライブラリやプロジェクトの関数・定数・構築子を検索 |
 | `tsuzuri explain` | 診断の `kind` またはエラーコード（`E1012` など）の原因と修正例を表示 |
 | `tsuzuri guide` | AI エージェント向けの言語ガイド・標準ライブラリ索引・`AGENTS.md` / `llms.txt` を出力 |
-| `tsuzuri bindgen` | C ヘッダーファイルを解析し ABI 互換の `extern` モジュールを自動生成 |
+| `tsuzuri bindgen` | C ヘッダーファイルを解析し ABI 互換の `extern` モジュールを自動生成（`--winmd` は Win32 のメタデータ、`--objc` は macOS SDK の Objective-C のヘッダーから） |
 | `tsuzuri lsp` | エディタ連携用の Language Server Protocol サーバーを標準入出力で起動 |
 | `tsuzuri mcp` | AI エージェント連携用の読み取り専用 Model Context Protocol サーバーを起動 |
 | `tsuzuri toolchain` | `tsuzuri toolchain info` でコンパイラが解決した外部ツールのパスと版を表示 |
@@ -501,6 +501,8 @@ tsuzuri bindgen vendor/sample.h -o Sample.tz --include-dir vendor --buffer sampl
 
 ポインタと長さの組をスライス `ref [T]` に束ねる `--buffer`、所有ハンドルの消費を表す `--consume`、非 Null を保証する `--nonnull` を指定できます。ABI 一致を静的に保証できない宣言は推測変換せず、`// skipped` コメントと警告 `W2002` で明示します。詳細は [ネイティブ連携と C ABI](./native-interop.md) を参照してください。
 
+macOS では `tsuzuri bindgen --objc --framework NAME... --api LIST -o DIR [-F DIR]... [--min-version X.Y]` が、手元の SDK の framework のヘッダーから、一覧の API とその閉包を framework ごとのモジュールの `extern class`・`extern category`・`extern protocol`・C の関数・データシンボル・定数・`@c_layout` の record として生成します（SDK もその宣言も Tsuzuri には同梱しません）。詳細は [Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) を参照してください。
+
 ### `tsuzuri lsp` と `tsuzuri mcp`
 
 - **`tsuzuri lsp`**: 標準入出力上で動作する公式 Language Server です。パスやビルドオプションは取りません。未保存バッファの増分反映、複数ルートワークスペースの診断管理、型・ドキュメント・診断解説のホバー表示、定義ジャンプ、参照検索、安全なリネーム、補完・シグネチャヘルプ、検証済みクイックフィックスおよび一括自動修正（`source.fixAll.tsuzuri`）を提供します。
@@ -539,7 +541,7 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 | ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 を鍵とする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB） |
 | `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用） |
 | `bundle/` | 同梱ツールチェーン使用時 | 配布アーカイブ全体の署名（`manifest.json` や `bin/`・`lib/`・`zig/` のメタデータ）に紐づくツールチェーン識別ハッシュの控え |
-| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、および macOS の `build -g --debug-map` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日）。`--debug-map` の実行ファイルは、ここのオブジェクトを debug map で名指してデバッグ情報の置き場として使用 |
+| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、および macOS の `build -g --debug-map`・`test --index N -g -o PATH --debug-map`・`run -g -O0` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日）。`--debug-map` の実行ファイルとテストのランナー（と macOS の `run -g -O0` の実行ファイル）は、ここのオブジェクトを debug map で名指してデバッグ情報の置き場として使用 |
 | `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・エディション・コンパイラ識別子を鍵とする構文解析結果キャッシュと、`check` が使う依存パッケージの要約および知識グラフの依存パッケージの行（上限 1 GiB、未使用 30 日） |
 | `packages/` | `fetch` が書き込み、全コマンドが参照 | 取得済み `git` / `registry` 依存パッケージのストア（容量・期限による自動削除の対象外） |
 | `kg-std/` | `find` / `kg`（標準ライブラリ照会時） | 標準ライブラリの知識グラフキャッシュ（最新 3 世代を保持） |

@@ -125,6 +125,7 @@ $"wide={wide} cpow={cpow} wpow={wpow as i64}"
 - [演算子](../../expressions/operators.md)
 - [エラー処理と例外](../../expressions/error-handling.md)
 - [BigInt](bigint.md)
+- [Bytes](../encoding/bytes.md)（バイト列の位置からのワードの読み書き）
 - [Math](math.md)
 - [Format](../text/format.md)
 - [標準ライブラリの設計規約](../conventions.md)

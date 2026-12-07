@@ -47,7 +47,7 @@ not ok 1 - Main below 100
 
 `Gen<'a>` は不透明レコード（`E1022`）であり、`Gen.map`・`Gen.bind`・`Gen.pair`・`Gen.one_of`・`Gen.element`・`Gen.constant` をパイプラインで組み合わせて任意のドメイン固有データ生成器を構築できます。
 
-- **`Display` を実装しない型の検証**: `Maybe<'a>` や `Result<'a, 'e>` など `Display` インスタンスを持たない型には、表示関数 `ref 'a -> string` を明示する `Gen.check` / `Gen.check_where` を使用します。
+- **`Display` を実装しない型の検証**: `Display` インスタンスを持たない型（関数値や、`Display` を持たないレコードと、それをペイロードに持つ `Maybe`・`Result` など）には、表示関数 `ref 'a -> string` を明示する `Gen.check` / `Gen.check_where` を使用します。
 - **事前条件によるフィルタリング**: `Gen.for_all_where` / `Gen.check_where` は、性質関数が `Maybe.None` を返した入力を破棄し、`Maybe.Some` が規定件数に達するまで試行します（破棄数が有効件数の 9 倍を超えると `property gave up` として失敗します。なお、後段の生成範囲自体を前段の値から絞れる場合は `Gen.bind` を使う方が無駄な破棄が発生しません）。
 
 ```tsuzuri project=prop_comb file=PropComb.tz

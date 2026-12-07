@@ -171,6 +171,7 @@
 - [SyncMap](./stdlib/sync/syncmap.md) — 読み取り中心の並行ワークロードに適したスレッド安全連想マップ
 - [Context](./stdlib/sync/context.md) — キャンセル信号とデッドラインを親子ツリーで伝播するコンテキスト
 - [ErrGroup](./stdlib/sync/errgroup.md) — 複数の `tzroutine` を束ね、最初のエラー発生時にコンテキストを取り消して待機するグループ
+- [Job](./stdlib/sync/job.md) — 新しい `tzroutine` で 1 個の計算を起動し、その単一の結果を 1 回だけ受け取るハンドル
 - [Timer と Ticker](./stdlib/sync/timer.md) — 指定時間後の単発通知タイマーと一定周期のティッカーチャネル
 - [Parallel](./stdlib/sync/parallel.md) — 配列チャンク分割と `Monoid` 還元による決定的なマルチコアデータ並列 API
 
@@ -193,6 +194,7 @@
 - [Cbor](./stdlib/encoding/cbor.md) — RFC 8949 準拠のコンパクトなバイナリ表現 CBOR のエンコード・デコード
 - [TensorCodec](./stdlib/encoding/tensor-codec.md) — NumPy `.npy` / `.npz`・Safetensors・CSV / TSV の純粋シリアライズ変換、DEFLATE 圧縮、型クラス `TensorElement`
 - [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルファイルの読み書きと、コピー不要の読み取り専用メモリマップ `MappedTensor`
+- [Bytes](./stdlib/encoding/bytes.md) — バイト列の任意の位置にある 2・4・8 バイトの符号なし整数の、リトルエンディアン・ビッグエンディアンでの非整列の読み書きと、`Vec<ubyte>` の末尾への追記と、バイト・部分列のベクトル化した検索（`memchr`・`memmem` に相当）
 
 ### テスト・プロパティ検証・ベンチマーク (`docs/stdlib/testing/`)
 

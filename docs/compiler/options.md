@@ -20,7 +20,7 @@
 | `-h`, `--help` | — | コマンド一覧・オプション・環境変数・対応ターゲットトリプルを標準出力に表示して終了（終了コード `0`） |
 | `--version` | — | コンパイラのバージョン（`tsuzuri 0.1.0`）を標準出力に表示して終了 |
 | `--` | — | これ以降の引数をすべてオプションではなくファイル・ディレクトリパスとして解釈 |
-| `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
+| `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル（`--winmd`・`--objc` では必須の出力ディレクトリ）、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
 | `--target native\|wasm32\|wasm64\|TRIPLE` | `native` | コード生成ターゲット。`build`・`test`（全ターゲット）、`run`（ネイティブのみ）、`bench`（ホスト同一ターゲットのみ）で有効。`TRIPLE` には対応 5 環境の 9 種のネイティブトリプルを指定可能（[対応プラットフォームとクロスコンパイル](./platforms.md) 参照） |
 | `--emit KIND` | ネイティブは `exe`、WASM は `wasm` | `build` 専用。`exe`・`object`・`llvm`・`header`・`wasm`・`wgsl`・`wgsl-relaxed`・`spirv`・`spirv-relaxed`・`shared`・`bitcode`・`bindings-js`・`bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift`・`app` の 17 種から選択 |
 | `--subsystem console\|windows` | `[windows]` の設定、未設定時は `console` | Windows ネイティブ実行ファイル（`build --emit exe` および `run`）の PE サブシステム。`windows` はコンソールウィンドウを生成しない。非 Windows ターゲットや `exe` 以外での指定は `E2000` |
@@ -33,11 +33,14 @@
 | `-Os`, `-Oz` | 未指定時は `-O3` | `build`・`run` 専用。コードサイズを優先する LLVM 最適化（`-Oz` はより強くサイズを縮小） |
 | `--cpu generic\|native` | `generic` | `build`・`run`・`repl`・`script` のネイティブコード生成における CPU 命令セット選択。`native` はビルド機の ISA（AVX2 / AVX512-FP16 / SVE 等）を使用する（クロスコンパイル時は使用不可） |
 | `--backend llvm\|fast` | `llvm` | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要） |
-| `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` 専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
+| `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` と、`test --index N -g -o PATH` のランナー専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
 | `--strip` | オフ | `build` のネイティブ `--emit exe` 専用。リンク時にローカルシンボルを除去（`-g` とは併用不可、Windows リンクでは無変更） |
 | `--wasm-opt` | オフ | `build --target wasm32 --emit wasm` 専用。リンク後の `.wasm` に Binaryen の `wasm-opt -Oz` を適用（`-g`・`threads`・`wasm64` とは併用不可） |
 | `--profile-generate DIR` | オフ | `build`（ネイティブ `exe` / `object`、`wasm32` の `wasm`）および `run`（ネイティブ）で PGO 計装バイナリを生成し、正常終了時に `DIR` 配下へ `.profraw` を出力 |
 | `--profile-use PATH` | オフ | `.profdata` ファイルまたは `.profraw` を格納したディレクトリ `PATH` を用いてプロファイル誘導最適化を適用 |
+| `--lto full\|thin` | `full` | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケットに分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする。`-O0`・`--backend fast`・対象外の `--emit`・`--profile-*`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
+| `--cet-compat on\|off` | 対応する Windows x64 MSVC リンカーでは `on`（ほかは付けない） | Windows x64 MSVC の実行ファイル・共有ライブラリ（`build`・`run`・`test`・`bench`）のハードウェア CET シャドウスタック互換フラグ（`/CETCOMPAT`）。適用できないターゲット・出力形式で `on` を明示すると `E2000`（`windows_hardening_unavailable`）。独自のスタック切り替えを行う C のオブジェクトを `--link` するときは `off` |
+| `--cf-guard off\|tables\|checks` | Windows MSVC の実行ファイル・共有ライブラリ・オブジェクト・LLVM IR では `tables`（ほかは付けない） | Windows MSVC ターゲット（`build`・`run`・`test`・`bench`）の Control Flow Guard。`tables` はアドレスを取られた関数の表とリンク時の `/guard:cf` を付け、`checks` は生成コードの関数値・COM vtable の間接呼び出しの前にも検査を入れる。適用できないターゲット・出力形式で `tables`／`checks` を明示すると `E2000`（`windows_hardening_unavailable`） |
 
 ### 診断・警告・エディション・デバッグ・契約検証
 
@@ -113,6 +116,10 @@
 | `fix` | `--dry-run` | ファイルを書き換えず統一差分（unified diff）または計画のみを出力 |
 | `fix` | `--from YEAR` | `--edition YEAR` によるエディション移行時の移行元エディションを指定 |
 | `bindgen` | `--include-dir DIR` | Clang のヘッダー探索パスを追加（繰り返し可） |
+| `bindgen` | `--winmd FILE` | C ヘッダーの代わりに Win32 のメタデータ（`.winmd`）から生成する（`--api` と `-o DIR` が必須） |
+| `bindgen` | `--objc` | C ヘッダーの代わりに macOS SDK の framework のヘッダーから Objective-C の宣言を生成する（macOS のホストだけ。`--framework`・`--api`・`-o DIR` が必須、`-F DIR` で framework の探索ディレクトリを追加）。[Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) |
+| `bindgen` | `--api LIST` | `--winmd`・`--objc` で生成する API の一覧のファイル（1 行に 1 項目） |
+| `bindgen` | `--min-version X.Y` | `--objc` の弱い import（`@weak`）の判定と Clang のターゲットに使う macOS の最低の版（12.0 以上。既定は `MACOSX_DEPLOYMENT_TARGET`、無ければ `12.0`） |
 | `bindgen` | `--buffer F:P:L` | C 関数 `F` のポインタ引数 `P` と直後の長さ引数 `L` を `ref [T]` に統合（繰り返し可） |
 | `bindgen` | `--consume F:P` | C 関数 `F` の不透明ハンドル引数 `P` を借用ではなく所有権ムーブに変更（繰り返し可） |
 | `bindgen` | `--nonnull F:T` | C 関数 `F` の引数または `return` を `Maybe` ではなく非 Null 型として生成（繰り返し可） |
@@ -181,7 +188,7 @@ tsuzuri build app -o app --profile-use target/prof
 - **`counting`**: 確保回数・解放回数・現在バイト数・ピークバイト数を記録し、標準モジュール `Alloc` や C ABI の `tsuzuri_alloc_stats` から参照できるようにします（`test` では `Alloc` を使うテストで自動有効化されます）。
 - **`small`**: ネイティブ 64-bit ターゲット（`build` 専用）において、512 バイト以下の小規模確保を 16 バイト刻み・32 区分のスレッドローカルサイズクラスから高速に割り当て、それを超えるブロックのみ `malloc` に委譲します。
 
-`--freestanding` は C 標準ライブラリを必要としない組み込み・カーネル・ホスト統合向けのネイティブ `object`・`llvm`・`header` 出力モードです。`--allocator host` の併用が必須であり、標準入出力・OS API・`Net`・tzroutine・`Parallel`・`Debug` に到達するコードは `E2000` で拒否されます。
+`--freestanding` は C 標準ライブラリを必要としない組み込み・カーネル・ホスト統合向けのネイティブ `object`・`llvm`・`header` 出力モードです。`--allocator host` の併用が必須であり、標準入出力・OS API・`Net`・tzroutine・`Parallel`・`Debug` に到達するコードは `E2000` で拒否されます。生成コードが参照する C の関数は、freestanding な C 環境が提供する `memcpy`・`memmove`・`memset`・`memcmp`（Linux では、LLVM が結果を 0 との等否だけに使う `memcmp` を同じ意味の `bcmp` に置き換えることがあります）だけです。
 
 ## 環境変数リファレンス
 
@@ -192,10 +199,10 @@ tsuzuri build app -o app --profile-use target/prof
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
 | `TSUZURI_THREADS` | 利用可能コア数（最大 `8`） | コンパイラ自身の構文解析・型検査・所有権検査の並列スレッド数上限（`1`〜`32` の整数）。`1` でシングルスレッド実行。範囲外や非整数は `E2000`（終了コード `2`）。出力や診断順序はスレッド数に依存しない |
-| `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降） |
+| `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降）。`bindgen --objc` は、未設定なら `xcrun --find clang`（SDK と組の Command Line Tools か Xcode の Clang）を使う |
 | `TSUZURI_WASM_LD` | `wasm-ld` | WebAssembly モジュールのリンクに使用する LLD |
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
-| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない） |
+| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない。macOS の `run -g -O0` ではトラップのバックトレースを解決するときだけ実行される） |
 | `TSUZURI_WASM_OPT` | `wasm-opt` | `--wasm-opt` 指定時に起動する Binaryen の実行ファイルパス（この変数を設定しただけでは実行されない） |
 | `TSUZURI_RC` | 同梱ツールチェーンの `zig rc`、Clang の隣か `PATH` の `llvm-rc`、`PATH` の `rc.exe` の順 | Windows ターゲットの `[windows]` の `.rc` リソースをコンパイルするリソースコンパイラ |
 | `TSUZURI_CODESIGN` | `codesign` | `--emit app` のバンドルの署名と、`tsuzuri notarize` の署名の検査に使う `codesign`（変数 → 配布物の `bin/` → `PATH`。ビルドキャッシュのキーには入らない） |
@@ -225,7 +232,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_TRAP_REPORT` | 生成バイナリ（`--trap-info`） | 空でないファイルパスが設定されていると、トラップ発生時に `tz-trap/1 ...` 形式のスタックトレース行を追記 |
 | `TSUZURI_MAXPROCS` | 生成バイナリ（ネイティブ） | tzroutine スケジューラおよび `Parallel.*` が使用する論理プロセッサ数 `P` を指定 |
 | `TSUZURI_CPU_FORCE` | 生成バイナリ（`@cpu` 使用時） | 実行時 CPU ディスパッチの選択版をテスト用に固定（`baseline`・`sse4.2`・`avx2`・`avx512`・`sve`・`sve2`） |
-| `TSUZURI_WEBGPU_LIBRARY` / `TSUZURI_VULKAN_LIBRARY` | 生成バイナリ（`Gpu` 使用時） | 実行時に動的ロードする `wgpu-native` または Vulkan ローダーライブラリの絶対パス（空文字列で該当バックエンドを無効化） |
+| `TSUZURI_WEBGPU_LIBRARY` / `TSUZURI_VULKAN_LIBRARY` | 生成バイナリ（`Gpu` 使用時） | 実行時に動的ロードする `wgpu-native` または Vulkan ローダーライブラリの絶対パス（空文字列で該当バックエンドを無効化）。未設定なら、macOS では `.app` の `Contents/Frameworks`、次に Homebrew の場所を探す |
 | `TSUZURI_GPU_DEBUG` / `TSUZURI_GPU_AUTO_MIN_WORK` | 生成バイナリ（`Gpu` 使用時） | GPU デバイス選択・ディスパッチの標準エラーログ出力、および `Gpu.Auto` が Vulkan を選ぶ最小仕事量閾値の上書き |
 
 ### 整数範囲証明フラグ（`TSUZURI_RANGE_FLAGS`）

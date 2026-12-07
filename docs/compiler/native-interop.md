@@ -8,7 +8,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 - 公開 ABI はスカラー数値・`bool`・`unit` 戻り値・借用スライス・所有バッファ・文字列・スカラーレコード・`@c_layout` 構造体・不透明ハンドル（`extern type`）・静的コールバックをサポートします。ホストへ返却された所有バッファは `tsuzuri_free` で 1 回だけ解放します。
 - `extern type` にはムーブ専用の所有ハンドル、`copy`（非所有識別子）、`local`（OS スレッド拘束ハンドル）、`main`（メインスレッド専用ハンドル）の 4 種があり、ネイティブでは `Maybe<Handle>` のゼロコスト NULL ニッチ表現や `ref mut`・`@count`・`ZString`・`extern view` を利用できます。
 - macOS では Objective-C のクラスを `extern class` で型として宣言し、メソッドを型付きで呼び出せます（[Objective-C 連携](./objective-c.md)）。
-- `tsuzuri bindgen` は Clang AST から ABI が厳密に一致する C 宣言のみを抽出し、不一致な宣言は推測せず `W2002` と `// skipped` コメントで明示します。
+- `tsuzuri bindgen` は Clang AST から ABI が厳密に一致する C 宣言のみを抽出し、不一致な宣言は推測せず `W2002` と `// skipped` コメントで明示します。macOS では `--objc` で SDK の framework のヘッダーから Objective-C の型付きの宣言も生成します（[Objective-C のヘッダーからの自動生成](#objective-c-のヘッダーからの自動生成)）。
 - `--emit shared` で共有ライブラリ（`.dylib` / `.so` / `.dll`）を生成し、`--emit bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift` で C#（.NET 8 `LibraryImport`）・Python（`ctypes` と NumPy／`memoryview`／DLPack ゼロコピー `TensorBuffer`）・C++20・Swift（Swift 6.1+ コンパイラ、言語モード 5・6／`-default-isolation MainActor` 対応）の型付きバインディングを出力できます。
 
 ## 公開 C ABI で受け渡し可能な型
@@ -302,6 +302,74 @@ export def check_limit :: i32 = Sample.SAMPLE_LIMIT
 export def point_norm :: f64 -> f64 -> f64 = \x y ->
     let pt = Sample.SamplePoint { x: x, y: y, tag: 0 }
     Sample.sample_norm (ref pt)
+```
+
+## Objective-C のヘッダーからの自動生成
+
+macOS（Apple Silicon）では、`tsuzuri bindgen --objc` が開発者の手元の macOS SDK の framework のヘッダーを Clang で読み、[Objective-C 連携](./objective-c.md) の型付きの宣言を生成します。Tsuzuri は Apple の SDK もその宣言も同梱しません。生成物は `-o` に指定したディレクトリにだけ書かれ、プロジェクトのソースとして通常どおり検査されます。生成物を配布するときに SDK の利用条件を確かめるのは、配布する側の責務です。
+
+```sh
+tsuzuri bindgen --objc --framework AppKit --api api.txt -o Apple
+```
+
+```text
+# api.txt
+NSObject
+NSApplication
+NSWindow
+NSString
+NSApplicationActivationPolicy
+```
+
+- **コマンド**: `tsuzuri bindgen --objc --framework NAME [--framework NAME]... --api LIST -o DIR [-F DIR]... [--min-version X.Y] [--json]`。`--framework`・`--api`・`-o` は必須で、C ヘッダーの位置引数、`--include-dir`・`--buffer`・`--consume`・`--nonnull`・`--winmd` とは併用できません（`E2000` `bindgen_argument_error`）。`-F DIR` は framework の探索ディレクトリを足し、`--min-version`（無ければ `MACOSX_DEPLOYMENT_TARGET`、それも無ければ `12.0`）は弱い import の判定と Clang の `-target arm64-apple-macosx<版>` に使います。macOS でないホストや SDK が見つからないときは `E2002` `bindgen_apple_sdk_missing`、framework が SDK と `-F` のどちらにも無ければ `E2000` `bindgen_unknown_framework` です。SDK は `xcrun --show-sdk-path` で、Clang は `TSUZURI_CLANG`、無ければ `xcrun --find clang` で探します（配布物の `tsuzuri-clang` は sysroot を使えないので使いません）。
+- **一覧（`--api`）**: 1 行に 1 項目です（`#` 以降は注釈、空行は無視）。`NSWindow`（クラスの本体: `@interface` のメンバー、同じ framework の名前付きのカテゴリーのメンバー、採用したプロトコルの required のメンバー、一覧に `@protocol` で書いたその基底プロトコルの required のメンバー）、`-[NSWindow setTitle:]`・`+[NSWindow alloc]`（メンバー 1 つ。基底で宣言されたメンバーはその基底の宣言を出す）、`NSString(NSStringDrawing)`・`NSString(*)`（カテゴリー）、`@protocol NSWindowDelegate`（プロトコル）、`CGContextFillRect`（C の関数・データシンボル・enum・typedef・struct・定数）、`NSWindowStyleMask*`（定数・関数・データシンボルの接頭辞）、`catch -[NSFileHandle readDataOfLength:]`（結果を `Result<R, ObjC.Exception>` にする）を書けます。見つからない名前・形の誤り・重複は `E2000` `bindgen_unknown_api` です。
+- **閉包と配置**: 一覧のものは本体ごと出し、署名と field が参照するクラスとプロトコルは本体のない宣言（基底の連鎖を根まで）、enum・typedef・struct・CF の型は定義ごと足します（65,536 個を超えると `E1017` `bindgen_api_limit`）。framework 1 つにつき 1 つのモジュール（`Apple/AppKit.tz`・`Apple/Foundation.tz`。SDK の `usr/include/objc/` は `Foundation`、`usr/include/dispatch/` は `Dispatch`）で、ほかのモジュールの宣言は `Foundation.NSString` と書かれます。利用者は `Apple::AppKit.NSWindow` のように呼びます。
+- **名前**: クラス・プロトコル・カテゴリーは Objective-C の名前のまま（同じモジュールにクラスと同名のプロトコルは `NSObjectProtocol`）です。メンバーはセレクターの各片を snake_case にして `_` でつなぎ（`initWithContentRect:styleMask:backing:defer:` → `init_with_content_rect_style_mask_backing_defer`、`URLForDirectory:` → `url_for_directory`）、名前とセレクターが同じとき（`close`）だけセレクターの文字列を省きます。インスタンスメソッドと同名になるクラスメソッドは `class_description` のように `class_` を付け、残る衝突は `_2`・`_3` を付けます。衝突は読んだ framework のすべてのメンバーで決めるので、一覧を変えても名前は変わりません。同じモジュールで 2 つの宣言が同じ型名になるときは、クラス、プロトコル、struct、CF の型、enum、型別名の順に最初のものだけが型名を持ち、ほかの宣言とそれを参照する宣言は省かれます。C の関数とデータシンボルも同じ snake_case（`NSDefaultRunLoopMode` → `ns_default_run_loop_mode`）、enum の定数は C の名前のままです。
+- **型**: `_Nonnull` は `Maybe` なし、`_Nullable`・注釈なしは `Maybe` です。`BOOL` はメンバーでは `bool`（C の関数の結果は `i8u`）、`NSInteger`・`NSUInteger`・`CGFloat` は `i64`・`i64u`・`f64`、`id` は `ObjC.Object`、`id<P>` は `P`、`C *` は `ref C`（結果は `C`）、`instancetype` は `Self`、`SEL`・`Class` は `ObjC.Sel`・`ObjC.Class`、`NSError **` は `ref mut Maybe<NSError>`、`NS_ENUM`・`NS_OPTIONS` は型別名と `const`、`NSRect` などの値渡しの struct は `@c_layout` の record（`CGRect`）、Block は `ref ObjC.Block<(P -> R)>`、`const char *` の引数は `ref ZUtf8String`、`CFStringRef` などの CF の型は `extern type copy CFString` と `OwnedCFString`（`CFRelease` を呼ぶ `Drop`）、`void *` は `i64` です。
+- **スレッドの性質・所有・availability**: クラスの単位の Swift の `@MainActor`（macOS 15 以前の SDK の `NS_SWIFT_UI_ACTOR` が書く `@UIActor` も同じ）がクラスか基底にあれば `extern class main`、クラス自身と派生するすべてのクラスに `@Sendable` があれば `extern class sync` です。結果が物体か Block の宣言には、明示の `NS_RETURNS_RETAINED`・`NS_RETURNS_NOT_RETAINED` だけを `@returns_retained`・`@returns_not_retained` に写し、族（`alloc`・`new`・`copy`・`init`）の規則はコンパイラが当てます。CF の型を返す `Create`・`Copy` の関数の前には `OwnedCFString` で包むよう促す注記が付きます。最低の版より新しいクラス・C の関数・データシンボルには `@weak`、メンバーには `// macOS X.Y` の注記が付きます。
+- **生成しないもの**: 可変長のメソッドと関数、`objc_direct`、`ns_consumed` の引数、`objc_method_family` で族を変えたメソッド、配置を変えうる属性（`packed`・`aligned` など）を持つ enum・typedef・struct、`-dealloc`、macOS で使えない宣言（ARC で使えない `retain` など）、`__strong` の物体の出力引数、長さのないポインターなどは推測せず、その位置の `// skipped <名前>: <理由>` と、そのヘッダーの位置の警告 `W2002` になります。
+- **リンク・保護・`@trusted`**: `extern class`・C の関数・データシンボルには `@link(framework = "...")` が付きます。クラス物体（クラスメソッドの送信・`ObjC.downcast`）か C の関数・データシンボルに到達すれば、その framework は `--framework` も `[native] frameworks` も書かずにリンクされます。インスタンスメソッドの送信と `ObjC.literal` はクラス物体を読まないので、クラスをそれだけで使うプログラムは、同じ framework のほかのクラス物体か C の symbol に到達しない限り、framework を `--framework` か `[native] frameworks` で指定します。`extern category` は `@link` を取らないので、`extern category` を出すファイルの先頭には、その framework のクラスに到達しないプログラムは `--framework` か `[native] frameworks` でリンクする旨の `// link:` の行が付きます。出力は決定的で、各ファイルの先頭に SDK の版（`// sdk: macosx27.2 (26B118)`）・Clang の版・ターゲット・一覧の SHA-256 が記録されます。マーカーで始まる `.tz` だけを上書きし（手書きのファイルは `E2003`）、生成しなくなった古いファイルは消します。SDK は寿命・スレッド・例外の契約のすべてを表さないので、生成した宣言には `@trusted` を付けません。確かめた宣言にだけ利用者が付けます。
+
+生成された宣言の形と、それを使うプログラムの例です（生成物の一部を抜き出したもの）。
+
+```tsuzuri project=objc-bindgen file=Foundation.tz
+// Generated by tsuzuri bindgen. Do not edit.
+extern class NSObject : ObjC.Object {
+    class alloc :: unit -> Maybe<Self>
+    init :: unit -> Maybe<Self>
+}
+
+extern class NSString : NSObject {
+    "isEqualToString:" is_equal_to_string :: ref NSString -> bool
+    length :: unit -> i64u
+}
+```
+
+```tsuzuri project=objc-bindgen file=AppKit.tz
+// Generated by tsuzuri bindgen. Do not edit.
+const NSApplicationActivationPolicyAccessory: i64 = 1
+
+type NSApplicationActivationPolicy = i64
+
+extern class main NSResponder : Foundation.NSObject
+
+extern class main NSWindow : NSResponder {
+    close :: unit -> unit
+    "setReleasedWhenClosed:" set_released_when_closed :: bool -> unit
+    "setTitle:" set_title :: ref Foundation.NSString -> unit
+    title :: unit -> Foundation.NSString
+}
+```
+
+```tsuzuri project=objc-bindgen file=Main.tz
+def retitle :: AppKit.NSWindow -> bool = \window ->
+    AppKit.NSWindow.set_released_when_closed (ref window) false
+    let title: Foundation.NSString = ObjC.literal "Tsuzuri"
+    AppKit.NSWindow.set_title (ref window) (ref title)
+    let got = AppKit.NSWindow.title (ref window)
+    let same = Foundation.NSString.is_equal_to_string (ref got) (ref title)
+    AppKit.NSWindow.close (ref window)
+    same
 ```
 
 ## 共有ライブラリ（`--emit shared`）と各言語バインディング
