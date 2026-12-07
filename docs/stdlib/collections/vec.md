@@ -73,7 +73,7 @@ $"cap5={cap5} ensured={ensured} exact={exact} trimmed={Vec.capacity v}"
 
 `Vec` の初期化済みの要素 `[0, length)` は、複製せずにスライスとして貸せます。`Vec.as_slice (ref v)` は共有スライス `ref ['a]` を、`Vec.as_mut_slice (ref mut v)` は排他スライス `ref mut ['a..]` を返し、[Array](./array.md) の関数（`Array.sum`、`Array.sort_in_place`、`Array.write`、`Array.fill` など）や [SIMD](../numeric/simd.md) の `Simd.load`・`Simd.store` へそのまま渡せます。`as_mut_slice` は長さも容量も変えません。`Vec.at_mut index (ref mut v)` は 1 要素への排他参照 `ref mut 'a` を返し（範囲外は `Vec.at` と同じくトラップ）、`deref` で書き換えるほか、入れ子の `Vec` をその場で伸ばせます。
 
-`Vec.extend_slice items (ref mut v)` は、スライス `items: ref ['a]`（`Copy<'a>`）の要素を `v` の末尾へその場で複製します。容量は `add_range` と同じ規則で増え、clone の要らない要素（数値と、それだけからなるレコード・タプルなど）は容量の確保の後の `memcpy` 1 回で複製されます。`add_range` と `insert_range` も一時配列を作らずにスライスから直接複製するので、容量が足りていればヒープを 1 回も確保しません。
+`Vec.extend_slice items (ref mut v)` は、スライス `items: ref ['a]`（`Copy<'a>`）の要素を `v` の末尾へその場で複製します。容量は `add_range` と同じ規則で増え、clone の要らない要素（数値と、それだけからなるレコード・タプルなど）は容量の確保の後の `memcpy` 1 回で複製されます。`add_range` と `insert_range` も一時配列を作らずにスライスから直接複製します。容量が足りていて、要素の複製が確保を伴わない（clone の要らない要素の）ときは、ヒープを 1 回も確保しません。配列などを含む `Copy` 要素は、要素ごとの複製（clone）が新しいバッファを確保します。
 
 ```tsuzuri run=sum%3D10%20sorted%3D%5B1%2C%202%2C%203%2C%204%2C%205%2C%206%5D%20last%3D600%20rows%3D3
 let mut v = Vec.of_array [4, 1, 3, 2]
@@ -90,7 +90,7 @@ Vec.push_mut 4 (Vec.at_mut 1 (ref mut stack))
 $"sum={sum} sorted={sorted} last={v[5]} rows={Vec.length (Vec.at 1 (ref stack))}"
 ```
 
-これらが返す参照は `Vec` 全体を借用します。参照が生きている間に `Vec` を伸ばす・移動する・ほかに貸すこと（`push`・`extend_slice`・`reserve`・`clear`・move など）は `E1014`、`Vec` より長く生きる参照は `E1013` です。排他スライスと `at_mut` の参照が生きている間は、読み取りも `E1014` です。同じ `Vec` のスライスを `extend_slice`・`add_range`・`insert_range` へ渡すことも `E1014` なので、自身を追記するときは `Vec.clone` で作った複製のスライスを渡します。
+これらが返す参照は `Vec` 全体を借用します。参照が生きている間に `Vec` を伸ばす・移動すること（`push`・`extend_slice`・`reserve`・`clear`・move など）は `E1014`、`Vec` より長く生きる参照は `E1013` です。共有スライス（`as_slice`）は同時にいくつでも作れ、その間も `Vec` を読めますが、排他借用（`as_mut_slice`・`at_mut`・`ref mut v`）は `E1014` です。排他スライスと `at_mut` の参照が生きている間は、共有借用と読み取りも `E1014` です。同じ `Vec` のスライスを `extend_slice`・`add_range`・`insert_range` へ渡すことも `E1014` なので、自身を追記するときは `Vec.clone` で作った複製のスライスを渡します。
 
 ```text
 let mut v = Vec.of_array [1, 2]

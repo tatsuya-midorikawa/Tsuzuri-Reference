@@ -129,8 +129,10 @@ fn count_newlines data =
         let b: i8ux16 = Simd.load data (count + 16)
         let c: i8ux16 = Simd.load data (count + 32)
         let d: i8ux16 = Simd.load data (count + 48)
-        let m = Simd.eq a newline ||| Simd.eq b newline ||| Simd.eq c newline ||| Simd.eq d newline
-        hits = hits + Int.count_ones (Simd.to_bitmask m)
+        // 4 つのブロックのビットマスクを別々に数えます（`|||` でまとめると、同じレーンの改行が 1 つに潰れます）
+        let ab = Int.count_ones (Simd.to_bitmask (Simd.eq a newline)) + Int.count_ones (Simd.to_bitmask (Simd.eq b newline))
+        let cd = Int.count_ones (Simd.to_bitmask (Simd.eq c newline)) + Int.count_ones (Simd.to_bitmask (Simd.eq d newline))
+        hits = hits + ab + cd
         count = count + 64
     let mut tail = 0
     while count < data.length do
