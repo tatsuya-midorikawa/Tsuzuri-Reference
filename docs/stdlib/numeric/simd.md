@@ -5,8 +5,9 @@
 ## 要点
 
 - すべてのベクトル型・マスク型はヒープ確保を伴わない `Copy`・`Send`・`Sync` 値型です（サイズは 128 ビット型が 16 バイト、256 ビット型が 32 バイト、アライメント上限は 16 バイト）。
-- `Simd.load` と `Simd.store` は非整列（unaligned）アクセスに対応し、全レーンがスライス境界内に収まることを事前検査します（範囲外の `store` は 1 要素も書き換えずにトラップします）。
+- `Simd.load` と `Simd.store` は非整列（unaligned）アクセスに対応し、全レーンがスライス境界内に収まることを事前検査します（範囲外の `store` は 1 要素も書き換えずにトラップします）。範囲内とコンパイラが証明できる呼び出しでは、この検査を生成しません（[境界検査の除去](#loadstore-の境界検査の除去)）。
 - レーン比較（`Simd.eq`, `Simd.lt` 等）は単一の `bool` ではなく対応幅のマスク型を返し、`Simd.select` による分岐なし選択や `Simd.all` / `Simd.any` による集約と組み合わせます。
+- `Simd.to_bitmask` はマスクのレーン `i` を第 `i` ビットに対応させた `i32u` を返します。`Int.trailing_zeros` と組み合わせると、最初に一致したレーンの位置をスカラーの残りループなしで求められます。
 - `Simd.sum_lanes` はベクトル幅によらず必ずレーン `0` から昇順（`((v0 + v1) + v2) + ...`）に加算するため、浮動小数点でも丸め順序が変化しません。
 - 関数属性 `@cpu ["avx2"]` 等と併用することで、単一バイナリ内で実行時の CPU 機能に応じた命令セット多版化（multiversioning）を行えます。
 
@@ -39,7 +40,7 @@
 
 ベクトル型には `Eq` / `Ord` インスタンスは定義されません（`v1 == v2` はコンパイルエラー）。レーン比較には `Simd.eq` 等を使用します。
 
-## 組み込み関数一覧（全 20 関数）
+## 組み込み関数一覧（全 21 関数）
 
 `Simd.splat` や `Simd.load` のように入力引数だけでは 128 ビット版か 256 ビット版かが定まらない関数は、`let v: i32x4 = Simd.load (ref xs) 0` のように呼び出し側で具体型を確定させます。
 
@@ -58,7 +59,7 @@
 | `Simd.load` | `ref ['lane] -> i64 -> 'v` | `offset ..< offset + lanes` が範囲外でトラップ | 配列の指定オフセットから連続レーンを読み込む |
 | `Simd.store` | `ref mut ['lane..] -> i64 -> 'v -> unit` | 範囲外なら何も書かずにトラップ | 排他スライス（`ref mut xs[..]` 等）へ連続レーンを書き戻す |
 
-### レーン比較・マスク選択・集約（10 関数）
+### レーン比較・マスク選択・集約（11 関数）
 
 | 関数 | シグネチャ（概念型） | 説明 |
 | --- | --- | --- |
@@ -67,6 +68,7 @@
 | `Simd.select` | `'mask -> 'v -> 'v -> 'v` | マスクが真のレーンは第 2 引数、偽のレーンは第 3 引数を選択（両引数とも正格評価） |
 | `Simd.all` | `'mask -> bool` | 全レーンが真のとき `true` |
 | `Simd.any` | `'mask -> bool` | 少なくとも 1 レーンが真のとき `true` |
+| `Simd.to_bitmask` | `SimdMask<'mask> => 'mask -> i32u` | レーン `i` が真なら第 `i` ビットが 1。レーン数（2・4・8・16・32）以上の上位ビットは常に 0 |
 | `Simd.sum_lanes` | `'v -> 'lane` | レーン `0` から末尾レーンまで左結合で順に加算したスカラー値 |
 
 ```tsuzuri run=sum4%3D14%20picked%3D%5B10%2C%202%2C%2030%2C%204%5D%20stored%3D111
@@ -89,11 +91,66 @@ let stored = buf[0] + buf[1] + buf[8]
 $"sum4={sum4} picked={out4} stored={stored}"
 ```
 
+`Simd.all`・`Simd.any`・`Simd.to_bitmask` はトラップ・確保・コピーをせず、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`・`pure` の関数から呼べます。レーン番号とビット番号の対応は、全ホスト・WebAssembly（`simd128` の有無を問わず）・最適化水準で同一です。
+
+```tsuzuri run=first%3D9%20count%3D2%20either%3Dtrue%20none%3D32
+let line = Array.init 32 (\i -> if i == 9 then 13ubyte else (if i == 10 then 10ubyte else 97ubyte))
+let bytes: i8ux32 = Simd.load (ref line) 0
+let cr = Simd.eq bytes (Simd.splat 13ubyte)
+let lf = Simd.eq bytes (Simd.splat 10ubyte)
+let bits = Simd.to_bitmask (cr ||| lf)
+let first = Int.trailing_zeros bits
+let count = Int.count_ones bits
+let either = Simd.any (cr ||| lf)
+let none = Int.trailing_zeros (Simd.to_bitmask (cr &&& lf))
+$"first={first} count={count} either={either} none={none}"
+```
+
+`Simd.any (Simd.eq v cr) || Simd.any (Simd.eq v lf)` は `||` の短絡評価のために分岐が残ります。1 回の判定にまとめたいときは、上の例のようにマスクのビット演算（`|||`・`&&&`・`~~~`）で合成してから `Simd.any`・`Simd.to_bitmask` を呼びます。
+
+## load・store の境界検査の除去
+
+`Simd.load slice offset`・`Simd.store slice offset vector` の全レーンの検査（`0 <= offset` かつ `offset + レーン数 <= slice.length`）は、[配列の添字](../collections/array.md)と同じ解析で範囲内と証明できれば生成されません。`-O0`／`-O3`、ネイティブと WebAssembly で同じ判定です。対象のスライスは、関数の中で全体として再代入も可変借用もされない配列（`ref xs`、`ref mut xs`）か、`ref [T]`・`ref mut [T..]` の引数です。
+
+- **長さの下限**: オフセットの取りうる値が `0` 以上で、長さの下限からレーン数を引いた値以下に収まるとき。`assert (data.length >= 64)` の後の定数のオフセット `0`・`16`・`32`・`48` や、リテラルの長さの配列です。
+- **条件の窓**: オフセットが `b` か `b + c`（`c` は `0` 以上のリテラル）で、`if` の then 枝・`while` の本体・前にある `assert` の条件が `0 <= b` と `b + k <= slice.length`（`c + レーン数 <= k`）を示すとき。条件は `b <= xs.length - k`、`b < xs.length - k`、`xs.length - b >= k`、`b < xs.length` とその鏡像です。
+- `b` は不変のローカルか、`let mut b = 0` のように `0` 以上のリテラルで始まり、`b = b + c` だけで変わり、可変で貸されないカウンターです。カウンターの事実は次の代入とループの始まりで終わります。`b = b + c` のどれかが `c` 以上の余裕を示す条件の外にあるカウンターは、何も証明しません。
+- 整数の `+` は折り返すため、`b + k <= xs.length` の形は、`b` の取りうる値が `b + k` の折り返さないことを示すとき（定数の範囲の `for` のカウンターなど）だけ使われます。引数やカウンターには `b <= xs.length - k` と書きます。`b` が最大値の近くでは `b + k` が負になって条件を満たすため、その形の `Simd.load` は検査を残し、範囲外ならトラップします。
+
+```tsuzuri run=hits%3D3%20tail%3D1
+def count_newlines :: ref [ubyte] -> i64 * i64
+fn count_newlines data =
+    let newline: i8ux16 = Simd.splat 10ubyte
+    let mut count = 0
+    let mut hits = 0
+    // 4 回の Simd.load はどれも検査なしで読みます
+    while count <= data.length - 64 do
+        let a: i8ux16 = Simd.load data count
+        let b: i8ux16 = Simd.load data (count + 16)
+        let c: i8ux16 = Simd.load data (count + 32)
+        let d: i8ux16 = Simd.load data (count + 48)
+        let m = Simd.eq a newline ||| Simd.eq b newline ||| Simd.eq c newline ||| Simd.eq d newline
+        hits = hits + Int.count_ones (Simd.to_bitmask m)
+        count = count + 64
+    let mut tail = 0
+    while count < data.length do
+        if data[count] == 10ubyte then tail = tail + 1
+        count = count + 1
+    (hits, tail)
+
+let text = Array.init 70 (\i -> if i == 3 || i == 40 || i == 63 || i == 66 then 10ubyte else 97ubyte)
+match count_newlines (ref text) with
+| (hits, tail) -> $"hits={hits} tail={tail}"
+```
+
+証明された呼び出しは [`@no_trap`](../../expressions/contracts-and-attributes.md) の関数からも呼べます。証明できない呼び出しは従来どおり検査され、トラップの種別と位置は変わりません。
+
 ## ターゲットコード生成と `@cpu` 多版化
 
 - **ネイティブターゲット**: 算術・比較・選択は LLVM のベクトル型・ベクトル命令へ直接展開されます。`f16x8`・`f16x16` はターゲットの capability に応じてハードウェア `<N x half>` 命令、`fpext`/`fptrunc` 変換、または分岐なし IEEE 754 binary16 整数 SIMD 単一丸め経路へと展開され、二重丸めなしでスカラー `f16` とビット一致します。256 ビット命令を持たないターゲット（AArch64 NEON や SSE4.2 世代の x86-64）では、LLVM バックエンドが自動的に 2 本の 128 ビット演算へ分割して同一の意味論を維持します。
 - **`@cpu` による実行時ディスパッチ**: 関数宣言に `@cpu ["avx2"]` などの属性を付与すると、移植可能なベースライン版に加えて指定命令セット向けの特殊化コードが同一バイナリ内に生成され、実行時の CPU 機能検出によって自動選択されます（受理される機能名は x86-64 の `"sse4.2"`, `"avx2"`, `"avx512"` および AArch64 Linux の `"sve"`, `"sve2"`。x86-64 の `"avx2"`・`"avx512"` 版は実行時 CPUID で FMA3 も併せて検査し、`Math.fma` をハードウェア命令へ展開します。なお、引数または戻り値のシグネチャ自体に 256 ビットベクトル型が現れる関数には `@cpu` を付与できず `E1005` となるため、配列スライスを引数に取るカーネル関数へ `@cpu` を付与します）。詳細は[契約と属性](../../expressions/contracts-and-attributes.md)を参照してください。
 - **WebAssembly**: 既定の `wasm32` 出力ではスカラー命令列へ展開され、`--wasm-feature simd128` を明示したビルドでのみ WebAssembly `v128` 命令が出力されます（`relaxed-simd` は使用しません）。
+- **マスクの縮約とビットマスク**: `Simd.all`・`Simd.any` は LLVM のベクトル縮約（`@llvm.vector.reduce.and`・`@llvm.vector.reduce.or`）1 回へ展開され、AArch64 では水平縮約命令、x86-64 では `pmovmskb` と比較、`simd128` の WebAssembly では `v128.any_true` などになります。`Simd.to_bitmask` は `bitcast <L x i1> to iL` へ展開され、x86-64 では `pmovmskb`・`movmskps` など、`simd128` の WebAssembly では `i8x16.bitmask` など、AArch64 では定数の重みとの `and` と `addp`／`addv` による数命令、`simd128` のない WebAssembly ではレーンごとのスカラー比較とシフトになります（`simd128` の `mask8x32` は、LLVM の WebAssembly バックエンドが 2 つの半分を逆順に結合する不具合を避けるため、半分ずつ `i8x16.bitmask` で求めて結合します）。
 
 ## 関連項目
 
