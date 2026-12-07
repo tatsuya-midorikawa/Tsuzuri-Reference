@@ -113,7 +113,7 @@ test "out-of-bounds access traps with kind 3" =
 | キャプチャの制限 | `domain_capture_not_plain` | ラムダがキャプチャする値（`ref` を1段剥がした中身を含む）がすべてプレーンデータであること |
 | 本体の純粋性 | `domain_body_not_plain` / `domain_body_not_pure` | 本体およびそこから到達するすべての呼び出し（入れ子の `Domain.run` を含む）が `pure def` と同じ純粋性規則を満たすこと |
 | 戻り値の制限 | `domain_result_not_plain` | 戻り値型 `'a` がプレーンデータであること |
-| ターゲット要件 | `domain_target_unsupported` | システムアロケータを用いるネイティブ POSIX（macOS / Linux）ビルドであること |
+| ターゲット要件 | `domain_target_unsupported` | システムアロケータを用いるネイティブ（macOS / Linux / Windows）ビルドであること（`--emit llvm` は `--trap-mode return` の併用が必要） |
 
 ここで**プレーンデータ**とは、関数値（クロージャ・関数ポインタ）、型消去オブジェクト `dyn`、参照カウント `Rc` / `Arc`、`extern` ハンドル、およびユーザー定義 `Drop` インスタンスのいずれも含まない型（プリミティブ、文字列、配列、`Vec`、`List`、プレーンなレコード・共用体・タプルなど）を指します。
 
