@@ -122,8 +122,8 @@ Tsuzuri が公式にサポートし、配布パッケージおよび CI で継�
 | **macOS Arm64** | `aarch64-apple-darwin` | Apple Silicon 専用。全機能・LLDB フォーマッタ・ビルドサーバー（`serve`）・共有ライブラリ（`.dylib`）・ThinLTO ビットコードを検証済み（`IO` を含むプログラムでのブレークポイント停止には VS Code 拡張側の既知制限あり） |
 | **Linux x64** | `x86_64-unknown-linux-gnu` / `musl` | 全機能・POSIX OS API・LLDB デバッグ・ビルドサーバー・共有ライブラリ（`.so`）・ThinLTO ビットコードを検証済み |
 | **Linux Arm64** | `aarch64-unknown-linux-gnu` / `musl` | Linux x64 と同等の全機能および AArch64 `f16` ハードウェア命令経路を検証済み |
-| **Windows x64** | `x86_64-pc-windows-msvc` / `gnu` | MSVC および同梱 MinGW での `-O0` / `-O3` 実行、Win32 OS API、Winsock ネットワーク、PDB + Natvis デバッグ、WebAssembly 出力を CI で検証済み。共有ライブラリ出力（`--emit shared`）、ThinLTO ビットコード、常駐サーバー（`serve`）は対象外（`E2000`） |
-| **Windows Arm64** | `aarch64-pc-windows-msvc` / `gnu` | Windows x64 と同等のコンパイル・実行・OS API・WebAssembly 出力を実機ランナー CI で検証済み。VS Code 拡張でのソースレベルデバッグは未対応 |
+| **Windows x64** | `x86_64-pc-windows-msvc` / `gnu` | MSVC および同梱 MinGW での `-O0` / `-O3` 実行、Win32 OS API、Winsock ネットワーク、PDB + Natvis デバッグ、共有ライブラリ（`--emit shared` の DLL）と `--trap-mode return`、常駐ビルドサーバー（`serve`）、`--backend fast`、WebAssembly 出力を CI で検証済み。ThinLTO ビットコード（`--emit bitcode`）と PGO は対象外（`E2000`） |
+| **Windows Arm64** | `aarch64-pc-windows-msvc` / `gnu` | Windows x64 と同等のコンパイル・実行・OS API・WebAssembly 出力を実機ランナー CI で検証済み。VS Code 拡張でのソースレベルデバッグと `--backend fast` は未対応 |
 
 クロスコンパイルについては、同梱ツールチェーンまたは `TSUZURI_SYSROOT` を用いることで 5 環境に対応する 9 種のネイティブ Triple と `wasm32` / `wasm64` を出力できます。詳細ティアは[対応プラットフォームとクロスコンパイル](../compiler/platforms.md)を参照してください。
 

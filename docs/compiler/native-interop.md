@@ -374,7 +374,7 @@ def retitle :: AppKit.NSWindow -> bool = \window ->
 
 ## 共有ライブラリ（`--emit shared`）と各言語バインディング
 
-macOS（`.dylib`）・Linux（`.so`）・Windows（`.dll` と `<stem>.lib`）向けに公開 C ABI シンボルのみをエクスポートする共有ライブラリを生成し、同じソースから C#・Python・C++20・Swift の型付きラッパーを生成できます（`--trap-mode return` は macOS・Linux の共有ライブラリおよびバインディングで利用でき、Windows では `E2000` となります）。
+macOS（`.dylib`）・Linux（`.so`）・Windows（`.dll` と `<stem>.lib`）向けに公開 C ABI シンボルのみをエクスポートする共有ライブラリを生成し、同じソースから C#・Python・C++20・Swift の型付きラッパーを生成できます（`--trap-mode return` は macOS・Linux・Windows の共有ライブラリおよびバインディングで利用できます）。
 
 ```sh
 tsuzuri build quote --emit shared --trap-mode return -o libquote.dylib

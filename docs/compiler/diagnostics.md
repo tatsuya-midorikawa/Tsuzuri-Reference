@@ -162,7 +162,7 @@ flowchart TD
 | `E1042` | ベース値を借用するビューを返す添字式（スライス、`MatrixView`、`Tensor.View` 等）における `ref` の欠落（`index_view_requires_ref`、`certain` 修正案付き）、または読み取り専用ビューを返す `Index` に対する `ref mut` 指定（`index_view_not_writable`） |
 | `E1043` | `Index`・`IndexMut` または拡張演算子のインスタンス解決において、型引数とリテラル制約を満たす候補が複数残り一意に定まらない曖昧性（`ambiguous_instance_candidates`） |
 | `E2000` | CLI 引数・フラグ組み合わせ・環境変数値・ターゲット指定の誤り、ターゲット非対応機能への到達（既定 `wasm32` での OS API や `Net` ソケット、`--freestanding` でのランタイム使用等）、`fmt --check` の未整形検出、`kg` や `diagram` の未知・曖昧 ID および不正オプション、`find` や `explain` や `guide` の不正クエリ、`--emit app` の ad-hoc 署名と Hardened Runtime と埋め込みコードの衝突、`tsuzuri notarize` に渡したバンドルの署名の不足 |
-| `E2001` | ファイル・ディレクトリの読み書き失敗、エントリーポイント `Main.tz` の不在、`TSUZURI_RUNNER` の起動失敗、`tsuzuri serve` のソケット権限違反・多重起動・停止待機通知 |
+| `E2001` | ファイル・ディレクトリの読み書き失敗、エントリーポイント `Main.tz` の不在、`TSUZURI_RUNNER` の起動失敗、`tsuzuri serve` のソケット（Windows ではエンドポイントのディレクトリ）の権限違反・多重起動・停止待機通知 |
 | `E2002` | 外部ツールチェーン（Clang・LLD・`llvm-link`・`llvm-profdata`・`wasm-opt`・`codesign`・`notarytool`・`stapler`）の起動失敗またはリンク・アセンブル・署名エラー、公証の不受理、`--backend fast` 非対応 IR 構造、`bindgen` の非対応ターゲットまたはヘッダー解析エラー、Windows COFF の C ランタイム埋め込みオブジェクト拒否 |
 | `E2003` | 出力先ファイル保護による書き込み拒否（手書きソースや入力ファイル自身の上書き防止、管理マーカーのない既存 `doc` / `bindgen` 出力先、整形中の外部変更検出） |
 | `E2004` | エントリーポイントおよび公開シンボルの要件違反。`Main.tz` に実行コードも `def main` もない実行ファイルビルド、両方書いた重複、`def main` の不正シグネチャ、`Main.tz` 以外のトップレベル実行コード、`export def` を持たない共有ライブラリ・バインディング出力、エクスポート数が 1 でない GPU シェーダー出力 |

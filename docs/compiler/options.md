@@ -173,10 +173,10 @@ tsuzuri build app -o app --profile-use target/prof
 
 ### 高速デバッグバックエンド（`--backend fast`）
 
-`--backend fast` は、開発中の編集・ビルド・テストサイクルの待ち時間を短縮するため、`-O0` の LLVM IR を外部の Clang に渡さずコンパイラ内部で直接オブジェクトへ変換するバックエンドです（コンパイラ自体を `cargo build --release --features fast-backend` でビルドした macOS Arm64 / Linux x64・Arm64 バイナリで利用可能）。
+`--backend fast` は、開発中の編集・ビルド・テストサイクルの待ち時間を短縮するため、`-O0` の LLVM IR を外部の Clang に渡さずコンパイラ内部で直接オブジェクトへ変換するバックエンドです（コンパイラ自体を `cargo build --release --features fast-backend` でビルドした macOS Arm64 / Linux x64・Arm64 / Windows x64 バイナリで利用可能。Windows Arm64 では `E2000`）。
 
-- **対応範囲**: 最適化レベルは `-O0` のみ。ターゲットはホスト機の `native`（`--emit exe|object`、`run`、`test`）および `wasm32`（`build` の `--emit wasm|object`）です。
-- **セマンティクスとデバッグ情報**: フロントエンドおよび LLVM IR 生成段階は既定の `llvm` バックエンドと完全に共通であるため、数値演算・所有権・Drop 順序・トラップ報告は一致します。ネイティブで `-g` を併用すると関数名とソース行番号の DWARF が出力され、ブレークポイント設定やバックトレース表示が可能です（ローカル変数や型の DWARF が必要な場合は `--backend llvm` を使用します）。
+- **対応範囲**: 最適化レベルは `-O0` のみ。ターゲットはホスト機の `native`（`--emit exe|object`、`run`、`test`）および `wasm32`（`build` の `--emit wasm|object`）です。Windows では `-g` と、`--trap-mode return` を付けた `--emit object` は `E2000` です。
+- **セマンティクスとデバッグ情報**: フロントエンドおよび LLVM IR 生成段階は既定の `llvm` バックエンドと完全に共通であるため、数値演算・所有権・Drop 順序・トラップ報告は一致します。ネイティブ（Windows を除く）で `-g` を併用すると関数名とソース行番号の DWARF が出力され、ブレークポイント設定やバックトレース表示が可能です（ローカル変数や型の DWARF が必要な場合は `--backend llvm` を使用します）。
 - **末尾呼び出し**: ネイティブの内部リンケージ関数間における保証された相互末尾呼び出し（`musttail`）は Cranelift の `return_call` へ翻訳され、`-O0` でもスタックを消費しません。
 
 ### アロケータ選択と `--freestanding`
@@ -211,7 +211,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_LINKER` | 未設定 / `default` | ネイティブ実行ファイル・共有ライブラリの最終リンカー選択。`lld` を指定すると Clang に `-fuse-ld=lld` を渡す（Windows ターゲットおよび Mach-O の `-Os` / `-Oz` とは併用不可） |
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
-| `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` が Unix ドメインソケットを配置する絶対パス（権限 `0700`）。空文字列を設定するとビルドサーバー利用を無効化 |
+| `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーだけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |
 | `TSUZURI_KG` | 未設定（プロジェクトで有効） | `0` で知識グラフの自動出力を抑止、`1` で単一ファイル入力時も出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
 | `TSUZURI_KG_DIR` | `<ルート>/target/tz/kg` | 知識グラフの出力・照会先ディレクトリ（`--kg-dir` が優先。`tsuzuri mcp` は参照しない） |
 | `TSUZURI_SMT` | `z3`、なければ `cvc5` | `tsuzuri prove` および `--contracts prove` が起動する SMT ソルバーのコマンドまたはパス |
