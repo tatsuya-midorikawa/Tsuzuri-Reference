@@ -11,6 +11,7 @@
 - すべての関数で**操作対象の配列が最後の引数**に統一されているため、`xs |> Array.filter p |> Array.map f` や `Array.sort >> Array.rev` のように自在に合成できます。
 - Edition 2028 では、半開区間スライス `ref xs[a..<b]`、閉区間スライス `ref xs[a..=b]`（および `ref xs[a..b]`）、開境界 `<..` / `<..<`、末尾相対インデックス `^k`（`^0` が末尾要素）をサポートします。
 - Edition 2027 以降では、`map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` のコールバックは要素の読み取りビューを受け取るため、非 `Copy` 型の要素もそのまま処理できます。
+- ゼロ初期化・同一バイト初期化の配列生成は `@tz.calloc`・`@llvm.memset` へ直接下降し、非再帰・非エスケープかつ定数長でヘッダ込み 1 KiB 以下の配列生成はスタック `alloca` へ自動昇格されます。また同期高階操作へ直接渡された非エスケープラムダは直接展開・捕捉環境スタック化されます。
 - 境界外アクセス、空配列に対する先頭・最小値取得、2配列間の長さ不一致などは例外ではなく即座にトラップします。失敗を値として扱う場合は `try_` 接頭辞付きの関数（`Maybe` を返す）を使用します。
 
 ## 標準コレクションの選択指針
@@ -54,6 +55,28 @@ $"sum={Array.sum triple + Array.sum generated}"
 ```
 
 束縛名・レコードフィールド・参照外しなどの場所表現を持つ `[T; N]` は、`ref [T]` を受け取る関数へ `Array.sum triple` のように直接渡して共有スライスへ暗黙変換できます（`ref triple` と書くと `ref [T; N]` 型になるため `ref` は付けません）。なお `[T; N]` に対して直接の `for x in triple`、排他スライス取得、パターン分解を行うことはできません（添字ループ `for i in 0 ..< triple.length` を使用します）。
+
+### 配列生成の最適化（`@calloc`／`@llvm.memset` 下降とスタック `alloca` 自動昇格）
+
+配列生成では、観測可能な値・評価順序・トラップ・`Drop` 順序を一切変えずに以下の 2 種類の最適化が適用されます。
+
+- **ゼロ初期化・同一バイト初期化配列の `@calloc` / `@llvm.memset` 直接下降**:
+  - `Array.zero_create n` や `new [T](n, \_ -> 定数)` のように、初期化関数が捕捉・副作用・添字参照を持たない定数式である場合（`Default.default ()` を含む）、要素ごとのスカラー格納ループは生成されません。
+  - 全ビット `0` で表現される定数（整数 `0`、`bool` の `false`、2 進浮動小数点の `+0.0`、`unit`、空配列／空リスト、`Drop` フラグを持たない平たいレコード・タプル・固定長配列、`Rational` を除く `Default.default ()`）はランタイムの `@tz.calloc` へ直接下降します。ネイティブの `system`・`counting`・`small`（512 バイト超）アロケータでは C ライブラリの `calloc` により OS の遅延ゼロページを活用するため、大きな作業配列を確保して一部のみ書き込む際のページフォルトと物理メモリ消費を大幅に削減します（`small` の 512 バイト以下スラブ、`host` / `--freestanding`、`--trap-mode return`、WebAssembly、および `extern "calloc"` 共存時は `@tz.alloc`＋`@llvm.memset` を使用します）。
+  - `-0.0`（符号ビットが `1`）、`r64`／`r128`（分母 `1`）、ユーザー定義 `Drop` 付きレコード、および添字を参照するラムダは対象外であり、負のゼロの符号ビットや初期値契約が厳密に保たれます。
+  - 整数・`bool` の非ゼロ均一バイト定数（`0xFFubyte`、`true`、`-1i8` など）は `@tz.alloc` 後に単一の `@llvm.memset` で初期化されます。負長・サイズオーバーフロー時のトラップ契約と `length == 0` 時の最小確保契約は従来どおりです。
+- **非エスケープ小定数長配列のスタック `alloca` 自動昇格**:
+  - 再帰しない関数（参照グラフの循環に属さない関数。`tzroutine` 本体を除く）の中で生成され、関数外へエスケープしない（戻り値・move・クロージャ捕捉・変数全体への再代入・配列全体の `ref mut [T]` 借用を行わず、読み取り・添字代入・排他スライス `ref mut arr[a..b]` による要素書き換えのみに留まる）コンパイル時非負定数長の配列生成（`new [T](N, ...)`・`Array.zero_create N`・`Array.create N v`・`Array.replicate N v`・`Array.init N f`）は、ヘッダ（16 バイト）と要素領域の保守的な合計が **1 KiB 以下**（かつ関数あたりの追加スタックバッファ予算 **4 KiB**、フレーム全体上限 **64 KiB** 以内）であれば、ネイティブ・WebAssembly の全ターゲットで関数入口のスタック `alloca` へ自動昇格し、ヒープ確保・解放が **0 回** になります。
+  - ループ内で宣言された場合は反復ごとにゼロ再初期化および要素の `Drop` が実行されます。1 KiB 超過・予算超過・再帰関数内・エスケープ経路では自動的にヒープ領域へ確保され、負の定数長による `AllocationSize` トラップや評価順序・`Drop` 順序は維持されます（計数アロケータでの観測挙動は [`Alloc`](../testing/alloc.md) を参照してください）。
+
+```tsuzuri run=mask%3D255%20neg_zero%3Dtrue%20scratch%3D15
+let filled = new [ubyte](16, \_ -> 255ubyte)
+let neg = new [f64](4, \_ -> -0.0)
+let mut scratch: [i64] = Array.zero_create 8
+Array.write 0 10 (ref mut scratch[0 ..< 8])
+Array.write 1 5 (ref mut scratch[0 ..< 8])
+$"mask={filled[15] as i64} neg_zero={(1.0 / neg[0]) < 0.0} scratch={Array.sum (ref scratch)}"
+```
 
 ## 要素アクセス・末尾相対添字・スライス（Edition 2028）
 
@@ -275,6 +298,24 @@ let lengths = Array.map (\s -> s.length) names
 let long_count = Array.countr (\s -> s.length > 4) names
 let has_fig = Array.containsr "fig" names
 $"lengths={lengths} long_count={long_count} has_fig={has_fig}"
+```
+
+### 高階操作における非エスケープラムダの直接展開と捕捉環境スタック化
+
+配列の高階操作へローカル変数を捕捉するラムダ式や部分適用を直接渡した場合、コールバックが呼び出し区間内に完結して外部へ脱出しないことをコンパイラが証明できる箇所では、クロージャ環境のヒープ確保および間接関数呼び出しが除去されます。
+
+- **同期高階組み込み（`Array.update` 等）の直接展開**: `Array.update index updater values`（および `Mutex.with_lock`・`RwMutex.with_*`・`Anchor.*`・`OnceValue.get`・`Routine.with_locked_thread`・`Cond.wait_with`・`Domain.run` 等の同期高階組み込み）へ既知のラムダを直接渡した場合、左から右の引数評価順序・境界検査・一意所有時のインプレース更新・要素の `Drop` 順序を維持したまま呼び出し箇所へ直接インライン展開されます。捕捉変数が 16 バイトを超えるラムダであってもクロージャ環境のヒープ確保は 0 回となり、`-O3` では手書きの添字更新と同一の機械語へ最適化されます（範囲外添字のトラップ時はラムダ本体を実行せず捕捉値を安全に解放します）。
+- **`std/Array.tz` の同期高階関数（`Array.init`・`Array.map`・`Array.fold`・`Array.iter`・`Array.filter` 等）の直接呼び出し特殊化**: コールバックが脱出しない呼び出し箇所は既知コールバック向けの直接呼び出しワーカーへ特殊化され、1 KiB 以下（関数合計 4 KiB 予算内）の捕捉環境は呼び出し元のスタック領域に配置されます（特殊化上限はプログラム全体で 1,024 件であり、超過時は通常のフォールバック経路を使用します）。
+
+```tsuzuri run=updated%3D%5B10%2C%2043%2C%2030%5D%20folded%3D143
+let scale = 2
+let offset = 3
+let extra = 20
+let mut items = Array.init 3 (\i -> (i + 1) * 10)
+items = Array.update 1 (\x -> x * scale + offset) items
+let mapped = Array.map (\x -> x + extra) (ref items)
+let folded = Array.fold (\acc x -> acc + x) 0 (ref mapped)
+$"updated={items} folded={folded}"
 ```
 
 ## ソート・集計・浮動小数点と乱数の仕様
