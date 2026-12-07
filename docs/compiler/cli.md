@@ -429,7 +429,7 @@ tsuzuri serve --status demo
 tsuzuri serve --stop demo
 ```
 
-同じコンパイラバイナリ・作業ディレクトリ・関連環境変数（`PATH`、`TSUZURI_*`、SDK・ロケール変数等）で起動された `tsuzuri check` と `tsuzuri build` は、サーバーに実行を委譲します。macOS と Linux では Unix ドメインソケット（既定は macOS で `$HOME/Library/Caches/tsuzuri/server`、Linux で `$XDG_RUNTIME_DIR/tsuzuri` 配下の権限 `0700` ディレクトリ）を使います。Windows ではループバック TCP（`127.0.0.1` の空きポート）を使い、ポートと 256 ビットの認証トークンを、現在のユーザーだけに許可した ACL のディレクトリ（既定は `%LOCALAPPDATA%\tsuzuri\server`）のファイルに記録して、要求ごとにトークンを照合します（ほかのユーザーも使えるディレクトリは拒否します）。どちらの場所も `TSUZURI_SERVER_DIR` で変えられます。サーバーは読み込んだソースとダイジェストをメモリに保持して起動・ロード負荷を省き、単独実行時とバイト単位で同一の出力・成果物・終了コードを返します。サーバーが起動していない場合や環境不一致で拒否された場合は、クライアントが警告を出さず透過的に自プロセスで実行します（`--no-server` で最初から自プロセス実行を強制できます）。`--idle-timeout SECONDS`（1〜86,400、既定 1,800 秒）の間リクエストがなければ自動終了します。
+同じコンパイラバイナリ・作業ディレクトリ・関連環境変数（`PATH`、`TSUZURI_*`、SDK・ロケール変数等）で起動された `tsuzuri check` と `tsuzuri build` は、サーバーに実行を委譲します。macOS と Linux では Unix ドメインソケット（既定は macOS で `$HOME/Library/Caches/tsuzuri/server`、Linux で `$XDG_RUNTIME_DIR/tsuzuri` 配下の権限 `0700` ディレクトリ）を使います。Windows ではループバック TCP（`127.0.0.1` の空きポート）を使い、ポートと 256 ビットの認証トークンを、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ（既定は `%LOCALAPPDATA%\tsuzuri\server`）のファイルに記録して、要求ごとにトークンを照合します（それ以外のユーザーやグループにも許可したディレクトリは拒否します）。どちらの場所も `TSUZURI_SERVER_DIR` で変えられます。サーバーは読み込んだソースとダイジェストをメモリに保持して起動・ロード負荷を省き、単独実行時とバイト単位で同一の出力・成果物・終了コードを返します。サーバーが起動していない場合や環境不一致で拒否された場合は、クライアントが警告を出さず透過的に自プロセスで実行します（`--no-server` で最初から自プロセス実行を強制できます）。`--idle-timeout SECONDS`（1〜86,400、既定 1,800 秒）の間リクエストがなければ自動終了します。
 
 ## 検索・診断解説・知識グラフ・外部連携コマンド
 

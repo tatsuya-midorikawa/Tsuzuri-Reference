@@ -211,7 +211,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_LINKER` | 未設定 / `default` | ネイティブ実行ファイル・共有ライブラリの最終リンカー選択。`lld` を指定すると Clang に `-fuse-ld=lld` を渡す（Windows ターゲットおよび Mach-O の `-Os` / `-Oz` とは併用不可） |
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
-| `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーだけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |
+| `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |
 | `TSUZURI_KG` | 未設定（プロジェクトで有効） | `0` で知識グラフの自動出力を抑止、`1` で単一ファイル入力時も出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
 | `TSUZURI_KG_DIR` | `<ルート>/target/tz/kg` | 知識グラフの出力・照会先ディレクトリ（`--kg-dir` が優先。`tsuzuri mcp` は参照しない） |
 | `TSUZURI_SMT` | `z3`、なければ `cvc5` | `tsuzuri prove` および `--contracts prove` が起動する SMT ソルバーのコマンドまたはパス |
