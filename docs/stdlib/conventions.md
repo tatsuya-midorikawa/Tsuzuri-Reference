@@ -26,7 +26,7 @@ Tsuzuri の標準ライブラリとコンパイラ組み込み関数は、モジ
 | メモリ領域・状態 | [Arena](./memory/arena.md), [Anchor](./memory/anchor.md), [Random](./sys/random.md), [RandomTensor](./numeric/random-tensor.md), [Alloc](./testing/alloc.md) | アリーナ、アンカートークン、乱数生成器（`Random.Pcg` / `Random.Pcg64`）・シード列 `SeedSequence`、確保統計値 | `Arena.insert val arena`, `Anchor.read f token`, `Random.pcg64_normal loc scale rng`, `RandomTensor.normal loc scale shape rng`, `Alloc.since snap` |
 | 構造化データ | [Json](./encoding/json.md), [Cbor](./encoding/cbor.md), [Gen](./testing/gen.md) | JSON 値・リーダー・ライター、CBOR バイト配列、ジェネレータ | `Json.write_bool true writer`, `Gen.map f gen` |
 | テンソル符号化・I/O | [TensorCodec](./encoding/tensor-codec.md), [TensorIO](./encoding/tensor-io.md) | テンソルビュー、`Raw`、`Archive`、バイト配列・テキスト、`MappedTensor` | `TensorCodec.archive_get name archive`, `TensorIO.save_npy path view` |
-| バイト列のワード | [Bytes](./encoding/bytes.md) | 読み書きするバイト列（読み取りは `ref [ubyte]`、書き込みは排他スライス `ref mut [ubyte..]`） | `Bytes.load_u32_le position bytes`, `Bytes.store_u16_be position value bytes` |
+| バイト列のワード | [Bytes](./encoding/bytes.md) | 読み書きするバイト列（読み取りは `ref [ubyte]`、書き込みは排他スライス `ref mut [ubyte..]`、追記は `ref mut Vec<ubyte>`） | `Bytes.load_u32_le position bytes`, `Bytes.store_u16_be position value bytes`, `Bytes.push_u64_le value out` |
 
 ### 複数の対象をとる関数
 
