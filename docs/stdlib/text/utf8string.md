@@ -57,11 +57,13 @@ $"mid={mid_text} parts={parts} decoded={decoded} count={Utf8String.char_count by
 
 空パターン `u8""` の扱いは `String` と同一であり、`find u8"" text` は `Some 0`、`rfind u8"" text` は `Some text.length`、`contains`・`starts_with`・`ends_with` は `true` を返します。
 
+`find`・`rfind`・`contains`・`split`・`replace` は、文字列のバイト列を [Bytes](../encoding/bytes.md) の `Bytes.find_slice`・`Bytes.rfind_slice` で検索します。`needle` の先頭と末尾のバイトをベクトルで走査してから Two-Way 法で照合するので、`"aaaa…ab"` のような周期的な入力でも最悪 $O(n + m)$ 時間です（`n` は `text`、`m` は `needle` のバイト数）。`split` と `replace` は、前の一致の終わりから次の一致を検索します。整形式の UTF-8 では、整形式の `needle` の一致は必ずスカラー境界で始まってスカラー境界で終わるので、結果のオフセットは 1 バイトずつ比較する探索と同じです。`find`・`rfind`・`contains` は確保・複製・トラップをしないので、`@no_alloc`・`@no_copy`・`@no_trap` を表明した関数と `pure def` から呼べます。
+
 | 関数 | シグネチャ | 失敗 | 計算量 | 説明 |
 | --- | --- | --- | --- | --- |
-| `Utf8String.find` | `ref utf8string -> ref utf8string -> Maybe<i64>` | 一致なしで `None` | $O(n \cdot m)$ | 先頭から検索し、最初の一致のバイトオフセットを返す |
-| `Utf8String.rfind` | `ref utf8string -> ref utf8string -> Maybe<i64>` | 一致なしで `None` | $O(n \cdot m)$ | 末尾から検索し、最後の一致のバイトオフセットを返す |
-| `Utf8String.contains` | `ref utf8string -> ref utf8string -> bool` | なし | $O(n \cdot m)$ | `needle` が `text` に含まれるかを判定 |
+| `Utf8String.find` | `ref utf8string -> ref utf8string -> Maybe<i64>` | 一致なしで `None` | $O(n + m)$ | 先頭から検索し、最初の一致のバイトオフセットを返す |
+| `Utf8String.rfind` | `ref utf8string -> ref utf8string -> Maybe<i64>` | 一致なしで `None` | $O(n + m)$ | 末尾から検索し、最後の一致のバイトオフセットを返す |
+| `Utf8String.contains` | `ref utf8string -> ref utf8string -> bool` | なし | $O(n + m)$ | `needle` が `text` に含まれるかを判定 |
 | `Utf8String.starts_with` | `ref utf8string -> ref utf8string -> bool` | なし | $O(m)$ | `text` が `prefix` で始まるかを判定 |
 | `Utf8String.ends_with` | `ref utf8string -> ref utf8string -> bool` | なし | $O(m)$ | `text` が `suffix` で終わるかを判定 |
 | `Utf8String.compare` | `ref utf8string -> ref utf8string -> i64` | なし | $O(\min(n, m))$ | 符号なしバイト順（Unicode スカラー順と一致）で `-1`・`0`・`1` を返す |
@@ -87,8 +89,8 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 | --- | --- | --- | --- | --- |
 | `Utf8String.concat` | `ref [utf8string] -> utf8string` | 長さ上限超過でトラップ | $O(n + k)$ | 区切りなしで配列要素を連結（空配列は `u8""`） |
 | `Utf8String.join` | `ref utf8string -> ref [utf8string] -> utf8string` | 長さ上限超過でトラップ | $O(n + k)$ | `separator` を挟んで配列要素を連結（空配列は `u8""`） |
-| `Utf8String.split` | `ref utf8string -> ref utf8string -> [utf8string]` | なし | $O(n \cdot m)$ | `separator` の出現箇所ごとに分割した配列を返す |
-| `Utf8String.replace` | `ref utf8string -> ref utf8string -> ref utf8string -> utf8string` | 長さ上限超過でトラップ | $O(n \cdot m + k)$ | 左から重ならない `needle` を `replacement` に置換 |
+| `Utf8String.split` | `ref utf8string -> ref utf8string -> [utf8string]` | なし | $O(n + m + k)$ | `separator` の出現箇所ごとに分割した配列を返す |
+| `Utf8String.replace` | `ref utf8string -> ref utf8string -> ref utf8string -> utf8string` | 長さ上限超過でトラップ | $O(n + m + k)$ | 左から重ならない `needle` を `replacement` に置換 |
 | `Utf8String.repeat` | `i64 -> ref utf8string -> utf8string` | 負数・上限超過でトラップ | $O(k)$ | `text` を `count` 回繰り返した文字列を返す（`0` 回は `u8""`） |
 
 非空の `separator` や `needle` は妥当な UTF-8 同士の比較となるため、バイト列の一致位置は自動的にスカラー境界となります。一方、空の `u8""` を渡した `split` は各スカラーを 1 文字ずつの `utf8string` に分割し、`replace` は各スカラー境界と両端（空文字列に対しては 1 回のみ）に `replacement` を挿入します。結果バイト長は確保前に `i64` の上限に対して検査され、溢れる場合はトラップします。

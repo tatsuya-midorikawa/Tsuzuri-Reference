@@ -194,7 +194,7 @@
 - [Cbor](./stdlib/encoding/cbor.md) — RFC 8949 準拠のコンパクトなバイナリ表現 CBOR のエンコード・デコード
 - [TensorCodec](./stdlib/encoding/tensor-codec.md) — NumPy `.npy` / `.npz`・Safetensors・CSV / TSV の純粋シリアライズ変換、DEFLATE 圧縮、型クラス `TensorElement`
 - [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルファイルの読み書きと、コピー不要の読み取り専用メモリマップ `MappedTensor`
-- [Bytes](./stdlib/encoding/bytes.md) — バイト列の任意の位置にある 2・4・8 バイトの符号なし整数の、リトルエンディアン・ビッグエンディアンでの非整列の読み書き
+- [Bytes](./stdlib/encoding/bytes.md) — バイト列の任意の位置にある 2・4・8 バイトの符号なし整数の、リトルエンディアン・ビッグエンディアンでの非整列の読み書きと、`Vec<ubyte>` の末尾への追記と、バイト・部分列のベクトル化した検索（`memchr`・`memmem` に相当）
 
 ### テスト・プロパティ検証・ベンチマーク (`docs/stdlib/testing/`)
 

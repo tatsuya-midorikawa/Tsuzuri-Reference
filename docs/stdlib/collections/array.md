@@ -97,7 +97,31 @@ $"lookup={lookup 1000 table} twice={histogram.counts[7]} seen={histogram.seen}"
 
 この例の `lookup` と `add_all` の添字はすべて証明され、境界検査は生成されません（`assert` の検査は残ります）。
 
-また、`.length` は常に 0 以上で、コンパイラはこの事実を LLVM に伝えます。このため `if pos >= 0 && pos <= xs.length - 4 then` の内側の `xs[pos]`〜`xs[pos + 3]` は、長さについての `assert` を書かなくても、`-O2` 以上（既定の `-O3` を含む）で LLVM が境界検査を除き、隣り合う読み出しを 1 回の読み出しにまとめることができます。スライス・`Vec`・文字列の長さも同じです。計算の結果とトラップの有無・位置は変わりません。
+データで決まる量だけ位置が進むループでは、`pos >= 0 && pos <= xs.length - k` が成り立つ範囲で、`pos` が次に変わるまで、添字 `xs[pos + d]`（`0 <= d < k`）とスライス `ref xs[pos + d1 ..< pos + d2]`（`0 <= d1 <= d2 <= k`。`..=` の終端は 1 足して数えます）も証明されます。`pos` は可変で貸さない `i64` のローカルで、`let mut pos` でも構いません。
+
+- 条件は `pos <= xs.length - k`（余裕 `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその鏡像で、`if` の then 枝・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。条件の中で `pos` を代入する条件（`... && { pos = pos + 1; true }` など）は、`pos` について何も証明しません（各項は評価した時点の `pos` を比べるためです）。
+- `pos = pos + c`（`pos += c`。`c` は `0` 以上のリテラル）は余裕を `c` 減らし、ほかの代入・`ref mut pos` の貸し出し・ループの始まり（内側のループを含みます）で事実は終わります。`if` の各枝と `match` の各腕は条件の時点の余裕から始まるので、タグで分岐して枝ごとに違う量だけ進むループでも、各枝の読み出しが証明されます。
+- `let mut i = 0` から `i = i + c` だけで進むカウンターは、どの `i = i + c` も `c` 以上の余裕を示す条件の中にあれば `i >= 0` を書かなくてよく、`while i < xs.length do ... xs[i] ...; i = i + 1` の `xs[i]` も証明されます。
+- `pos >= 0` のない `pos <= xs.length - k` は、負の `pos` を許すので何も証明しません。整数の `+` は折り返すので、`pos + k <= xs.length` の形からも証明しません（`pos <= xs.length - k` と書きます）。
+
+```tsuzuri run=total%3D28
+def scan :: ref [i64] -> i64
+fn scan values =
+    let mut pos = 0
+    let mut total = 0
+    while pos >= 0 && pos <= values.length - 4 do
+        // pos が次に変わるまで、values[pos]〜values[pos + 3] は検査なしで読めます
+        total = total + values[pos] + values[pos + 3]
+        pos = pos + 1 + (values[pos] & 3)
+    total
+
+let values = [5, 0, 2, 7, 1, 3, 4, 6, 8]
+$"total={scan values}"
+```
+
+位置は 0、2、5 と進み、各回の `values[pos] + values[pos + 3]`（12、5、11）の合計は 28 です。読み出しはどれも検査を生成しません。
+
+また、`.length` は常に 0 以上で、コンパイラはこの事実を LLVM に伝えます。このため `Vec`・文字列でも、`if pos >= 0 && pos <= v.length - 4 then` の内側の `v[pos]`〜`v[pos + 3]` は、長さについての `assert` を書かなくても、`-O2` 以上（既定の `-O3` を含む）で LLVM が境界検査を除き、隣り合う読み出しを 1 回の読み出しにまとめることができます（配列とスライスでは、上のとおりコンパイラ自身が検査を生成しません）。計算の結果とトラップの有無・位置は変わりません。
 
 ### 共有スライス `ref xs[...]`
 
