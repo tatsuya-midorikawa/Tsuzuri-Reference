@@ -71,6 +71,32 @@ $"{values[idx_u32]} {values[3i128]} {values[^0]} {values[^1]}"
 
 ループ境界や事前条件ガードによって `i64` インデックスや定数添字が確実に `[0, xs.length)` に収まるとコンパイラが証明できた箇所では、実行時の境界検査命令が自動的に除去されます。
 
+証明には、同じブロックで前にある `assert` の条件も使われます（`assert (i >= 0 && i < xs.length)` の後の `xs[i]`）。取りうる値が `0` 以上で長さの下限未満に収まる添字、つまりマスク `h & 0xFF`・`ubyte` の添字（`0`〜`255`）・`(h & 0x7FFF) <<< 1` と、それらを束縛した不変の `let` も、リテラルの長さか `assert (xs.length >= 256)`・`if xs.length > 255 then` のような条件が示す長さの下限と照らして証明されます。`assert (m >= 0 && m < xs.length)` の後は、`m` でマスクした添字 `xs[bits & m]` も証明されます。いずれも、配列がその関数の中で全体として再代入も可変借用もされないことが条件です。要素への書き込み（`xs[i] = v`・`Array.write`）は長さを変えないので妨げにならず、`ref mut` のレコードの配列フィールドも、レコード全体やそのフィールドを代入・可変借用しない関数では同じ扱いです。証明できない添字は従来どおり検査され、トラップの有無・種別・位置は変わりません。
+
+```tsuzuri run=lookup%3D464%20twice%3D2%20seen%3D3
+record Histogram { counts: [i64], seen: i64 }
+
+def lookup :: i64 -> ref [i64] -> i64
+fn lookup h table =
+    assert (table.length >= 256)
+    table[h & 0xFF]
+
+def add_all :: ref [ubyte] -> ref mut Histogram -> unit
+fn add_all data histogram =
+    assert (histogram.counts.length >= 256)
+    for i in 0 ..< data.length do
+        let b = data[i] as i64
+        histogram.counts[b] = histogram.counts[b] + 1
+        histogram.seen = histogram.seen + 1
+
+let table = new [i64](256, \i -> i * 2)
+let mut histogram = Histogram { counts: new [i64](256, \_ -> 0), seen: 0 }
+add_all [7ubyte, 7ubyte, 200ubyte] (ref mut histogram)
+$"lookup={lookup 1000 table} twice={histogram.counts[7]} seen={histogram.seen}"
+```
+
+この例の `lookup` と `add_all` の添字はすべて証明され、境界検査は生成されません（`assert` の検査は残ります）。
+
 また、`.length` は常に 0 以上で、コンパイラはこの事実を LLVM に伝えます。このため `if pos >= 0 && pos <= xs.length - 4 then` の内側の `xs[pos]`〜`xs[pos + 3]` は、長さについての `assert` を書かなくても、`-O2` 以上（既定の `-O3` を含む）で LLVM が境界検査を除き、隣り合う読み出しを 1 回の読み出しにまとめることができます。スライス・`Vec`・文字列の長さも同じです。計算の結果とトラップの有無・位置は変わりません。
 
 ### 共有スライス `ref xs[...]`
