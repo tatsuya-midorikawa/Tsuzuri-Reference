@@ -10,6 +10,7 @@
 - `slice` と `sub` は範囲検査に加え、始点と終点がともに Unicode スカラー境界上になければ（長さ 0 の空区間であっても）`Maybe.None` を返します。
 - 空文字列 `u8""` を区切り・パターンとした `split` と `replace` は、バイト単位ではなく Unicode スカラー境界ごとに分割・挿入を行います。
 - `from_bytes` は不正な UTF-8 シーケンスを検出すると入力バッファを解放して `None` を返すため、構築済みの `utf8string` が不正なバイト列を保持することはありません。
+- `as_bytes` は文字列のバイト列を複製せずに共有スライス `ref [ubyte]` として貸し、`is_valid` と `from_slice` は借用したバイト列を消費せずに検証・複製します。`is_valid`・`from_slice`・`from_bytes` の判定はどの入力でも一致します。
 - 複製関数は `Utf8String.clone` です（`string` の `clone_string` とは異なりモジュール修飾が付きます）。
 
 ## 引数の順序
@@ -19,6 +20,7 @@
 - `Utf8String.find needle text` / `Utf8String.split separator text`
 - `Utf8String.slice first last text` / `Utf8String.sub first count text`
 - `Utf8String.replace needle replacement text` / `Utf8String.repeat count text`
+- `Utf8String.as_bytes text`（対象の文字列だけを取ります。`is_valid`・`from_slice` はバイト列だけを取る構築・検査の関数です）
 
 ```tsuzuri run=letter%3D%E3%81%84%20twice%3D%E3%81%84%E3%81%84%20bytes%3D6
 let middle = Utf8String.sub 3 3 >> Maybe.default_value u8""
@@ -68,7 +70,7 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 
 ## 部分文字列の切り出し
 
-`utf8string` には配列スライス構文（`ref xs[a ..< b]`）は適用できないため、`Utf8String.slice` または `Utf8String.sub` を用います。`slice first last text` は全エディション共通で半開区間 `[first, last)` を表します。
+`utf8string` には配列スライス構文（`ref xs[a ..< b]`）は適用できないため、`Utf8String.slice` または `Utf8String.sub` を用います（複製せずにバイト単位で区間を参照するだけなら、`Utf8String.as_bytes` で借りたスライスにスライス構文を使えます）。`slice first last text` は全エディション共通で半開区間 `[first, last)` を表します。
 
 | 関数 | シグネチャ | 失敗 | 計算量 | 説明 |
 | --- | --- | --- | --- | --- |
@@ -76,6 +78,8 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 | `Utf8String.sub` | `i64 -> i64 -> ref utf8string -> Maybe<utf8string>` | 不正範囲・非境界で `None` | $O(k)$ | `first` から `count` バイトを切り出す |
 
 負のオフセット、`last < first`、範囲外、加算オーバーフローに加え、`first` または `last` がマルチバイト文字の途中バイトを指している場合は（たとえ `first == last` の空区間であっても）安全に `None` を返します。
+
+`slice`・`sub` と、後述の `split`・`trim` 系・`join`・`concat`・`replace`・`repeat`・`to_ascii_lower`・`to_ascii_upper` は、入力が整形式であることと文字境界の確認から結果も整形式と分かるため、区間をまとめて複製（`memcpy`）して結果を作り、UTF-8 の再検証は行いません。
 
 ## 分割・連結・置換・反復
 
@@ -100,6 +104,30 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 | `Utf8String.to_ascii_upper` | `ref utf8string -> utf8string` | なし | $O(n)$ | ASCII 英小文字 `'a'`〜`'z'` を大文字に変換 |
 
 対象となる空白はバイト値 `9`〜`13` と `32` のみです。UTF-8 の自己同期性により、ASCII 範囲（`0x00`〜`0x7F`）のバイト操作がマルチバイト文字の後続バイト（`0x80`〜`0xBF`）を誤って書き換えることはありません。Unicode 全域の大小文字変換や正規化には[`Unicode`](unicode.md)の `_utf8` 系関数を使用します。
+
+## バイト列の借用と非消費の検証
+
+| 関数 | シグネチャ | 所有権 | 失敗 | 計算量 | 説明 |
+| --- | --- | --- | --- | --- | --- |
+| `Utf8String.as_bytes` | `ref utf8string -> ref [ubyte]` | 共有借用（結果は元の文字列を借用） | なし | $O(1)$ | 同じバッファ・同じ長さの共有スライスを返す。確保・複製なし |
+| `Utf8String.is_valid` | `ref [ubyte] -> bool` | 共有借用 | なし | $O(n)$ | 整形式 UTF-8 なら `true`。確保なし |
+| `Utf8String.from_slice` | `ref [ubyte] -> Maybe<utf8string>` | 共有借用（結果は独立した所有値） | 不正 UTF-8 で `None` | $O(n)$ | 整形式なら 1 回の確保と一括複製で新しい `utf8string` を返す。不正なら確保せずに `None` |
+
+`as_bytes` の結果は配列のスライスと同じく元の文字列の共有借用を保持します。一時値（`Utf8String.as_bytes (Utf8String.clone text)` など）の借用を関数やブロックの外へ返すと `E1013`、結果を使い終わる前に元の文字列を置き換える・移動する・排他的に借用すると `E1014` です。共有スライスなので `Array.write` などで書き換えることもできません（`E1014`）。一方 `from_slice` はバイトを複製するため、結果は引数のスライスの借用を保持せず、元の配列をその後で置き換えられます。
+
+整形式の判定は Unicode 標準の表 3-7 に従います。先頭バイトのない継続バイト（`0x80`〜`0xBF` の単独出現）、過長符号（`0xC0 0x80`、`0xE0 0x80 0x80` など）、サロゲート符号位置 U+D800〜U+DFFF の符号（`0xED 0xA0 0x80` など）、U+10FFFF を超える符号（`0xF4 0x90 0x80 0x80`、`0xF5`〜`0xFF` の先頭バイト）、末尾で途切れた列、継続バイトが続かない先頭バイトは、すべて不正です。`is_valid`・`from_slice`・`from_bytes` は同じ検証器（native の 32 バイト以上は CPU の SIMD 経路、`--wasm-feature simd128` の WebAssembly は 128-bit ベクトル、既定の WebAssembly はスカラー）を使うため、判定はターゲットや最適化レベルによらず一致します。
+
+`as_bytes` と `is_valid` は確保・複製・トラップをしないため、`@no_alloc`・`@no_copy`・`@no_trap` を表明した関数から呼べます。`from_slice` は確保するので、`@no_alloc` の関数からは呼べません（`E1031`）。
+
+```tsuzuri run=valid%3Dtrue%20head%3DGET%20cut%3D%3F%20bytes%3D6%20first%3D230
+let packet: [ubyte] = [0x47, 0x45, 0x54, 0x20, 0xE3, 0x81, 0x82]
+let valid = Utf8String.is_valid (ref packet)
+let head = Utf8String.from_slice (ref packet[0 ..< 3]) |> Maybe.default_value u8"?"
+let cut = Utf8String.from_slice (ref packet[0 ..< 5]) |> Maybe.default_value u8"?"
+let name = u8"日本"
+let view = Utf8String.as_bytes (ref name)
+$"valid={valid} head={head} cut={cut} bytes={view.length} first={view[0]}"
+```
 
 ## バイト配列・`string` との相互変換と複製
 

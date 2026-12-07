@@ -161,7 +161,7 @@ rolling_hash [1, 2, 3]
 | --- | --- | --- |
 | `@no_alloc` | `new`、`Array.init`、環境確保を伴うクロージャ生成・部分適用、文字列連結・補間、再帰共用体構築、64 KiB 超のリテラル、暗黙コピー、`tzroutine` 起動、無印 `extern` | 既存バッファへの書き込み、64 KiB 以下でその場読み取りのみのリテラル、スカラー演算 |
 | `@no_copy` | 配列 `[T]` やリスト `[\|T\|]` を含む値の要素数比例の暗黙ディープコピー（`W1006` 相当箇所） | `ref` による借用、`Array.copy` / `List.copy` による**明示的**コピー（ただし `alloc` には該当） |
-| `@no_trap` | 0 または `-1` でないリテラル以外の整数除算、未証明の添字・スライス、非リテラル刻みの `for`、`@checked`、`assert`、`Array.get` 等のトラップしうる関数、無印 `extern` | `0 ..< xs.length` や明示的な `if 0 <= i && i < xs.length` 分岐内の配列添字、`Array.try_item`、網羅された `match` |
+| `@no_trap` | 0 または `-1` でないリテラル以外の整数除算、未証明の添字・スライス、非リテラル刻みの `for`、`@checked`、`assert`、`Array.get` 等のトラップしうる関数、無印 `extern` | `0 ..< xs.length` や明示的な `if 0 <= i && i < xs.length` 分岐内の配列添字、`if xs.length >= 16 then xs[h & 15]` のように長さの下限に収まるマスク・`ubyte` の添字（[配列](../stdlib/collections/array.md)の境界検査の除去と同じ証明）、`while i <= xs.length - 16` の中の `Simd.load xs i` のように範囲内と証明された [Simd](../stdlib/numeric/simd.md) の読み書き、配列全体の排他スライスへの変換（`ref mut [T..]` を受け取る関数へ `ref mut xs` を渡す）、`Array.try_item`、`Array.prefetch_read`・`Array.prefetch_write`、網羅された `match` |
 | `@terminates` | `while` ループ、直接・相互再帰、チャネル・ロック・ネットワーク `accept` 等の外部事象待機、無印 `extern` | 整数範囲 `for`、配列・リスト・`Vec`・文字列に対する有界な `for x in`、`IO.writeln` |
 
 高階関数に効果属性を付けた場合、引数として受け取ったコールバック関数の効果は**呼び出し箇所**で検査されます。そのため、コールバック引数を呼ぶ効果属性付き関数を未適用の関数値としてレコードに格納したり返却したりすると、呼び出し側を追跡できなくなるため `E1031`（`effect_unknown_callee`）で拒否されます。また、一度も実体化されないジェネリック関数や `const def` に付けた場合は `W1008` で通知されます。

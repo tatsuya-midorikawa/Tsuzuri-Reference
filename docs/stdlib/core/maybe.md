@@ -9,6 +9,7 @@
 - 所有権を消費せずに中身を参照する借用版ツイン（`map_ref`、`bind_ref`）を備えています。
 - コンピュテーション式 `Maybe { let! ... return ... }` により、複数のオプション値を扱う処理を平坦に記述できます。
 - `Maybe.get` は `None` に対して回復不能なトラップを発生させます。通常の分岐にはパターンマッチまたは `default_value` / `default_with` を使用します。
+- `Eq`・`Ord`・`Display`・`Hash`・`Default` の標準インスタンスを持ち、`==`・`<`・`$"{...}"`・`HashMap` のキー・`Default.default()`（`None`）がそのまま使えます（`Default` 以外はペイロードがそのクラスを持つとき）。
 
 ## 型定義と基本操作
 
@@ -44,6 +45,32 @@ let b = match missing with
     | None -> 36
 a + b
 ```
+
+## 標準インスタンス（比較・表示・ハッシュ・既定値）
+
+`Maybe<'a>` は、標準ライブラリの宣言に付けた `deriving (Eq, Ord, Display, Hash, Default)` によって、利用者の共用体の[自動導出](../../types/type-classes.md#自動導出-deriving)と同じ規則のインスタンスを持ちます。
+
+| クラス | 条件 | 動作 |
+| --- | --- | --- |
+| `Eq` | `Eq<'a>` | `None == None`、`Some a == Some b` は `a == b`、ほかは `false` |
+| `Ord` | `Ord<'a>` | ケースの宣言順で `None < Some _`。`Some` どうしはペイロードの比較 |
+| `Display` | `Display<'a>` | `None`、`Some 42`、`Some "text"`（文字列・文字のペイロードは引用付き） |
+| `Hash` | `Hash<'a>` | タグ・ケースの位置・ペイロードのハッシュを攪拌する 64 bit FNV-1a（`None` のペイロードは全ビット 1） |
+| `Default` | なし | `None`（`'a` に `Default` を要求しません） |
+
+```tsuzuri run=Some%203%20None%20true%20true
+let a = Some 3
+let missing: Maybe<i64> = None
+let fallback: Maybe<string> = Default.default()
+$"{a} {missing} {missing < a} {a == Some 3 && fallback == None}"
+```
+
+- 浮動小数点のペイロードは `f64` の比較規則のままです。`nan = 0.0 / 0.0` として `Some nan == Some nan` は `false`（`!=` は `true`）、`Some (-0.0) == Some 0.0` は `true`、NaN を含む `Some` どうしの `<`・`<=`・`>`・`>=` はすべて `false` です。ケースが違えば宣言順だけで決まり、`None < Some nan` は `true` です。`Hash` は ±0.0 を同じ値に、NaN を正の quiet NaN に正規化します。
+- 共用体のペイロードは括弧なしで表示されます（`Some (Some 1)` は `Some Some 1`）。`to_string` と文字列補間も同じ表示です。
+- `Maybe` をフィールドやペイロードに持つレコード・共用体の `deriving`、`Map`・`Set`（`Ord`）、`HashMap`・`HashSet`（`Hash` と `Eq`）のキーにもそのまま使えます。
+- 比較演算子は被演算子を共有借用するだけで、比較の後も値をムーブできます。
+- `instance Eq<Maybe<T>>` のように同じクラスのインスタンスを利用者が書くと、標準インスタンスと重なり `E1016`（`overlapping_instance`）になります。
+- トップレベルの結果式が `Maybe` の値で、ペイロードが `Display` を持てば、その表示が出力されます。
 
 ## 引数の順序
 

@@ -9,14 +9,14 @@ Tsuzuri は用途とエンコーディング契約の異なる 2 種類の不変
 - **二系統の不変文字列モデル**: `"..."` は `string`（16-bit UTF-16 コード単位列）、`u8"..."` は `utf8string`（妥当な UTF-8 バイト列）を生成します。
 - **長さと添字の単位**: `.length`、添字 `text[i]`、`for` 反復の単位は、`string` では UTF-16 コード単位（`i16u`）、`utf8string` では UTF-8 バイト（`ubyte`）です。Edition 2028 では末尾相対添字 `text[^0]` も使用できます。
 - **エスケープと生文字列の非採用**: 文字列中の改行は `\n` などのエスケープで記述します。生文字列リテラル（`r"..."` や `"""..."""`）は存在せず、生の改行を含めると `E0001` になります。
-- **切り出し（スライス）の契約**: 部分文字列の取得には `String.slice` / `Utf8String.slice`（全エディション共通で半開区間 `[first, last)`、`Maybe` を返却）を用います。配列スライス構文 `ref xs[a ..< b]` をバイト列やコード単位列に適用したい場合は `to_code_units` / `to_bytes` で配列へ移します。
+- **切り出し（スライス）の契約**: 部分文字列の取得には `String.slice` / `Utf8String.slice`（全エディション共通で半開区間 `[first, last)`、`Maybe` を返却）を用います。配列スライス構文 `ref xs[a ..< b]` をバイト列やコード単位列に適用したい場合は `to_code_units` / `to_bytes` で配列へ移すか、`utf8string` なら `Utf8String.as_bytes` で複製せずにバイト列を借ります。
 - **単一所有権と連結最適化**: 文字列は `Copy` ではなく所有権を移動します。コンパイラはリテラル連結の畳み込み、小規模連結のスタック配置、ヒープ左辺バッファの `realloc` 再利用を自動で行います。
 
 ## `string` と `utf8string` のモデル比較
 
 `string` は [ECMA-262 の String 値モデル](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-string-type)に準拠した `0`〜`65535` の 16 ビットコード単位の不変列です。暗黙の Unicode 正規化は行わず、孤立サロゲートもデータとして欠損なく保持できます（論理最大長は $2^{53} - 1$ コード単位）。
 
-`utf8string` は常に整形式（well-formed）の UTF-8 バイト列だけを値として保持します。リテラル検査でも実行時の `Utf8String.from_bytes` でも不正な UTF-8 シーケンスやサロゲートコードポイントは拒否されます。
+`utf8string` は常に整形式（well-formed）の UTF-8 バイト列だけを値として保持します。リテラル検査でも実行時の `Utf8String.from_bytes`・`Utf8String.from_slice` でも不正な UTF-8 シーケンスやサロゲートコードポイントは拒否されます（バイト列を消費せずに判定だけ行うのが `Utf8String.is_valid` です）。
 
 | 操作・性質 | `string`（UTF-16 系） | `utf8string`（UTF-8 系） |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Edition 2028 で範囲構文の素の `..` が閉区間になった後も、関�
 
 `String.slice` はサロゲートペアの途中位置であっても有効なインデックス範囲内ならそのまま切り出しますが、`Utf8String.slice` / `Utf8String.sub` は始点と終点の双方が Unicode スカラー境界でなければ（空区間であっても）安全に `Maybe.None` を返します。
 
-なお、文字列のバッファを `String.to_code_units` や `Utf8String.to_bytes` で配列へ移せば、Edition 2028 の半開スライス `ref units[1 ..< ^0]` や閉区間スライス `ref units[1 ..= 3]` でゼロコピーの部分参照を作ることができます。
+なお、文字列のバッファを `String.to_code_units` や `Utf8String.to_bytes` で配列へ移せば、Edition 2028 の半開スライス `ref units[1 ..< ^0]` や閉区間スライス `ref units[1 ..= 3]` でゼロコピーの部分参照を作ることができます。`utf8string` は `Utf8String.as_bytes (ref text)` で文字列を手放さずにバイト列の共有スライスを借りられます（借りている間、元の文字列は置き換え・移動できません）。
 
 ```tsuzuri run=part%3DTsu%20utf8_mid%3Dnone%20window_len%3D5
 let title = "Tsuzuri"
@@ -151,6 +151,7 @@ $"equal={equal} utf16_gt={utf16_gt} utf8_lt={utf8_lt}"
 | `String.to_well_formed` | `ref string -> string` | 孤立サロゲートを 1 単位ずつ `U+FFFD` に置換した新しい `string` を返す |
 | `String.to_code_units` / `from_code_units` | `own string -> [i16u]` / `own [i16u] -> string` | ヒープバッファのポインタをそのまま移譲（`compact` モードの Latin-1 文字列のみ拡縮変換） |
 | `Utf8String.to_bytes` / `from_bytes` | `own utf8string -> [ubyte]` / `own [ubyte] -> Maybe<utf8string>` | バイト配列との間で所有権を移譲。`from_bytes` は不正 UTF-8 なら解放して `None` |
+| `Utf8String.as_bytes` / `is_valid` / `from_slice` | `ref utf8string -> ref [ubyte]` / `ref [ubyte] -> bool` / `ref [ubyte] -> Maybe<utf8string>` | 複製なしの借用、消費しない検証、検証してから 1 回の確保で複製（不正なら確保せずに `None`） |
 
 コンソールへの標準出力は UTF-8 ストリームへ書き出すため、外部入力由来の孤立サロゲートを含み得る `string` を出力・変換する前には `String.is_well_formed` で検査するか `String.to_well_formed` で置換します。
 

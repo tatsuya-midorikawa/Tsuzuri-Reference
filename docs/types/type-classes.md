@@ -75,13 +75,13 @@ $"{Metrics.Ranked.heavier_than p1 p2}:{total_weight p1 p2}"
 
 | クラス | メソッドシグネチャ | 仕様と主な対象型 |
 | --- | --- | --- |
-| `Eq` | `eq`, `ne :: ref 'a -> ref 'a -> bool` | `==`, `!=`。全プリミティブ型、文字列、要素が `Eq` の配列・リスト・タプル・匿名共用体 |
-| `Ord`（要 `Eq`） | `lt`, `le`, `gt`, `ge :: ref 'a -> ref 'a -> bool` | `<`, `<=`, `>`, `>=`。`bool` と `unit` を除く全プリミティブ型、文字列、要素が `Ord` の配列・リスト・タプル・匿名共用体 |
-| `Hash` | `hash :: ref 'a -> i64u` | 64 bit FNV-1a ハッシュ。全プリミティブ型、文字列、要素が `Hash` の配列・リスト・タプル・匿名共用体 |
-| `Display` | `display :: ref 'a -> string` | `to_string` および文字列補間 `$"..."`。全数値型、`bool`、`unit`、文字列、配列・リスト・タプル・匿名共用体 |
+| `Eq` | `eq`, `ne :: ref 'a -> ref 'a -> bool` | `==`, `!=`。全プリミティブ型、文字列、要素が `Eq` の配列・リスト・タプル・匿名共用体、ペイロードが `Eq` の標準の `Maybe`・`Result` |
+| `Ord`（要 `Eq`） | `lt`, `le`, `gt`, `ge :: ref 'a -> ref 'a -> bool` | `<`, `<=`, `>`, `>=`。`bool` と `unit` を除く全プリミティブ型、文字列、要素が `Ord` の配列・リスト・タプル・匿名共用体、ペイロードが `Ord` の `Maybe`・`Result`（ケースの宣言順） |
+| `Hash` | `hash :: ref 'a -> i64u` | 64 bit FNV-1a ハッシュ。全プリミティブ型、文字列、要素が `Hash` の配列・リスト・タプル・匿名共用体、ペイロードが `Hash` の `Maybe`・`Result` |
+| `Display` | `display :: ref 'a -> string` | `to_string` および文字列補間 `$"..."`。全数値型、`bool`、`unit`、文字列、配列・リスト・タプル・匿名共用体、ペイロードが `Display` の `Maybe`・`Result` |
 | `Format` | `format :: ref 'a -> ref string -> string` | 書式指定付き補間 `$"{v:spec}"`。プログラム内の `record` / `union` にも実装可能 |
 | `Parse` | `parse :: ref string -> Maybe<'a>` | 文字列からの復元。全固定幅整数型、全浮動小数点型、`bool` |
-| `Default` | `default :: 'a`（`Default.default()` で呼び出し） | 既定値（0、`false`、`()`、`""`、`[]`、`[||]`、タプル） |
+| `Default` | `default :: 'a`（`Default.default()` で呼び出し） | 既定値（0、`false`、`()`、`""`、`[]`、`[||]`、タプル、`Maybe` の `None`） |
 | `Arbitrary` | `arbitrary :: Gen<'a>`（`Arbitrary.arbitrary()`） | プロパティベーステスト [`Gen`](../stdlib/testing/gen.md) のランダム値生成器 |
 | `Encode` | `encode :: ref 'a -> Result<Json.Value, Json.Error>` | [`Json`](../stdlib/encoding/json.md) および [`Cbor`](../stdlib/encoding/cbor.md) への直列化 |
 | `Decode` | `decode :: ref Json.Value -> Result<'a, Json.Error>` | `Json` および `Cbor` からの逆直列化 |
@@ -165,6 +165,8 @@ $"{scaled.x}:{scaled.y}:{inverted.x}"
 | `Encode` / `Decode` | JSON・CBOR のオブジェクト / ケース表現との相互変換 | `@json "名前"` でキー・ケース名を変更可能（重複名は `E1025`） |
 
 同じクラスの重複指定は `E1001`、手書き `instance` との競合は `E1016`、上記 8 クラス以外（`Drop` やユーザー定義クラスなど）の指定は `E1025`、プロジェクト全体の導出インスタンス数が 1,024 個を超えると `E1017` になります。
+
+標準ライブラリの [`Maybe`](../stdlib/core/maybe.md) と [`Result`](../stdlib/core/result.md) も同じ導出で `Eq`・`Ord`・`Display`・`Hash`（`Maybe` は `Default` も）のインスタンスを持つため、それらをフィールドやペイロードに持つ型もそのまま導出できます。
 
 ## 動的ディスパッチ `dyn C` と `Dyn.of`
 
