@@ -99,7 +99,7 @@ $"lookup={lookup 1000 table} twice={histogram.counts[7]} seen={histogram.seen}"
 
 データで決まる量だけ位置が進むループでは、`pos >= 0 && pos <= xs.length - k` が成り立つ範囲で、`pos` が次に変わるまで、添字 `xs[pos + d]`（`0 <= d < k`）とスライス `ref xs[pos + d1 ..< pos + d2]`（`0 <= d1 <= d2 <= k`。`..=` の終端は 1 足して数えます）も証明されます。`pos` は可変で貸さない `i64` のローカルで、`let mut pos` でも構いません。
 
-- 条件は `pos <= xs.length - k`（余裕 `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその鏡像で、`if` の then 枝・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。
+- 条件は `pos <= xs.length - k`（余裕 `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその鏡像で、`if` の then 枝・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。条件の中で `pos` を代入する条件（`... && { pos = pos + 1; true }` など）は、`pos` について何も証明しません（各項は評価した時点の `pos` を比べるためです）。
 - `pos = pos + c`（`pos += c`。`c` は `0` 以上のリテラル）は余裕を `c` 減らし、ほかの代入・`ref mut pos` の貸し出し・ループの始まり（内側のループを含みます）で事実は終わります。`if` の各枝と `match` の各腕は条件の時点の余裕から始まるので、タグで分岐して枝ごとに違う量だけ進むループでも、各枝の読み出しが証明されます。
 - `let mut i = 0` から `i = i + c` だけで進むカウンターは、どの `i = i + c` も `c` 以上の余裕を示す条件の中にあれば `i >= 0` を書かなくてよく、`while i < xs.length do ... xs[i] ...; i = i + 1` の `xs[i]` も証明されます。
 - `pos >= 0` のない `pos <= xs.length - k` は、負の `pos` を許すので何も証明しません。整数の `+` は折り返すので、`pos + k <= xs.length` の形からも証明しません（`pos <= xs.length - k` と書きます）。
