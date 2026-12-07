@@ -48,7 +48,7 @@
 - [関数定義とカリー化](./expressions/functions.md) — `def` シグネチャ、カリー化と部分適用、純粋関数 `pure def`、再帰 `rec` / `and` と末尾呼び出し
 - [ラムダ式とクロージャ](./expressions/lambdas.md) — `\x y -> ...` の構文、外側スコープの環境捕捉規則、クロージャの表現と最適化
 - [契約と属性](./expressions/contracts-and-attributes.md) — 事前/事後条件 `@requires`・`@ensures`、効果表明 `@no_alloc` 等、`@checked`・`@cpu`・`@trusted`
-- [条件分岐（if 式）](./expressions/conditionals.md) — `if ... then ... else ...`、`elif`、`unit` を返す `else` 省略形と型の統一
+- [条件分岐（if 式）](./expressions/conditionals.md) — `if ... then ... else ...`、`elif`、`unit` を返す `else` 省略形、型の統一、分岐予測ヒント `Bool.likely` / `Bool.unlikely`
 - [反復処理（for・while）](./expressions/loops.md) — コレクション・範囲走査 `for ... in`（`..<` / `..=`）、`for ... to/downto`、`while`、`break` / `continue`
 - [パターンマッチングと match 式](./expressions/pattern-matching.md) — 構造分解、OR / AND パターン、型テスト `:?`、`when` ガード、網羅性と到達不能検査
 - [アクティブパターン](./expressions/active-patterns.md) — 値を論理的なビューへ分解・変換する完全アクティブパターンと部分アクティブパターン
@@ -109,6 +109,9 @@
 
 - [Array](./stdlib/collections/array.md) — 連続メモリ上の配列 `[T]`・固定長配列 `[T; N]`・スライス操作と計算量保証
 - [Vec](./stdlib/collections/vec.md) — 動的伸長可能な所有連続バッファ `Vec<'a>` の追加・削除・整列・二分探索
+- [SmallBytes](./stdlib/collections/small-bytes.md) — 30 バイトまでヒープ確保なしでインライン保持し超過時に自動スピルするバイトコンテナ `SmallBytes`
+- [SmallVec](./stdlib/collections/small-vec.md) — `Copy` 要素を定数容量 `N` までインライン保持し超過時に自動スピルするベクタ `SmallVec<'a, N>`
+- [PriorityQueue](./stdlib/collections/priority-queue.md) — 4 分木最小ヒープによる優先度キュー `PriorityQueue<'element, 'priority>` と複合操作 API
 - [List](./stdlib/collections/list.md) — チャンク連結構造を持つ不変リスト `[|'a|]` の関数型操作
 - [Seq](./stdlib/collections/seq.md) — 要素をオンデマンドに生成・変換・消費する遅延シーケンス `Seq<'a>`
 - [Map](./stdlib/collections/map.md) — 昇順チャンク配列による順序付き不変連想マップ `Map<'k, 'v>`
@@ -123,7 +126,7 @@
 - [Char と Utf8Char](./stdlib/text/char.md) — UTF-16 コード単位 `char` と Unicode スカラー値 `utf8char` の分類・変換
 - [Text](./stdlib/text/text.md) — `string` と `utf8string` を共通のインターフェースで扱うポリモーフィック文字列操作
 - [Format](./stdlib/text/format.md) — 文字列補間およびカスタム書式出力を支えるフォーマッタ基盤
-- [Unicode](./stdlib/text/unicode.md) — Unicode 17.0.0 に準拠した正規化（NFC/NFD/NFKC/NFKD）、書記素境界、大文字・小文字変換
+- [Unicode](./stdlib/text/unicode.md) — Unicode 17.0.0 に準拠した正規化（NFC/NFD/NFKC/NFKD）、書記素・単語境界、文字分類・単純ケースフォールディング（`const def` 対応）、大文字・小文字変換
 - [Regex と RegexText](./stdlib/text/regex.md) — 線形時間保証（Pike VM）を備えた正規表現コンパイル・検索・キャプチャ・置換
 - [ZString](./stdlib/text/zstring.md) — Win32 `*W` API 等とゼロコピー連携する NUL 終端 UTF-16 文字列 `ZString`
 - [ZUtf8String](./stdlib/text/zutf8string.md) — POSIX・macOS の C API（`const char *`）へ渡す NUL 終端 UTF-8 文字列 `ZUtf8String`
@@ -150,6 +153,7 @@
 
 - [Rc と Arc](./stdlib/memory/rc.md) — シングルスレッド用 `Rc<'a>` とスレッド安全 `Arc<'a>`（および `Weak` 参照）による共有所有
 - [Arena](./stdlib/memory/arena.md) — 世代付きハンドル `Arena.Handle<'a>` による高速一括確保と循環グラフ表現
+- [BumpArena](./stdlib/memory/bump-arena.md) — リージョン寿命 `{r}` に束縛された高速線形バンプアロケータ `BumpArena` と `reset` 再利用
 - [Owned](./stdlib/memory/owned.md) — 所有環境のみを捕捉する 1 回呼び出しクロージャ `Owned.Function`
 - [FnPtr](./stdlib/memory/fnptr.md) — トップレベル関数を C ABI 関数ポインタ値 `FnPtr<'f>` として保持・受け渡しする型
 - [ExternAddr](./stdlib/memory/externaddr.md) — `extern view` へ渡す、0 でないことを確かめたホストのアドレス `ExternAddr`
@@ -173,12 +177,12 @@
 - [ErrGroup](./stdlib/sync/errgroup.md) — 複数の `tzroutine` を束ね、最初のエラー発生時にコンテキストを取り消して待機するグループ
 - [Job](./stdlib/sync/job.md) — 新しい `tzroutine` で 1 個の計算を起動し、その単一の結果を 1 回だけ受け取るハンドル
 - [Timer と Ticker](./stdlib/sync/timer.md) — 指定時間後の単発通知タイマーと一定周期のティッカーチャネル
-- [Parallel](./stdlib/sync/parallel.md) — 配列チャンク分割と `Monoid` 還元による決定的なマルチコアデータ並列 API
+- [Parallel](./stdlib/sync/parallel.md) — 配列チャンク分割、`Monoid` 還元、共有状態・ワーカー局所状態付き初期化（`init_with` / `init_with_worker`）によるマルチコアデータ並列 API
 
 ### 入出力・OS・システム・ネットワーク (`docs/stdlib/sys/`)
 
 - [IO](./stdlib/sys/io.md) — 純粋計算と副作用を分離する遅延入出力モナド `IO<'a>` と標準入出力関数
-- [File](./stdlib/sys/file.md) — ファイルのテキスト/バイナリ読み書き、追記、アトミック保存、ストリームハンドル操作
+- [File](./stdlib/sys/file.md) — ファイルのテキスト/バイナリ読み書き、既存バッファ直読み書き（`read_into` / `write_slice`）、5 ホスト共通標準ストリーム（`stdin` / `stdout` / `stderr`）、ストリームハンドル操作
 - [Dir](./stdlib/sys/dir.md) — ディレクトリの作成、一覧走査、再帰削除、存在確認
 - [Path](./stdlib/sys/path.md) — ホスト I/O を伴わない純粋なパス結合・正規化・拡張子/親ディレクトリ抽出
 - [Env](./stdlib/sys/env.md) — 環境変数の取得、カレントディレクトリの参照、実行ファイルパスの取得
@@ -194,7 +198,8 @@
 - [Cbor](./stdlib/encoding/cbor.md) — RFC 8949 準拠のコンパクトなバイナリ表現 CBOR のエンコード・デコード
 - [TensorCodec](./stdlib/encoding/tensor-codec.md) — NumPy `.npy` / `.npz`・Safetensors・CSV / TSV の純粋シリアライズ変換、DEFLATE 圧縮、型クラス `TensorElement`
 - [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルファイルの読み書きと、コピー不要の読み取り専用メモリマップ `MappedTensor`
-- [Bytes](./stdlib/encoding/bytes.md) — バイト列の任意の位置にある 2・4・8 バイトの符号なし整数の、リトルエンディアン・ビッグエンディアンでの非整列の読み書きと、`Vec<ubyte>` の末尾への追記と、バイト・部分列のベクトル化した検索（`memchr`・`memmem` に相当）
+- [Bytes](./stdlib/encoding/bytes.md) — バイト列の非整列ワード読み書き・`Vec<ubyte>` 追記・SIMD ベクトル化検索・ゼロ確保 ASCII 整数パースおよびフォーマット
+- [ByteWriter](./stdlib/encoding/byte-writer.md) — `Vec<ubyte>` と固定長スライス `SliceWriter` へのゼロ確保書式出力および SIMD 高速 HTML / JSON / URL エスケープ
 
 ### テスト・プロパティ検証・ベンチマーク (`docs/stdlib/testing/`)
 

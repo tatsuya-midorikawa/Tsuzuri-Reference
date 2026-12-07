@@ -68,8 +68,8 @@ error[E1004]: 'Summary' is ambiguous: using declarations make the modules 'Analy
 
 | 分類 | 含まれる標準モジュール | コンパイラの扱い |
 | --- | --- | --- |
-| 常時可視・常時ロードモジュール | `Maybe`, `Result`, `Array`, `List`, `Vec`, `FixedArray`, `String`, `Utf8String`, `Char`, `Utf8Char`, `Text`, `Format`, `Math`, `Int`, `BigInt`, `Simd`, `Bytes`, `Map`, `Set`, `HashMap`, `HashSet`, `Seq`, `Monoid`, `Exception`, `IO`, `File`, `Dir`, `Path`, `Env`, `Time`, `Random`, `Os`, `Process`, `Parallel`, `Routine`, `MainThread`, `ObjC`, `Rc`, `Arc`, `Owned`, `Dyn`, `FnPtr`, `Gpu`, `Debug`, `Test` | 常に型検査コンテキストへ読み込まれ、使用された関数のみがリンク・出力される |
-| opt-in（オンデマンド）モジュール | **メモリ・補助**: `Arena`, `Anchor`, `ZString`, `Domain`, `Monoids`<br>**テキスト・符号化**: `Unicode`, `Regex`, `RegexText`, `Json`, `Cbor`, `TensorCodec`, `TensorElement`, `TensorIO`<br>**数値・多次元計算**: `Complex`, `Slice`, `Matrix`, `MatrixView`, `Tensor`, `Linalg`, `RandomTensor`, `Fft`, `Polynomial`, `Blas`, `Lapack`<br>**並行・同期・通信**: `Channel`, `SendOnly`, `ReceiveOnly`, `DataChannel`, `Atomic`, `Mutex`, `RwMutex`, `Cond`, `Semaphore`, `Once`, `OnceValue`, `WaitGroup`, `SyncMap`, `Context`, `ErrGroup`, `Timer`, `Ticker`, `Net`<br>**計測・検証**: `Alloc`, `Bench`, `Gen` | ユーザーコードがモジュール名や関連型クラス（`deriving (Encode, Decode)` → `Json`、`Arbitrary` → `Gen`、`Time.after` → `Channel` 等）を参照したときにのみ依存先（`Regex` → `Unicode`、`Cbor` → `Json` 等）とともに自動ロードされる |
+| 常時可視・常時ロードモジュール | `Maybe`, `Result`, `Array`, `List`, `Vec`, `FixedArray`, `String`, `Utf8String`, `Char`, `Utf8Char`, `Text`, `Format`, `Math`, `Int`, `BigInt`, `Simd`, `Bool`, `Bytes`（組み込み部）, `Map`, `Set`, `HashMap`, `HashSet`, `Seq`, `Monoid`, `Exception`, `IO`, `File`, `Dir`, `Path`, `Env`, `Time`, `Random`, `Os`, `Process`, `Parallel`, `Routine`, `MainThread`, `ObjC`, `Rc`, `Arc`, `Owned`, `Dyn`, `FnPtr`, `Gpu`, `Debug`, `Test` | 常に型検査コンテキストへ読み込まれ、使用された関数のみがリンク・出力される |
+| opt-in（オンデマンド）モジュール | **コレクション**: `PriorityQueue`, `SmallBytes`, `SmallVec`<br>**メモリ・補助**: `Arena`, `BumpArena`, `Anchor`, `ZString`, `Domain`, `Monoids`<br>**テキスト・符号化**: `Unicode`, `Regex`, `RegexText`, `Json`, `Cbor`, `Bytes`（ASCII 整数変換部）, `ByteWriter`, `TensorCodec`, `TensorElement`, `TensorIO`<br>**数値・多次元計算**: `Complex`, `Slice`, `Matrix`, `MatrixView`, `Tensor`, `Linalg`, `RandomTensor`, `Fft`, `Polynomial`, `Blas`, `Lapack`<br>**並行・同期・通信**: `Channel`, `SendOnly`, `ReceiveOnly`, `DataChannel`, `Atomic`, `Mutex`, `RwMutex`, `Cond`, `Semaphore`, `Once`, `OnceValue`, `WaitGroup`, `SyncMap`, `Context`, `ErrGroup`, `Job`, `Timer`, `Ticker`, `Net`<br>**計測・検証**: `Alloc`, `Bench`, `Gen` | ユーザーコードがモジュール名や関連型クラス（`deriving (Encode, Decode)` → `Json`、`Arbitrary` → `Gen`、`Time.after` → `Channel` 等）を参照したときにのみ依存先（`Regex` → `Unicode`、`Cbor` → `Json`、`ByteWriter` → `Bytes` 等）とともに自動ロードされる |
 
 たとえば `Regex` や `Unicode` を使わないプログラムでは、Unicode 文字特性テーブルの解析やコード生成は一切行われません。なお、opt-in モジュールの型やコンストラクタは常に `Json.Null` や `Arena.Handle<T>` のようにモジュール修飾付きで記述します。
 
@@ -115,7 +115,7 @@ Tsuzuri の可視性モデルは非常に簡潔であり、宣言の可視性は
 
 ### 標準ライブラリの不透明レコード（opaque record）
 
-標準ライブラリのコレクションやリソースハンドル（`Map`、`Set`、`HashMap`、`Arena`、`Arena.Handle`、`Mutex`、`OnceValue`、`Channel`、`Tensor`、`Matrix`、`File.Handle`、`ZString` など）は、コンパイラによって内部表現が**不透明（opaque）**として保護されています。ユーザーコードから `Map { ... }` のように直接構築したり、パターンマッチや `.field` で内部フィールドへアクセスしたりすると `E1022`（`the representation of '...' is opaque; use its module API`）で拒否されます。
+標準ライブラリのコレクションやリソースハンドル（`Map`、`Set`、`HashMap`、`PriorityQueue`、`SmallBytes`、`SmallVec`、`Arena`、`Arena.Handle`、`BumpArena`、`Mutex`、`OnceValue`、`Channel`、`Tensor`、`Matrix`、`File.Handle`、`ZString` など）は、コンパイラによって内部表現が**不透明（opaque）**として保護されています。ユーザーコードから `Map { ... }` のように直接構築したり、パターンマッチや `.field` で内部フィールドへアクセスしたりすると `E1022`（`the representation of '...' is opaque; use its module API`）で拒否されます。
 
 ### ユーザーモジュールにおける不変条件保護パターン
 

@@ -192,6 +192,32 @@ book_revenue
 
 `orders` の各要素 `Order` は `string` フィールドを持つ非 Copy レコードですが、Edition 2027/2028 の `Array.map` はコールバック引数を読み取りビューとして渡すため、非 Copy 要素から `i64` の小計配列を複製なしで抽出できます（`Array.filter` は一致した要素を新しい配列へコピーして並べるため要素型に `Copy` を要求します。そのため非 Copy 要素の配列では先に `Array.map` で Copy 型へ射影するか、`Array.fold` で直接集計します）。
 
+## コンパイラによるクロージャ最適化
+
+Tsuzuri コンパイラは、意味論・評価順序・所有権・公開 ABI を一切変えない範囲で、関数値とラムダ式に伴う間接呼び出し・ヒープ確保・不要 IR 生成を自動的に削減します。
+
+- **クロージャアダプタのオンデマンド生成**: 部分適用や関数値（`%tz.closure`）として参照される関数には静的記述子 `@tz.desc.*`・段階適用アダプタ `@tz.apply.*`・捕捉環境の複製／解放ヘルパー `@tz.env.clone.*`・`@tz.env.drop.*` が必要になりますが、コンパイラはこれらを全関数へ無条件には出力せず、コード生成中に実際に関数値や `tzroutine` 起動経路から参照された関数に対してのみオンデマンドで生成します。直接完全適用のみで呼ばれる多引数関数、組み込みラッパー、直接呼び出しへ展開される配列初期化ラムダ（`new [T](n, \i -> ...)` 等）にはアダプタが生成されないため、生成 IR サイズとコンパイル時間が削減されます。
+- **同期高階関数・高階組み込みへの非エスケープラムダ直接展開と捕捉環境スタック化**:
+  - ユーザー定義の高階関数および標準ライブラリの同期高階関数（`Array.init`・`Array.map`・`Array.fold`・`List.map`・`Maybe.bind`・`Seq.*` 等）へ非エスケープなラムダ式を渡す場合、コンパイラの継続特殊化によって既知ラムダの直接呼び出しと捕捉環境の関数フレーム（スタック）配置へ最適化されます。
+  - さらに、コンパイラ組み込みとして直接 IR 生成される同期高階組み込み関数群（`Array.update`・`Mutex.with_lock`・`RwMutex.with_read`／`RwMutex.with_write`・`Anchor.read`／`Anchor.read_shared`／`Anchor.update`・`OnceValue.get`・`Routine.with_locked_thread`・`ObjC.with_autorelease_pool`・`Cond.wait_with`）についても、非エスケープなラムダ式を直接（またはパイプライン `|>` 経由で）完全適用すると、`%tz.closure` を構築せずに呼び出し地点へインライン展開し捕捉値を直接受け渡します。これにより、16 バイトの即値枠を超える複数ローカル変数を捕捉するラムダを渡しても、クロージャ環境のヒープ確保および間接呼び出しが発生しません（左から右の引数評価順序・境界検査・ロックや autorelease pool の獲得／解放境界・`Drop` 順序は完全に維持されます）。
+  - トラップ隔離境界を持つ `Domain.run` については、`setjmp` / VEH の関数呼び出し境界を保ったまま単一特殊化経由で呼び出し、1 KiB 以下（1 関数あたり追加スタック予算合計 4 KiB 以下）の捕捉環境を呼び出し元のスタックフレーム（エントリーブロックの `alloca`）へ配置してヒープ確保を省略します（再帰関数・`tzroutine` 本体などの対象外経路では従来どおりヒープ確保へフォールバックします）。
+
+```tsuzuri run=115
+let scale = 3
+let bias = 10
+let bonus = 5
+let cap = 200
+
+let values =
+    [10, 20, 30]
+    |> Array.update 1 (\x ->
+        let next = x * scale + bias + bonus
+        if next > cap then cap else next
+    )
+
+values[0] + values[1] + values[2]
+```
+
 ## 関連項目
 
 - [関数](./functions.md)

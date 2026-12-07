@@ -8,7 +8,7 @@ Tsuzuri は式指向の静的型付け言語であり、ブロックや制御構
 - 再代入には `=`、等値比較には `==` を用います。代入式そのものの評価値は `unit`（`()`）です。
 - `let` の左辺にはタプルやレコードなどの反駁不可能な分解パターンを記述できます（反駁可能なパターンは `E1021`）。
 - 同一スコープ内でのシャドーイング（同名での再束縛）が可能であり、異なる型への束縛し直しも許されます。
-- `const` は明示的な具体型注釈を伴うコンパイル時定数です。ループや分岐・再帰を伴う定数生成には `const def` を併用でき、平たいデータの定数は実行ファイル内の読み取り専用静的データを直接参照します。
+- `const` は明示的な具体型注釈を伴うコンパイル時定数です。ループや分岐・再帰・局所 `Vec` 構築・文字列走査・`Unicode` 分類を伴う定数生成には `const def` を併用でき、Copy な静的対象データの定数は実行ファイル内の読み取り専用静的データ（`.rodata`）を直接参照します。
 - 未完成の式の位置には型ホール `?`（または `?name`）を置くことができ、期待される型とスコープ内の候補を診断 `E1030` で対話的に確認できます。
 
 ## 宣言構文の選び方
@@ -170,9 +170,9 @@ Config.MaxRetries * Config.TimeoutMs
 
 | 分類 | `const` 右辺で直接使えるもの | 直接使えないもの（`const def` を使うか対象外） |
 | --- | --- | --- |
-| 値・データ | 数値、真偽値、文字、文字列、配列、タプル、レコード、共用体構築、他の定数 | 連結リスト `[\|...\|]`、`new` による確保、外部ハンドル |
-| 演算 | 算術、比較、論理（`&&`・`\|\|`）、ビット演算、`**`、`as`、定数のフィールド参照 | 添字アクセス、再代入、結果に借用を残す式 |
-| 制御・呼び出し | `if ... then ... else`、`const def` の完全適用 | ループ（`for`・`while`）、`match`、`try`、通常の関数呼び出し、部分適用、ラムダ式、型クラスメソッド |
+| 値・データ | 数値、真偽値、文字、文字列、配列、固定長配列、タプル、レコード、共用体構築、他の定数 | 連結リスト `[\|...\|]`、`new` による確保、`Vec<T>`（最終定数型には不可）、外部ハンドル |
+| 演算・参照 | 算術（文字列連結 `+` を含む）、比較、論理（`&&`・`\|\|`）、ビット演算、`**`、`as`、`\|>`、定数のフィールド・添字参照、共有スライス読み取り（`ref xs[a..<b]`・`deref`） | 再代入、許可されたスライス・読み取り以外の借用、文字列補間、`@checked` |
+| 制御・呼び出し | `if ... then ... else`、`const def` の完全適用、`FixedArray.init`、`Int.*`・`not`・`Bool.likely`・`Bool.unlikely`、`String`／`Utf8String`／`Char`／`Utf8Char` の純粋読み取り・変換、`Unicode` の純粋分類・テーブル参照 | ループ（`for`・`while`）、`match`、`try`、上記以外の通常関数呼び出し、部分適用、`FixedArray.init` 実引数以外のラムダ式、型クラスメソッド |
 
 定数評価における数値の意味論は実行時と完全に一致します。
 
@@ -180,12 +180,12 @@ Config.MaxRetries * Config.TimeoutMs
 - 2 進浮動小数点（`f16`・`f32`・`f64`・`f128`）は IEEE 754 の最近接偶数丸めで評価され、`NaN`・無限大・符号付きゼロ・非正規化数を保持します。浮動小数点から整数への `as` キャストは実行時と同じくゼロ方向切り捨てと範囲飽和を行います。
 - 10 進浮動小数点（`d32`・`d64`・`d128`）の定数式で許可されるのはリテラル、単項負符号、同一型への `as` のみであり、四則演算や比較は `E1026` になります。
 
-### 平たいデータの静的データ配置と借用
+### 読み取り専用の静的データ（.rodata）配置と借用
 
-定数の値が**平たいデータ**のみで構成されている場合、コンパイラは実行ファイル内に読み取り専用の単一実体（静的データ）を配置します。
+定数の値が **Copy な静的対象データ**のみで構成されている場合、コンパイラは実行ファイル内に読み取り専用の単一実体（`.rodata` 静的データ）を配置します。
 
-- **平たいデータに該当する型**: 整数、浮動小数点（decimal を含む）、`bool`、`char`、`utf8char`、`unit`、それらのみで構成されるタプル・レコード・固定長配列 `[T; N]`、およびペイロードを持たないか全ケースが同一ペイロード型を持つ共用体です。さらに、定数トップレベルが配列 `[T]` である場合に限り、その要素が平たいデータであれば静的データになります。
-- **平たいデータに該当しない型**: `string`、`utf8string`、連結リスト、`Vec`、または利用者定義の `Drop` を持つ型を含む定数は、値として使用されるたびに複製が展開されます。
+- **静的対象データに該当する型**: 整数、浮動小数点（`f16`〜`f128` および decimal を含む）、`bool`、`char`、`utf8char`、`unit`、不変配列 `[T]`（ネスト配列 `[[T]]` を含む）、およびそれらのみで構成されるタプル・レコード（利用者定義の `Drop` や非 Copy フィールドを持たないもの）・固定長配列 `[T; N]`・単一ペイロード型または列挙型／負長ニッチ表現の共用体（`Maybe<[T]>` 等）です。オートマトン構造体のように `[T]` フィールドを複数持つレコードも `.rodata` の静的データへ昇格します。
+- **静的対象データに該当しない型**: `string`、`utf8string`、連結リスト、`Vec`、または利用者定義の `Drop` を持つ型を含む定数は静的データ対象外であり、値として使用されるたびに複製が展開されます（なお、トップレベル `const` の最終型に `Vec<T>` を含めることはできず、`const def` 内で `Vec.to_array` により不変配列 `[T]` へ凍結します）。
 
 ```tsuzuri run=42
 const Primes: [i64] = [2, 3, 5, 7, 11, 13]
@@ -197,11 +197,11 @@ def slice_window :: i64 -> i64 -> ref [i64] = \from until -> ref Primes[from..<u
 Primes[0] + (primes_table ())[5] + Array.sum (slice_window 1 4) + Primes.length * 2
 ```
 
-平たいデータの定数に対する `ref C`、`C[i]`、`C.length`、`C.field`、`ref C[a..<b]`、`for x in C` は、配列や構造体を複製せずバイナリ内の静的データを直接読み取ります。この共有借用はプログラムの実行全体にわたって有効なため、関数の戻り値として返したり、参照フィールドを持つレコードに格納したりしてもライフタイムエラー（`E1013`）になりません（ただし書き込みや `ref mut C` は `E1013` で拒否されます）。一方、`let copy = Primes` のように所有値として束縛した場合は独立した複製が作られます。
+静的データの定数に対する `ref C`、`ref C.field`、`C[i]`、`C.field[i]`、`C.length`、`C.field`、`ref C[a..<b]`、`for x in C` は、配列や構造体を複製せず実行時のヒープ確保 0 回でバイナリ内の `.rodata` を直接読み取ります。この共有借用はプログラムの実行全体にわたって有効なため、関数の戻り値として返したり、参照フィールドを持つレコードに格納したりしてもライフタイムエラー（`E1013`）にならず、複数 `tzroutine` からもロックなしで同時に読み取れます（ただし書き込みや `ref mut C` は `E1013` で拒否されます）。一方、`let copy = Primes`、`let t = C.field`、`deref (ref C)` のように所有値として束縛・複製した場合は新規ヒープ領域へ独立した複製が作られるため、スコープ終了時の解放処理（`@tz.free`）が `.rodata` 領域へ到達することはありません。
 
 ### コンパイル時評価関数（const def）
 
-ループ、`match`、配列の添字、動的初期化 `new [T](n, f)`、再帰を伴う定数計算は、シグネチャに `const` を付けた **`const def`** として記述します。`const` の初期化式から呼び出されるとコンパイラがコンパイル時に評価し、実行時のコードから呼び出されると通常の関数として動作します。
+ループ、`match`、配列の添字、動的初期化 `new [T](n, f)`、局所 `Vec` による可変長データの組み立て、文字列走査、`Unicode` 分類、再帰を伴う定数計算は、シグネチャに `const` を付けた **`const def`** として記述します。`const` の初期化式から呼び出されるとコンパイラがコンパイル時に評価し、実行時のコードから呼び出されると通常の関数として動作します。
 
 ```tsuzuri run=3421780262
 const def crc_entry :: i32u -> i32u = \index ->
@@ -225,11 +225,60 @@ def crc32 :: string -> i32u = \text ->
 crc32 "123456789"
 ```
 
-`const def` には以下の制約と上限があります。
+次の例では、`const def` 内で局所 `Vec`・`Utf8String.decode_at`・`Utf8Char.of_u32_unchecked`・`Unicode` 分類関数を組み合わせて静的テーブルを構築し、`Vec.to_array` で凍結したレコードを `.rodata` 定数として実行時にゼロ確保で参照します。
 
-- **シグネチャの型**: 引数と戻り値はすべて具体型の値型（数値、`bool`、`unit`、`char`、`utf8char`、`string`、`utf8string`、`[T]`、`[T; N]`、およびそれらからなるタプル・レコード・共用体）に限られます。型変数、参照 `ref`、関数型、連結リスト、`Vec`、`Drop` 型は指定できません（`E1026`）。また `pure def` や `@cpu` との併用はできません。
-- **本体で使える構文**: `let`、`let mut` と変数への再代入、`if`、`match`（ガードを含む）、`while`、範囲・配列・文字列の `for`、`break`、`continue`、`xs[i]`（末尾相対 `^k` は不可）、`new [T](n, f)`、および他の `const def` の完全適用が使用できます。借用・スライス・文字列補間・パイプライン `|>`・`@checked`・標準ライブラリ関数の呼び出し・フィールドや要素への部分代入は `E1026` です。
-- **コンパイル時の評価上限**: 実行時にトラップする操作（ゼロ除算、範囲外添字、負の配列長、刻み 0 の範囲など）はすべてコンパイル時に `E1026` として検出されます。定数の依存深さおよび `const def` の呼び出し深さ・データ入れ子深さは最大 128、探索定数数は 1,024、プログラム全体の定数評価予算は 1,048,576 ステップ、静的データの合計サイズは 4 MiB（4,194,304 バイト）に制限され、超過時は `E1026` が報告されます。
+```tsuzuri run=2077
+record CharIndex {
+    codes: [i64],
+    ascii_flags: [ubyte],
+}
+
+const def build_index :: utf8string -> CharIndex = \text ->
+    let mut codes: Vec<i64> = Vec.with_capacity 8
+    let mut offset = 0
+    while offset < Utf8String.length (ref text) do
+        let (ch, next) = Utf8String.decode_at offset (ref text)
+        if Unicode.is_alphabetic ch then
+            Vec.push (Utf8Char.to_u32 ch as i64) (ref mut codes)
+        offset = next
+    let mut flags: Vec<ubyte> = Vec.with_capacity 128
+    for code in 0 ..< 128 do
+        let ch = Utf8Char.of_u32_unchecked (code as i32u)
+        let mut mask: ubyte = 0ubyte
+        if Unicode.is_alphabetic ch then mask = mask ||| 1ubyte
+        if Unicode.is_whitespace ch then mask = mask ||| 2ubyte
+        Vec.push mask (ref mut flags)
+    CharIndex { codes: Vec.to_array codes, ascii_flags: Vec.to_array flags }
+
+const IndexTable: CharIndex = build_index u8"A 9あ"
+
+IndexTable.codes.length * 1000 + IndexTable.codes[0] + (IndexTable.ascii_flags[65] as i64) * 10 + (IndexTable.ascii_flags[32] as i64)
+```
+
+`const def` には以下の規則と上限があります。
+
+- **シグネチャの型**: 引数と戻り値はすべて具体型の値型（数値、`bool`、`unit`、`char`、`utf8char`、`string`、`utf8string`、`[T]`、`[T; N]`、およびそれらからなるタプル・レコード・共用体）に限られます。型変数、参照 `ref`、関数型、連結リスト、`Vec`、`Drop` 型は指定できません（`E1026`）。`Vec<T>` は `const def` 実行フレーム内の局所値としてのみ保持でき、最終戻り値では `Vec.to_array` によって不変配列 `[T]` へ凍結します。また `pure def` や `@cpu` との併用はできません。
+- **本体で使える構文と標準 API**:
+  - 制御と局所更新: `let`、`let mut` への再代入、局所 `let mut` を根とする配列・固定長配列・`Vec` 要素およびレコードフィールドへの代入・複合代入（`arr[i] = v`、`v[i] = x`、`rec.f = v` 等）、`if`、`match`（ガードを含む）、`while`、範囲・配列・`Vec`・共有スライス・文字列の `for`、`break`、`continue`、共有スライス読み取り（`ref xs[a..<b]`・`deref`）、パイプライン `|>`、`xs[i]`、`new [T](n, f)`、`FixedArray.init f`、および他の `const def` の完全適用が使用できます。
+  - 局所 `Vec` 操作: `Vec.empty`、`Vec.with_capacity`、`Vec.of_array`、`Vec.to_array`、`Vec.push`／`Vec.push_mut`／`Vec.push_owned`、`Vec.pop`、`Vec.length`、`Vec.capacity`、`Vec.is_empty`、`Vec.get`、`Vec.set`、`Vec.swap`、`Vec.reserve`、`Vec.truncate`、`Vec.clear`、`Vec.clone`、および `v[i]`・`v[i] = x`・`for x in v` が使用できます。
+  - 文字列・文字走査と `Unicode` 分類: `String`／`Utf8String` の読み取り・変換関数（`length`、`slice`、`sub`、`decode_at`、`char_count`、`chars`、`to_code_units`、`from_code_units`、`to_bytes`、`as_bytes`、`from_bytes`、`from_slice`、`is_valid`、`compare`、`from_utf8`、`from_string`、`is_well_formed`、`to_well_formed`、`clone`）、`Char`／`Utf8Char` 変換・ASCII 判定（`Utf8Char.to_u32`、`Utf8Char.of_u32`、`Utf8Char.of_u32_unchecked`、`Utf8Char.is_ascii_*` 等）、`Unicode` モジュールの純粋分類・テーブル参照関数（`version`、`category`、`is_alphabetic`、`is_whitespace`、`is_cased`、`is_case_ignorable`、`is_join_control`、`simple_case_fold`、`simple_case_folding`、`property_ranges`）、および `Int.*`・`not`・`Bool.likely`・`Bool.unlikely` を呼び出せます。コンパイル時のみ `Unicode` を参照した場合、実行時バイナリには Unicode ランタイムテーブルがリンクされません。
+  - 禁止される構文（`E1026`）: 連結リスト `[|...|]`、文字列補間、`@checked`、`try`、許可された読み取り・局所 `Vec` 更新以外の借用束縛や排他スライス、上記以外の関数・型クラスメソッド・`extern` の呼び出し、および `Vec<T>` を `const` や `const def` の引数・最終戻り値として露出する記述は `E1026` です。
+- **コンパイル時のトラップ検出（`E1026`）**: 実行時にトラップする操作はコンパイル時に `E1026`（kind `const_evaluation_trapped`）として検出され、原因に応じたメッセージが出力されます。
+
+| トラップ条件 | 診断メッセージ（先頭） |
+| --- | --- |
+| 整数の `/`・`%`・`Int.div_floor`・`Int.rem_floor` のゼロ除算、`MIN / -1` | `const division trapped on zero or signed overflow` |
+| 符号付き整数の負の指数、`Int.wrapping_pow` の負の指数 | `const power trapped on a negative exponent` |
+| `Int.clamp` で `low > high` | `const evaluation trapped: Int.clamp lower bound exceeds upper bound` |
+| 範囲外・負の添字またはスライス境界 | `const evaluation trapped: index out of bounds` |
+| 範囲の刻み（`step`）が 0 | `const evaluation trapped: range step is zero` |
+| `new [T](n, f)` の `n` が負 | `const evaluation trapped: negative array length` |
+| `Vec.with_capacity n` の `n` が負 | `const evaluation trapped: negative Vec capacity` |
+| `Utf8String.decode_at` のオフセットが UTF-8 文字境界外 | `const evaluation trapped: invalid UTF-8 character boundary` |
+| `Utf8Char.of_u32_unchecked` に不正な Unicode スカラー値 | `const evaluation trapped: invalid Unicode scalar value` |
+| どのパターンにも一致しない（`for` の分解パターンなど） | `const evaluation trapped: no pattern matched` |
+
+- **コンパイル時の評価上限**: 定数の依存深さおよび `const def` の呼び出し深さ・データ入れ子深さは最大 128、探索定数数は 1,024、プログラム全体の定数評価予算は 1,048,576 ノード、1 回の定数評価における局所 `Vec` の累積仮想確保上限は 16 MiB（16,777,216 バイト）・単一 `Vec` の要素数および容量上限は 262,144 要素、静的データ（`.rodata`、入れ子配列バッファを含む）の合計サイズは 4 MiB（4,194,304 バイト）に制限され、超過時は `E1026` が報告されます。
 
 ## 式としてのブロックとトップレベル規則
 
