@@ -26,7 +26,7 @@ Tsuzuri の標準ライブラリとコンパイラ組み込み関数は、モジ
 | メモリ領域・状態 | [Arena](./memory/arena.md), [Anchor](./memory/anchor.md), [Random](./sys/random.md), [RandomTensor](./numeric/random-tensor.md), [Alloc](./testing/alloc.md) | アリーナ、アンカートークン、乱数生成器（`Random.Pcg` / `Random.Pcg64`）・シード列 `SeedSequence`、確保統計値 | `Arena.insert val arena`, `Anchor.read f token`, `Random.pcg64_normal loc scale rng`, `RandomTensor.normal loc scale shape rng`, `Alloc.since snap` |
 | 構造化データ | [Json](./encoding/json.md), [Cbor](./encoding/cbor.md), [Gen](./testing/gen.md) | JSON 値・リーダー（`SliceReader` を含む）・ライター（`unescape_into` は書き込み先の `Vec<ubyte>` を末尾配置）、CBOR バイト配列、ジェネレータ | `Json.write_bool true writer`, `Json.next_token input (ref mut reader)`, `Gen.map f gen` |
 | テンソル符号化・I/O | [TensorCodec](./encoding/tensor-codec.md), [TensorIO](./encoding/tensor-io.md) | テンソルビュー、`Raw`、`Archive`、バイト配列・テキスト、`MappedTensor` | `TensorCodec.archive_get name archive`, `TensorIO.save_npy path view` |
-| バイト列のワード | [Bytes](./encoding/bytes.md) | 読み書きするバイト列（読み取りは `ref [ubyte]`、書き込みは排他スライス `ref mut [ubyte..]`、追記は `ref mut Vec<ubyte>`） | `Bytes.load_u32_le position bytes`, `Bytes.store_u16_be position value bytes`, `Bytes.push_u64_le value out` |
+| バイト列のワードと検索 | [Bytes](./encoding/bytes.md) | 読み書き・検索するバイト列（読み取りと検索は `ref [ubyte]`、書き込みは排他スライス `ref mut [ubyte..]`、追記は `ref mut Vec<ubyte>`） | `Bytes.load_u32_le position bytes`, `Bytes.store_u16_be position value bytes`, `Bytes.push_u64_le value out`, `Bytes.find_slice needle bytes` |
 
 ### 複数の対象をとる関数
 
@@ -106,7 +106,7 @@ values |> Array.write 0 (values[1] * 10)
 
 `String.find`、`String.replace`、`Regex.replace_all` のように、検索語（needle）や置換文字列と操作対象のテキストが同じ文字列型をとる関数では、型シグネチャだけではどちらが対象かを判別できません。
 
-`String`・`Utf8String`・`Regex`・`Text` モジュールでは、**最後の仮引数名を必ず `text`（文字列の配列やリストの場合は `parts`）とする**規約を設けており、コンパイラのテストスイートで機械的に検証しています。
+`String`・`Utf8String`・`Regex`・`Text` モジュールでは、**最後の仮引数名を必ず `text`（文字列の配列やリストの場合は `parts`）とする**規約を設けており、コンパイラのテストスイートで機械的に検証しています。組み込みの [Bytes](./encoding/bytes.md) の `Bytes.find_slice needle bytes`・`Bytes.rfind_slice needle bytes` も同じ順で、検索するバイト列が最後です（組み込みには仮引数名がないので、文書の名前で示します）。
 
 ```text
 String.find :: ref string -> ref string -> Maybe<i64>
