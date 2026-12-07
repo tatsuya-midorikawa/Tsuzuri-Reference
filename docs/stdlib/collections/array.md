@@ -173,6 +173,22 @@ Array.copy_within 0 1 2 rows
 $"right={right} left={left} rows={rows}"
 ```
 
+### 複写と比較のまとめての処理（`memcpy`・`memcmp`）
+
+要素型が何も所有せず借用も持たない `Copy` 型（整数・浮動小数点数・`bool`・文字と、それらだけからなるレコード・タプル・固定長配列など）では、共有スライスの値の `deref`（`Array.copy`・`Array.sub`・`Array.take`・`Array.skip`・`Array.tail`・`Array.split_at` などの本体）・`Array.append`・`Array.concat`・`Vec.clone` は、要素ごとのループではなく LLVM の `llvm.memcpy` でまとめて複写します。最適化の水準（`-O0` を含む）に依らずこの経路を通り、WebAssembly では bulk-memory の `memory.copy` になります。配列・関数などを含む要素型は、要素を 1 つずつ複製します。
+
+配列どうしの比較（演算子と `Array.equal`）は、ネイティブのターゲットでは、`==`・`!=` は要素型が整数・`char`・`utf8char` のとき、`<`・`<=`・`>`・`>=` は要素型が `i8u`（`ubyte`）のとき、共通の長さの部分を C ライブラリの `memcmp` で比較します。浮動小数点数（`NaN != NaN`、`0.0 == -0.0`）・`bool`・タプル・レコード・共用体の要素、符号付きや 2 バイト以上の整数の大小比較（バイトの順が値の順と一致しません）、および WebAssembly は、要素ごとに比較します。`Array.equal left right` は `Eq.eq left right` と同じ比較なので、`while` を含まず `@terminates` の関数からも呼べます。
+
+どちらの経路でも、結果・トラップ・計算量は要素ごとの処理と同じです。
+
+```tsuzuri run=tail%3D%5B2%2C%203%2C%20200%5D%20joined%3D7%20order%3Dtrue%20signed%3Dfalse%20zero%3Dtrue%20nan%3Dfalse
+let bytes = [1ubyte, 2ubyte, 3ubyte, 200ubyte]
+let tail = deref (ref bytes[1..])
+let joined = Array.append (ref bytes) (ref tail)
+let floats = [0.0, 0.0 / 0.0]
+$"tail={tail} joined={joined.length} order={bytes < tail} signed={[1i8] < [-1i8]} zero={[-0.0] == [0.0]} nan={floats == floats}"
+```
+
 ### キャッシュの先読みのヒント `prefetch_read`・`prefetch_write`
 
 `Array.prefetch_read index values`（`i64 -> ref ['a] -> unit`）と `Array.prefetch_write index slice`（`i64 -> ref mut ['a..] -> unit`）は、添字の要素を含むキャッシュラインを、後の読み取り・書き込みに備えて先に読み込むよう CPU に伝えるコンパイラ組み込み関数です。ハッシュ表のバケットや探索の次の位置のように、先に分かっている添字をランダムに参照する処理で、メモリの待ち時間を隠すために使います。

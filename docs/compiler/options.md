@@ -185,7 +185,7 @@ tsuzuri build app -o app --profile-use target/prof
 - **`counting`**: 確保回数・解放回数・現在バイト数・ピークバイト数を記録し、標準モジュール `Alloc` や C ABI の `tsuzuri_alloc_stats` から参照できるようにします（`test` では `Alloc` を使うテストで自動有効化されます）。
 - **`small`**: ネイティブ 64-bit ターゲット（`build` 専用）において、512 バイト以下の小規模確保を 16 バイト刻み・32 区分のスレッドローカルサイズクラスから高速に割り当て、それを超えるブロックのみ `malloc` に委譲します。
 
-`--freestanding` は C 標準ライブラリを必要としない組み込み・カーネル・ホスト統合向けのネイティブ `object`・`llvm`・`header` 出力モードです。`--allocator host` の併用が必須であり、標準入出力・OS API・`Net`・tzroutine・`Parallel`・`Debug` に到達するコードは `E2000` で拒否されます。
+`--freestanding` は C 標準ライブラリを必要としない組み込み・カーネル・ホスト統合向けのネイティブ `object`・`llvm`・`header` 出力モードです。`--allocator host` の併用が必須であり、標準入出力・OS API・`Net`・tzroutine・`Parallel`・`Debug` に到達するコードは `E2000` で拒否されます。生成コードが参照する C の関数は、freestanding な C 環境が提供する `memcpy`・`memmove`・`memset`・`memcmp`（Linux では、LLVM が結果を 0 との等否だけに使う `memcmp` を同じ意味の `bcmp` に置き換えることがあります）だけです。
 
 ## 環境変数リファレンス
 
