@@ -171,6 +171,7 @@
 - [SyncMap](./stdlib/sync/syncmap.md) — 読み取り中心の並行ワークロードに適したスレッド安全連想マップ
 - [Context](./stdlib/sync/context.md) — キャンセル信号とデッドラインを親子ツリーで伝播するコンテキスト
 - [ErrGroup](./stdlib/sync/errgroup.md) — 複数の `tzroutine` を束ね、最初のエラー発生時にコンテキストを取り消して待機するグループ
+- [Job](./stdlib/sync/job.md) — 新しい `tzroutine` で 1 個の計算を起動し、その単一の結果を 1 回だけ受け取るハンドル
 - [Timer と Ticker](./stdlib/sync/timer.md) — 指定時間後の単発通知タイマーと一定周期のティッカーチャネル
 - [Parallel](./stdlib/sync/parallel.md) — 配列チャンク分割と `Monoid` 還元による決定的なマルチコアデータ並列 API
 
