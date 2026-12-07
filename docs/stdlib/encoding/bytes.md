@@ -1,25 +1,26 @@
 # Bytes
 
-`Bytes` は、バイト列 `[ubyte]` の任意の位置にある 2・4・8 バイトの符号なし整数を、リトルエンディアン（`_le`）またはビッグエンディアン（`_be`）のバイト順で読み書きし、同じ整数を `Vec<ubyte>` の末尾へ追記し、バイト列から 1〜3 種類のバイトや部分列を検索する組み込みモジュールです。`std/` 配下のソースファイルを持たず、コンパイラが直接解決します（読み書きは D18、追記は C16、検索は D25）。
+`Bytes` は、バイト列 `[ubyte]` の任意の位置にある 2・4・8 バイトの符号なし整数をリトルエンディアン（`_le`）またはビッグエンディアン（`_be`）のバイト順で読み書きし、同じ整数を `Vec<ubyte>` の末尾へ追記し、バイト列から 1〜3 種類のバイトや部分列を検索し、さらにバイトスライス上でヒープ確保なしに ASCII 10 進・16 進整数のパース・桁数取得・直接書出しを行う予約モジュールです。ワード読み書き（D18）・追記（C16）・検索（D25）はコンパイラ組み込みとして、ASCII 整数パース・フォーマット（D20）はオプトイン標準モジュール `std/Bytes.tz` として提供されます。
 
-圧縮・暗号・ハッシュ・ネットワークのプロトコル・バイナリ形式の解析器や直列化器では、バイト列と整数の変換と、区切りや行末（`\r\n`）の探索が頻繁に現れます。`Bytes` の関数は、バイトごとのシフトと論理和を手で書く代わりに 1 回の検査と 1 回の読み書きで、ベクトルの走査ループと端数の処理を手で書く代わりに 1 回の呼び出しで済ませます（検索は C の `memchr`・`memrchr`・`memmem` に相当します）。
+圧縮・暗号・ハッシュ・バイナリ形式・RESP・HTTP・JSON・CSV などのワイヤプロトコル処理では、バイト列と整数の相互変換、区切りや行末（`\r\n`）の探索、ASCII 数値ヘッダの解析・書出しが頻繁に現れます。`Bytes` の関数は、UTF-16 `string` 経由のヒープ確保や、バイトごとのシフトと論理和・ベクトル走査・オーバーフロー安全な桁処理を手で書く代わりに、1 回の呼び出しで高速かつ安全に処理します（検索は C の `memchr`・`memrchr`・`memmem` に相当します）。
 
 ## 要点
 
-- 読み取り 6 関数（`load_u16_le` 〜 `load_u64_be`）、書き込み 6 関数（`store_u16_le` 〜 `store_u64_be`）、`Vec<ubyte>` の末尾への追記 6 関数（`push_u16_le` 〜 `push_u64_be`）、検索 7 関数（`find_byte`・`find_byte_from`・`find_byte2`・`find_byte3`・`rfind_byte`・`find_slice`・`rfind_slice`）の計 25 関数です。読み書きと追記の値は同じ幅の符号なし整数（`i16u`・`i32u`・`i64u`）です。
-- 位置に整列の要求はなく、奇数の位置も読み書きできます。
-- すべての引数を評価した後に、ワード全体が範囲内か（幅を `W` として `W <= length` かつ `0 <= position <= length - W`）を 1 回だけ検査し、範囲外ならトラップします（`index out of bounds`）。負の位置や `i64` の最大値付近の位置が、加算の折り返しで範囲内に見えることはありません。
-- 書き込みは検査の後に行うので、範囲外の書き込みは 1 バイトも書き換えません。
+- 読み取り 6 関数（`load_u16_le` 〜 `load_u64_be`）、書き込み 6 関数（`store_u16_le` 〜 `store_u64_be`）、`Vec<ubyte>` の末尾への追記 6 関数（`push_u16_le` 〜 `push_u64_be`）、検索 7 関数（`find_byte`・`find_byte_from`・`find_byte2`・`find_byte3`・`rfind_byte`・`find_slice`・`rfind_slice`）、およびゼロ確保 ASCII 整数変換 13 関数（`parse_*_ascii` 3 関数・`read_*_ascii` 3 関数・`ascii_digits_*` / `ascii_hex_digits_u64` 3 関数・`write_*_ascii` 4 関数）の**計 38 関数**です。ワード読み書きと追記の値は同じ幅の符号なし整数（`i16u`・`i32u`・`i64u`）です。
+- ワード位置に整列の要求はなく、奇数の位置も読み書きできます。
+- ワード読み書きは、すべての引数を評価した後にワード全体が範囲内か（幅を `W` として `W <= length` かつ `0 <= position <= length - W`）を 1 回だけ検査し、範囲外ならトラップします（`index out of bounds`）。負の位置や `i64` の最大値付近の位置が、加算の折り返しで範囲内に見えることはありません。
+- 書き込み（`store_*` および `write_*_ascii`）は検査の後に行うので、範囲外の書き込みは 1 バイトも書き換えません。
 - 読み書きは確保も複製もせず、効果は `trap` だけです。追記は容量が不足すれば `Vec` を拡張するので効果は `alloc` だけで、トラップする検査を持ちません。
-- 位置と幅が範囲内とコンパイラが証明できる読み書きの呼び出しでは、検査を生成しません（[境界検査の除去](#境界検査の除去)）。
+- 位置と幅が範囲内とコンパイラが証明できるワード読み書きの呼び出しでは、検査を生成しません（[境界検査の除去](#境界検査の除去)）。
 - 生成コードは 1 回の非整列のロード・ストアで、`_be` だけがバイト順の入れ替え（`@llvm.bswap`）を 1 回加えます。追記は、容量が十分なら容量との比較 1 回・非整列のストア 1 回・長さのストア 1 回です。
 - 検索は最初（`rfind_*` は最後）に一致した位置を `Maybe<i64>` で返し、一致がなければ `None` です。16 バイトのベクトル（simd128 のない WebAssembly では 8 バイトの語）でバイト列を走査し、境界の検査もトラップも確保もしません。`find_slice`・`rfind_slice` は最悪でも線形時間です（Two-Way 法）。
+- ASCII 整数パース（`parse_*_ascii`・`read_*_ascii`）と桁数取得（`ascii_digits_*`・`ascii_hex_digits_u64`）は確保・複製・トラップを一切行わない `pure def` であり、前後空白・`_`・`0x`/`0b` 接頭辞を拒否しつつ `i64` 最小値（`-9223372036854775808`）やオーバーフロー境界を正確に処理します。ASCII 整数書出し（`write_*_ascii`）は必要バイト数を先に算出して 1 回だけ範囲検査を行い、2 桁ルックアップテーブルで高速に書き出します。
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、バイト列が最後の引数です。位置（`i64`）が先頭で、書き込みでは値が続きます（`Bytes.load_u32_le position bytes`、`Bytes.store_u32_le position value bytes`）。追記は値が先頭で、追記先の `ref mut Vec<ubyte>` が最後です（`Bytes.push_u32_le value out`）。検索は探すバイト（`find_byte_from` では先頭に開始位置）または探す部分列 `needle` が先で、検索されるバイト列が最後です（`Bytes.find_byte value bytes`、`Bytes.find_byte_from start value bytes`、`Bytes.find_slice needle bytes`）。`needle` とバイト列は同じ型 `ref [ubyte]` なので、この順序で区別します（`String.find needle text` と同じ順です）。
+[標準ライブラリの設計規約](../conventions.md)に従い、バイト列が最後の引数です。位置（`i64`）が先頭で、書き込みでは値が続きます（`Bytes.load_u32_le position bytes`、`Bytes.store_u32_le position value bytes`、`Bytes.write_i64_ascii position value bytes`）。追記は値が先頭で、追記先の `ref mut Vec<ubyte>` が最後です（`Bytes.push_u32_le value out`）。検索は探すバイト（`find_byte_from` では先頭に開始位置）または探す部分列 `needle` が先で、検索されるバイト列が最後です（`Bytes.find_byte value bytes`、`Bytes.find_byte_from start value bytes`、`Bytes.find_slice needle bytes`）。`needle` とバイト列は同じ型 `ref [ubyte]` なので、この順序で区別します（`String.find needle text` と同じ順です）。ASCII 整数パースは `Bytes.parse_i64_ascii bytes` が対象バイト列の 1 引数、`Bytes.read_i64_ascii start bytes` が開始位置 `start`・対象バイト列の順です。桁数取得（`ascii_digits_i64`・`ascii_digits_u64`・`ascii_hex_digits_u64`）は整数値のみを取る 1 引数関数です。
 
-バイト列は最後に借用されるので、その前の引数は同じバイト列を読めます（`Bytes.store_u32_le 0 (Bytes.load_u32_be 4 (ref bytes)) (ref mut bytes)`、`Bytes.push_u16_le (Vec.length (ref out) as i16u) (ref mut out)`）。パイプライン `ref mut bytes |> Bytes.store_u16_le 0 value` はバイト列を先に借りるので、後ろの引数で同じバイト列を読むと `E1014` です。検索はバイト列を共有で借用するだけなので、前の引数で同じバイト列を読めます（`Bytes.rfind_byte line[0] (ref line[1..])`）。パイプライン（`ref line |> Bytes.find_byte line[0]`）でも `E1014` になりません。
+バイト列は最後に借用されるので、その前の引数は同じバイト列を読めます（`Bytes.store_u32_le 0 (Bytes.load_u32_be 4 (ref bytes)) (ref mut bytes)`、`Bytes.write_i64_ascii 0 (bytes[0] as i64) (ref mut bytes)`、`Bytes.push_u16_le (Vec.length (ref out) as i16u) (ref mut out)`）。パイプライン `ref mut bytes |> Bytes.store_u16_le 0 value` や `ref mut bytes |> Bytes.write_i64_ascii 0 value` はバイト列を先に借りるので、後ろの引数で同じバイト列を読むと `E1014` です。検索やパースはバイト列を共有で借用するだけなので、前の引数で同じバイト列を読めます（`Bytes.rfind_byte line[0] (ref line[1..])`）。パイプライン（`ref line |> Bytes.find_byte line[0]`、`ref line |> Bytes.parse_i64_ascii`）でも `E1014` になりません。
 
 ## 基本例
 
@@ -112,7 +113,73 @@ $"lines={lines} longest={longest}"
 
 `"GET\nHost: a\nok"` の 3 行のうち、最も長い行は `Host: a` の 7 バイトです。
 
-## 関数一覧（全 25 関数）
+## ゼロ確保 ASCII 整数パース・フォーマット
+
+標準の `Parse.parse` や `to_string` は UTF-16 `string` 経由でヒープ確保を伴いますが、`Bytes` の ASCII 整数 API（13 関数）は `ref [ubyte]` / `ref mut [ubyte..]` に対してヒープ確保 **0 回** で直接変換を行います。
+
+### パースとプレフィックス読み取り
+
+- **全体一致パース**（`Bytes.parse_i64_ascii`・`Bytes.parse_u64_ascii`・`Bytes.parse_u64_hex_ascii`）: スライス全体が厳密に整数を表すとき `Maybe.Some value`、余分なバイトや構文違反・オーバーフローがあれば `Maybe.None` を返します。
+- **先頭プレフィックス読み取り**（`Bytes.read_i64_ascii`・`Bytes.read_u64_ascii`・`Bytes.read_u64_hex_ascii`）: オフセット `start` から連続する ASCII 数字を読み取り、最初の非数字バイトの手前で止まって `Maybe.Some (value, next_offset)` を返します。`start` が範囲外（`start < 0` または `start >= bytes.length`）、数字が 1 桁もない、または途中でオーバーフローした場合（後続に非数字がある場合も含む）は `Maybe.None` です。
+- **厳格な構文規則**:
+  - 前後の空白（スキップしません）、アンダースコア `_`、基数接頭辞（`0x`・`0X`・`0b`・`0B`）はいずれも受理しません。
+  - 符号付き 10 進（`*_i64_ascii`）は `[+-]?[0-9]+` を受理します。先頭ゼロ（20 桁超の先頭ゼロ列を含む）、`-0`・`+0`（いずれも `0`）、および `i64` 最小値 `-9223372036854775808`・最大値 `9223372036854775807` を正確に処理し、`9223372036854775808` や `-9223372036854775809` のオーバーフローと符号のみ（`"-"`・`"+"`）は `None` を返します。
+  - 符号なし 10 進（`*_u64_ascii`）は `\+?[0-9]+` を受理し、`-`（`-0` を含む）は拒否します。上限は `18446744073709551615` です。
+  - 符号なし 16 進（`*_u64_hex_ascii`）は `[0-9a-fA-F]+`（大文字・小文字混在可、符号・`0x` 不可）を受理します。上限は `18446744073709551615`（`FFFFFFFFFFFFFFFF`）です。
+
+```tsuzuri run=min%3D-9223372036854775808%20neg0%3D0%20umax%3D18446744073709551615%20hex%3D3735928559%20ovf%3Dtrue%20stream%3D-42%405%2C1024%4012%2C4095%4018
+let s_min = u8"-9223372036854775808"
+let s_neg0 = u8"-0"
+let s_ovf = u8"9223372036854775808"
+let s_umax = u8"18446744073709551615"
+let s_hex = u8"deadBEEF"
+let line = u8"x=-42;u=1024;h=fFf!"
+
+let v_min = Bytes.parse_i64_ascii (Utf8String.as_bytes (ref s_min)) |> Maybe.default_value 0
+let v_neg0 = Bytes.parse_i64_ascii (Utf8String.as_bytes (ref s_neg0)) |> Maybe.default_value (-1)
+let ovf = Maybe.is_none (ref (Bytes.parse_i64_ascii (Utf8String.as_bytes (ref s_ovf))))
+let v_umax = Bytes.parse_u64_ascii (Utf8String.as_bytes (ref s_umax)) |> Maybe.default_value 0i64u
+let v_hex = Bytes.parse_u64_hex_ascii (Utf8String.as_bytes (ref s_hex)) |> Maybe.default_value 0i64u
+
+let raw_line = Utf8String.as_bytes (ref line)
+let r1 = match Bytes.read_i64_ascii 2 raw_line with
+    | Maybe.Some (v, next) -> $"{v}@{next}"
+    | Maybe.None -> "none"
+let r2 = match Bytes.read_u64_ascii 8 raw_line with
+    | Maybe.Some (v, next) -> $"{v}@{next}"
+    | Maybe.None -> "none"
+let r3 = match Bytes.read_u64_hex_ascii 15 raw_line with
+    | Maybe.Some (v, next) -> $"{v}@{next}"
+    | Maybe.None -> "none"
+$"min={v_min} neg0={v_neg0} umax={v_umax} hex={v_hex} ovf={ovf} stream={r1},{r2},{r3}"
+```
+
+### 桁数取得と排他スライスへの直接書出し
+
+- **必要バイト数の事前計算**: `Bytes.ascii_digits_i64`（負符号 `-` を含み `1..=20`）、`Bytes.ascii_digits_u64`（`1..=20`）、`Bytes.ascii_hex_digits_u64`（`0x` なし、`1..=16`）は、書き出しに必要な正確なバイト数を返します。プロトコルフレーム全体のサイズ事前算出やバッファ確保に利用できます。
+- **直接書出し**: `Bytes.write_i64_ascii`・`Bytes.write_u64_ascii`・`Bytes.write_u64_hex_lower_ascii`・`Bytes.write_u64_hex_upper_ascii` は、位置 `position` から ASCII 表現を直接書き込み、書き込んだ直後の位置 `position + written` を返します。必要バイト数 `written` を先に算出し、`written <= bytes.length` かつ `0 <= position <= bytes.length - written` を 1 回だけ符号なし比較で検査するため、負の位置や残容量不足時は **1 バイトも書き換えずに** `BoundsCheck`（`index out of bounds`）でトラップします。なお、内部プリミティブ `Bytes.__write_*_ascii` は `std/Bytes.tz` 専用であり、ユーザーコードからの直接呼び出しは `E1022` です。
+
+```tsuzuri run=digits%3D20%2C20%2C16%20out%3D-9223372036854775808%3A18446744073709551615%3Adeadbeef%3ADEADBEEF%20end%3D59
+let min_i = -9223372036854775808
+let max_u = 18446744073709551615i64u
+let d_i = Bytes.ascii_digits_i64 min_i
+let d_u = Bytes.ascii_digits_u64 max_u
+let d_h = Bytes.ascii_hex_digits_u64 max_u
+
+let mut buf = new [ubyte](64, \_ -> 0ubyte)
+let p1 = Bytes.write_i64_ascii 0 min_i (ref mut buf)
+Array.write p1 58ubyte (ref mut buf)
+let p2 = Bytes.write_u64_ascii (p1 + 1) max_u (ref mut buf)
+Array.write p2 58ubyte (ref mut buf)
+let p3 = Bytes.write_u64_hex_lower_ascii (p2 + 1) 3735928559i64u (ref mut buf)
+Array.write p3 58ubyte (ref mut buf)
+let p4 = Bytes.write_u64_hex_upper_ascii (p3 + 1) 3735928559i64u (ref mut buf)
+
+let text = Maybe.get (Utf8String.from_slice (ref buf[0 ..< p4]))
+$"digits={d_i},{d_u},{d_h} out={text} end={p4}"
+```
+
+## 関数一覧（全 38 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -141,8 +208,21 @@ $"lines={lines} longest={longest}"
 | `Bytes.rfind_byte` | `ubyte -> ref [ubyte] -> Maybe<i64>` | バイトが最後に現れる位置 |
 | `Bytes.find_slice` | `ref [ubyte] -> ref [ubyte] -> Maybe<i64>` | 部分列が最初に現れる位置（空の部分列は 0） |
 | `Bytes.rfind_slice` | `ref [ubyte] -> ref [ubyte] -> Maybe<i64>` | 部分列が最後に現れる位置（空の部分列は長さ） |
+| `Bytes.parse_i64_ascii` | `ref [ubyte] -> Maybe<i64>` | スライス全体の符号付き 10 進 ASCII 整数パース（`[+-]?[0-9]+`） |
+| `Bytes.parse_u64_ascii` | `ref [ubyte] -> Maybe<i64u>` | スライス全体の符号なし 10 進 ASCII 整数パース（`\+?[0-9]+`） |
+| `Bytes.parse_u64_hex_ascii` | `ref [ubyte] -> Maybe<i64u>` | スライス全体の符号なし 16 進 ASCII 整数パース（`[0-9a-fA-F]+`、`0x`・符号不可） |
+| `Bytes.read_i64_ascii` | `own i64 -> ref [ubyte] -> Maybe<(i64 * i64)>` | オフセット `start` から連続する符号付き 10 進 ASCII 整数を読み `(値, 次位置)` を返す |
+| `Bytes.read_u64_ascii` | `own i64 -> ref [ubyte] -> Maybe<(i64u * i64)>` | オフセット `start` から連続する符号なし 10 進 ASCII 整数を読み `(値, 次位置)` を返す |
+| `Bytes.read_u64_hex_ascii` | `own i64 -> ref [ubyte] -> Maybe<(i64u * i64)>` | オフセット `start` から連続する符号なし 16 進 ASCII 整数を読み `(値, 次位置)` を返す |
+| `Bytes.ascii_digits_i64` | `own i64 -> i64` | 符号付き 10 進 ASCII 表現の必要バイト数（負符号 `-` を含み `1..=20`） |
+| `Bytes.ascii_digits_u64` | `own i64u -> i64` | 符号なし 10 進 ASCII 表現の必要バイト数（`1..=20`） |
+| `Bytes.ascii_hex_digits_u64` | `own i64u -> i64` | 符号なし 16 進 ASCII 表現の必要バイト数（`0x` なし、`1..=16`） |
+| `Bytes.write_i64_ascii` | `own i64 -> own i64 -> ref mut [ubyte..] -> i64` | 位置から符号付き 10 進 ASCII を直接書き出し `position + written` を返す |
+| `Bytes.write_u64_ascii` | `own i64 -> own i64u -> ref mut [ubyte..] -> i64` | 位置から符号なし 10 進 ASCII を直接書き出し `position + written` を返す |
+| `Bytes.write_u64_hex_lower_ascii` | `own i64 -> own i64u -> ref mut [ubyte..] -> i64` | 位置から小文字 16 進 ASCII（`0x` なし）を直接書き出し `position + written` を返す |
+| `Bytes.write_u64_hex_upper_ascii` | `own i64 -> own i64u -> ref mut [ubyte..] -> i64` | 位置から大文字 16 進 ASCII（`0x` なし）を直接書き出し `position + written` を返す |
 
-読み取りは共有の参照 `ref [ubyte]` を取り、配列全体・スライス（`ref bytes[4..]`）・固定長配列 `[ubyte; N]` を渡せます。書き込みは排他スライス `ref mut [ubyte..]` を取り、`let mut` の配列と `ref mut [ubyte]` の参照は配列全体の排他スライスになります（[Array](../collections/array.md) の排他スライスと同じ規則です）。位置の型は `i64` だけで、ほかの整数型の位置は `as i64` で変換します。追記は `ref mut Vec<ubyte>` を取ります。検索は読み取りと同じ `ref [ubyte]` を取り、探すバイトは `ubyte` です。
+読み取り・検索・ASCII 整数パースは共有の参照 `ref [ubyte]` を取り、配列全体・スライス（`ref bytes[4..]`）・固定長配列 `[ubyte; N]` を渡せます。書き込み（`store_*`・`write_*_ascii`）は排他スライス `ref mut [ubyte..]` を取り、`let mut` の配列と `ref mut [ubyte]` の参照は配列全体の排他スライスになります（[Array](../collections/array.md) の排他スライスと同じ規則です）。位置の型は `i64` だけで、ほかの整数型の位置は `as i64` で変換します。追記は `ref mut Vec<ubyte>` を取ります。検索で探すバイトは `ubyte` です。
 
 ## 範囲外の位置
 
@@ -192,6 +272,26 @@ swap_word 1 (ref mut bytes)
 
 位置 1 からの `02 03 04 05` をリトルエンディアンの `0x05040302` として読み、ビッグエンディアンで書き戻すので、配列は `[1, 5, 4, 3, 2]` になります。
 
+ASCII 整数変換の 13 関数はすべてヒープ確保 0 回であり、`@no_alloc`・`@no_copy`・`@terminates` を満たします。パース系 6 関数（`parse_*_ascii`・`read_*_ascii`）および桁数系 3 関数（`ascii_digits_i64`・`ascii_digits_u64`・`ascii_hex_digits_u64`）はさらに `pure def` と `@no_trap` も満たします。書出し系 4 関数（`write_*_ascii`）は `BoundsCheck` でトラップし得るため、`@no_trap` の関数からの呼び出しは `E1031` です（また `pure def` は排他参照を受け取れません）。
+
+```tsuzuri run=parsed%3D-42%20digits%3D3%20written%3D3
+@no_alloc @no_copy @no_trap @terminates
+pure def measure_signed :: ref [ubyte] -> (i64 * i64)
+fn measure_signed bytes =
+    let v = Maybe.default_value 0 (Bytes.parse_i64_ascii bytes)
+    (v, Bytes.ascii_digits_i64 v)
+
+@no_alloc @no_copy @terminates
+def format_signed :: own i64 -> ref mut [ubyte..] -> i64
+fn format_signed v target = Bytes.write_i64_ascii 0 v target
+
+let src = u8"-42"
+let (v, d) = measure_signed (Utf8String.as_bytes (ref src))
+let mut out = new [ubyte](8, \_ -> 0ubyte)
+let written = format_signed v (ref mut out)
+$"parsed={v} digits={d} written={written}"
+```
+
 ## 境界検査の除去
 
 位置と幅が範囲内とコンパイラが証明できる呼び出しでは、検査を生成せず、その場で 1 回のロード・ストアだけを書きます（[配列の添字](../collections/array.md#インデックス添字と末尾相対位置-k)と同じ解析です）。`-O0`／`-O3`、ネイティブと WebAssembly で同じ判定です。
@@ -239,10 +339,13 @@ sum_records data
 
 `find_slice`・`rfind_slice` は、比較する位置について何も分かっていないとき、`needle` の先頭と末尾のバイトが両方一致する次の位置まで同じベクトルの走査で進み、そこから Two-Way 法で照合します。50 回の走査の前進が平均 8 バイト未満の検索（先頭と末尾のバイトがほとんどの位置で一致する入力）では、走査をやめて Two-Way 法だけで進みます。結果は最適化の水準と、ネイティブ・WebAssembly（simd128 の有無）のどれでも同じです。
 
+ASCII 整数の 10 進書出し（`write_i64_ascii`・`write_u64_ascii`）は、ランタイム（`integer.ll`）の 200 バイト 2 桁ルックアップテーブル（`@tz.integer.pairs`）を使って 2 桁単位で書き出します。事前に必要バイト数を算出して 1 回だけ範囲検査を行うため、トラップ時にバッファを書き換えることはなく、出力文字列は `to_string` および書式指定 `{v:x}`・`{v:X}` と全 5 ホストおよび WebAssembly（`-O0`・`-O3`）で完全に一致します。
+
 利用者が検査を外す形（unchecked の関数や旗）と、任意のレコードをバイト列として再解釈する形はありません。16 バイト以上のまとまりを読み書きするときは [Simd](../numeric/simd.md) の `Simd.load`・`Simd.store` を使えます。1 つの整数のバイト順だけを入れ替えるときは [Int](../numeric/int.md) の `Int.swap_bytes` を使います。
 
 ## 関連項目
 
+- [ByteWriter](./byte-writer.md)
 - [Array](../collections/array.md)
 - [Vec](../collections/vec.md)
 - [Utf8String](../text/utf8string.md)
