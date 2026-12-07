@@ -218,7 +218,7 @@ HTTP のリクエスト本体やソケットの受信バッファのように `r
 
 - `Json.slice_reader input` で開始し（64 MiB 超は `TooLarge`）、`Json.next_token input (ref mut reader)` が次の `Json.Event` を返し、状態をインプレースで更新します。状態は位置・入れ子の段数・128 段分の object／配列の別（2 個の `i64u` のビット列）だけを持つ不透明な Copy の値で、ヒープを一切確保しません。`let saved = reader` で保存しておけば、後でその位置から再開できます。
 - トークンは `Json.Reader` と同じ `Json.Event` / `Json.Lexeme` です。エスケープを含まない文字列（`escaped == false`）と数値は、`ref input[token.start ..< token.finish]` で入力をそのまま借用できます。
-- `Json.token_equals expected input token` はエスケープを解いた文字列トークンを UTF-8 の期待値と複製せずに比較し、`Json.unescape_into input token (ref mut buffer)` はエスケープを解いた UTF-8 を `Vec<ubyte>` の末尾に追加します（容量が足りれば確保なし。UTF-8 で表せない孤立サロゲートのエスケープは `LoneSurrogate`）。
+- `Json.token_equals expected input token` はエスケープを解いた文字列トークンを UTF-8 の期待値と複製せずに比較し（真になるのは入力の `start - 1` から `finish` までが正しい文字列リテラルのときだけで、数値トークンや閉じ引用符の手前で切れた範囲は偽です。エスケープの有無はトークンの `escaped` ではなく入力から判定します）、`Json.unescape_into input token (ref mut buffer)` はエスケープを解いた UTF-8 を `Vec<ubyte>` の末尾に追加します（容量が足りれば確保なし。UTF-8 で表せない孤立サロゲートのエスケープは `LoneSurrogate`）。
 - `Json.skip_value input (ref mut reader)` は次の値を、配列・オブジェクトなら対応する閉じ括弧まで、確保なしでスキップします（未知のフィールドの値を破棄する用途）。値以外が続く位置（キー、閉じ括弧、入力の終わり）では、そのトークンを 1 つ読みます。
 - 検査は `Json.parse` と同じ種類・同じバイト位置で、加えて文字列中の UTF-8 を検査します。重複キーは検査しないため、必要ならキーを照合する側で判定します。エラーの後は状態を更新しないため、再度呼ぶと同じエラーを返します。
 
@@ -328,7 +328,7 @@ Decode<'a> { decode :: ref Json.Value -> Result<'a, Json.Error> }
 | `Json.slice_reader` | `ref [ubyte] -> Result<Json.SliceReader, Json.Error>` | バイト列のプル型パーサを初期化（64 MiB 超は `TooLarge`） |
 | `Json.next_token` | `ref [ubyte] -> ref mut Json.SliceReader -> Result<Json.Event, Json.Error>` | 次のイベントを返し、状態をインプレースで更新する（確保なし、エラー時は状態を更新しない） |
 | `Json.skip_value` | `ref [ubyte] -> ref mut Json.SliceReader -> Result<Json.Event, Json.Error>` | 次の値を閉じ括弧までスキップし、その最初のイベントを返す（確保なし） |
-| `Json.token_equals` | `ref utf8string -> ref [ubyte] -> ref Json.Lexeme -> bool` | 文字列トークンがエスケープ解除後に UTF-8 の期待値と等しいか判定（確保なし） |
+| `Json.token_equals` | `ref utf8string -> ref [ubyte] -> ref Json.Lexeme -> bool` | 文字列トークンがエスケープ解除後に UTF-8 の期待値と等しいか判定（確保なし。入力の文字列リテラル全体でないトークンは偽） |
 | `Json.unescape_into` | `ref [ubyte] -> ref Json.Lexeme -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | 文字列トークンのエスケープを解いた UTF-8 を `Vec<ubyte>` に追記（容量が足りれば確保なし） |
 
 ### 導出プロトコル補助関数（10 関数）
