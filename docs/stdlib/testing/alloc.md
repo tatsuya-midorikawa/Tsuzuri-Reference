@@ -34,6 +34,18 @@ test "一意な所有配列の Array.update_at は無確保で in-place 更新�
     let used = Alloc.since start
     Test.is_true (used.allocs == 0 && used.reallocs == 0 && used.bytes == 0)
     Test.equal (ref 99) (ref ys[0])
+
+test "非エスケープの 1 KiB 超配列はヒープへ 1 ブロック確保される" =
+    let start = Alloc.snapshot ()
+    let values = new [i64](256, \i -> i)
+    let used = Alloc.since start
+    Test.is_true (used.allocs == 1 && used.reallocs == 0 && used.bytes == 2048 && values.length == 256)
+
+test "非エスケープの 1 KiB 以下定数長配列はスタックへ自動昇格し確保 0 回となる" =
+    let start = Alloc.snapshot ()
+    let small = new [i64](10, \i -> i)
+    let used = Alloc.since start
+    Test.is_true (used.allocs == 0 && used.reallocs == 0 && used.bytes == 0 && small[9] == 9)
 ```
 
 ### 2. `Alloc.measure` による結果と統計の同時取得
@@ -52,7 +64,10 @@ test "Vec.with_capacity で事前確保すれば push で再確保が起きな�
     Test.equal (ref 16) (ref (Vec.length items))
 ```
 
-> **計測時の注意**: 計測区間内に `$"..."` 文字列補間や `Debug.print` を挿入すると、その文字列バッファ確保もカウンタに加算されます。アサーションや文字列フォーマットは `Alloc.since` の後に置いてください。また、同じ関数内の後続箇所でローカル配列を借用していると「最後の使用におけるムーブ最適化」が抑止されて複製確保が入ることがあります。
+> **計測時の注意**:
+> - 計測区間内に `$"..."` 文字列補間や `Debug.print` を挿入すると、その文字列バッファ確保もカウンタに加算されます。アサーションや文字列フォーマットは `Alloc.since` の後に置いてください。また、同じ関数内の後続箇所でローカル配列を借用していると「最後の使用におけるムーブ最適化」が抑止されて複製確保が入ることがあります。
+> - **小配列のスタック自動昇格（1 KiB 閾値）との関係**: 非再帰関数内で完結し外部へエスケープしないコンパイル時定数長配列（`new [T](N, ...)`・`Array.zero_create N`・`Array.create N v`・`Array.init N f`）は、ヘッダ（16 バイト）を含む合計サイズが 1 KiB 以下（かつ関数内の追加スタックバッファ予算 4 KiB 以内）のとき関数フレームのスタック `alloca` へ自動昇格します（[Array](../collections/array.md)）。そのため、`Alloc.snapshot` と `Alloc.since` で直接挟んだ局所の小配列生成では `allocs == 0` となります。ヒープ確保そのものを観測したい場合は、1 KiB を超える要素数（例: `new [i64](256, \i -> i)`＝2,048 バイト）を用いるか、`Alloc.measure` の戻り値として外部へ返却してください。
+> - **ゼロ初期化配列の `@calloc` 経路**: `Array.zero_create` や `new [T](n, \_ -> 0)` がランタイムの `@tz.calloc` へ下降してヒープ確保する場合でも、計数アロケータは通常の `@tz.alloc` と同じく `allocs +1`・`bytes +要求サイズ` として集計します。
 
 ## カウンタの定義と集計規則
 

@@ -1,16 +1,18 @@
 # File
 
-`File` は、ファイルの読み書き・削除・メタデータ取得を提供する標準モジュールです。すべての操作は遅延アクション `IO<Result<'a, Os.Error>>` を返し、実行されるまでシステムコールを発行しません。失敗はトラップや例外ではなく [`Os.Error`](./os.md) の値として返されます。
+`File` は、ファイルの読み書き・削除・メタデータ取得、およびクロスプラットフォームな標準ストリームアクセスを提供する標準モジュールです。一括操作および `open`・`read`・`write`・`flush`・`close`・`with_open` は遅延アクション `IO<Result<'a, Os.Error>>` を返し、実行されるまでシステムコールを発行しません。一方、呼び出し元バッファへ直接読み書きする `File.read_into`・`File.write_slice` はヒープ確保ゼロの同期呼び出しとして `Result` を直接返し、`File.stdin`・`File.stdout`・`File.stderr` は標準ストリームの `File.Handle` を返します。失敗はトラップや例外ではなく [`Os.Error`](./os.md) の値として返されます。
 
-すべての関数にパッケージ権限 `fs` が必要です。権限の宣言と検査の詳細は [パッケージ管理](../../modules/packages.md) を参照してください。
+ファイルシステム操作（一括読み書き・メタデータ・`open`・`read`・`write`・`flush`・`close`・`with_open`）にはパッケージ権限 `fs` が必要です。標準ストリーム取得（`File.stdin`・`File.stdout`・`File.stderr`）にはパッケージ権限 `stdio` が必要です。`File.read_into` と `File.write_slice` は不透明な `File.Handle` に対してのみ作用するため独自の権限を要求せず、ハンドルの取得元権限（`File.open` 由来なら `fs`、標準ストリーム由来なら `stdio`）に従います。これにより `fs` 権限を持たない CLI フィルタでも `stdio` 権限のみでバイナリ標準入出力を行えます。権限の宣言と検査の詳細は [パッケージ管理](../../modules/packages.md) を参照してください。
 
 ## 要点
 
-- ファイル全体を一括で読み書きする関数（`read_text`・`write_bytes` など）と、`File.Handle` で部分的に読み書きする関数（`open`・`read`・`write` など）の 2 層で構成されます。
+- ファイル全体を一括で読み書きする関数（`read_text`・`write_bytes` など）、`File.Handle` で部分的に読み書きする関数（`open`・`read`・`write`・`read_into`・`write_slice` など）、および標準ストリームハンドル取得関数（`stdin`・`stdout`・`stderr`）で構成されます。
+- `File.read_into` と `File.write_slice` は呼び出し元のスライスへ OS バッファを直接読み書きする同期 API であり、ヒープ確保・中間コピーが 0 回で `@no_alloc` 関数内でも使用できます。
+- `File.stdin`・`File.stdout`・`File.stderr` は全 5 ホストおよび `--wasm-host wasi` でバイナリ無変換の標準ストリームハンドルを提供し、`File.close` による誤クローズから保護されます。
 - オープンしたハンドルの確実なクローズには `File.with_open` を使用します（`File.Handle` は `Drop` を実装しないため、`use` 束縛では自動クローズされません）。
 - `write_text` と `write_bytes` は既存ファイルを切り詰めてから書き込むため、原子的な置換ではありません。
 - 事前チェック用の `exists` 関数は提供されません（TOCTOU 競合を避けるため、目的の操作を実行して `Result` で分岐します）。
-- 既定の `wasm32` では到達時に `E2000` となり、`--wasm-host wasi` 指定時は WASI preview1 の preopen ディレクトリ経由で動作します。
+- 既定の `wasm32` では到達時に `E2000` となり、`--wasm-host wasi` 指定時は WASI preview1 の preopen ディレクトリおよび標準記述子 0〜2 経由で動作します。
 
 ## ファイル全体の一括読み書きと削除
 
@@ -155,7 +157,89 @@ def main :: unit -> i32 = \() ->
 - `File.read handle count` は最大 `count` バイトを読み取ります。空配列 `[]` は EOF を表し、`count` 未満の非空配列は単発のシステムコールで得られた部分読み取り（EOF とは限らない）を表します。`count < 0` または `count > 2^30`（1 GiB 超）、および `Read` モード以外のハンドルは `InvalidInput` です。
 - `File.write handle data` は `data` の全バイトを書き切るまでシステムコールを繰り返します。ランタイム内にユーザー空間バッファを持たないため、`write` が `Ok ()` を返した時点でデータは OS カーネルへ渡っています。`Read` モードのハンドルへの書き込みは `InvalidInput` です。
 - `File.flush handle` はハンドルが有効なオープン状態であることを確認します（ランタイム側のバッファリングはありません）。
-- `File.close handle` はハンドルを閉じます。OS がクローズ失敗を返した場合でもハンドルは無効化され、閉じたハンドルに対する再度の `read`・`write`・`flush`・`close` は他の新しいファイルと誤認されることなく確実に `InvalidInput` となります。
+- `File.close handle` はハンドルを閉じます。OS がクローズ失敗を返した場合でもハンドルは無効化され、閉じたハンドルに対する再度の `read`・`write`・`read_into`・`write_slice`・`flush`・`close` は他の新しいファイルと誤認されることなく確実に `InvalidInput` となります。標準ストリームハンドル（`File.stdin`・`File.stdout`・`File.stderr`）に対して呼んだ場合は記述子を閉じず `InvalidInput` を返します。
+
+### バッファ再利用読み書き（`read_into`・`write_slice`）
+
+`File.read` は呼び出しごとに新規配列を確保し、`File.write` は所有配列 `own [ubyte]` を消費します。大量のチャンク処理でヒープ確保と中間コピーを排除するには、呼び出し元のスライスへ直接読み書きする同期 API の `File.read_into` と `File.write_slice` を使用します。
+
+- **同期呼び出しである理由**: `IO<'a>` は再利用可能な `Copy` クロージャ `unit -> 'a` を内包するため、`Capture` 規則（`E1005`）により排他スライス `ref mut [ubyte..]` を捕捉できず、クロージャ構築に伴うヒープ確保も生じます。同期直接呼び出しとすることで排他借用の寿命を呼び出し区間内に完結させ、**ヒープ確保 0 回・中間 `memcpy` 0 回**および `@no_alloc` 適合を同時に満たします（`pure def` からの呼び出しは副作用検査により `E1029` で拒否されます）。
+- **`File.read_into handle buffer`**（`own Handle -> ref mut [ubyte..] -> Result<i64, Os.Error>`）: OS の `read`（POSIX）／Win32 `ReadFile`（Windows）／WASI `fd_read` で `buffer` の領域へ直接書き込み、読み取ったバイト数 `0 ..= buffer.length` を `Ok n` で返します。`buffer.length == 0` または $2^{30}$（1 GiB）超過、および読み取り不可ハンドルは `InvalidInput`（`code = 0`）を返すため、`Ok 0` は常に EOF を一意に表します。POSIX・WASI では `EINTR` を自動再試行し、Windows ではパイプ終端の `ERROR_BROKEN_PIPE` を EOF（`Ok 0`）として扱います。
+- **`File.write_slice handle slice`**（`own Handle -> ref [ubyte] -> Result<unit, Os.Error>`）: 借用スライス `slice` の全バイトをコピー・ヒープ確保なしで書き切ります（部分書き込み時はループで継続し、POSIX・WASI では `EINTR` を自動再試行します）。`slice.length == 0` は有効な書き込み可能ハンドルで `Ok ()` を返します（書き込み不可ハンドルは `InvalidInput`）。
+- **POSIX パイプ書込み時の `SIGPIPE` 抑止**: POSIX（macOS・Linux）で読み手が閉じたパイプ等へ書き込む際、ランタイムはプロセス全体の `SIGPIPE` 設定を変更せず、`pthread_sigmask` で書き込み区間のみスレッド局所に `SIGPIPE` をブロックして発生した保留シグナルを消費したうえでマスクを復元し、`EPIPE` に対応する `Result.Error`（`Os.Other`、`code` に `EPIPE`）を返します。既存の `File.write` も同一の書き込みループを共有します。
+- **`tzroutine` との協調**: `read_into`・`write_slice` はブロッキング I/O フックで囲まれており、パイプや標準入力を待機する `tzroutine` は待機中にワーカー P を手放します。
+
+```tsuzuri run=total%3D6%20eof%3Dtrue%20empty_err%3Dtrue%20text%3Dabcdef%0Aremoved
+def is_invalid :: own Os.Error -> bool
+fn is_invalid error =
+    match error.kind with
+    | Os.InvalidInput -> true
+    | _ -> false
+
+def main :: unit -> i32 = \() ->
+    let path = "_tsuzuri_ref_file_buf.bin"
+    let! _ = File.remove $"{path}"
+    let payload = [97ubyte, 98ubyte, 99ubyte, 100ubyte, 101ubyte, 102ubyte]
+    let! _ = File.with_open $"{path}" File.Write (\handle ->
+        IO.pure (File.write_slice handle (ref payload)))
+    let! read_result = File.with_open $"{path}" File.Read (\handle ->
+        IO.map (\() -> {
+            let mut buf = Array.create 4 0ubyte;
+            let mut acc = Array.create 6 0ubyte;
+            let mut total = 0;
+            let mut eof = false;
+            while !eof do
+                match File.read_into handle (ref mut buf) with
+                | Result.Ok 0 -> eof = true
+                | Result.Ok n ->
+                    Array.blit 0 total n (ref buf) (ref mut acc)
+                    total = total + n
+                | Result.Error _ -> eof = true;
+            let empty_err = match File.read_into handle (ref mut buf[0 ..< 0]) with
+                | Result.Error e -> is_invalid e
+                | Result.Ok _ -> false;
+            let text = Result.default_value "?" (Os.decode acc);
+            $"total={total} eof={eof} empty_err={empty_err} text={text}"
+        }) (IO.pure ()))
+    do! IO.writeln (Result.default_value "failed" read_result)
+    let! removed = File.remove $"{path}"
+    do! IO.writeln (if Result.is_ok (ref removed) then "removed" else "failed")
+    0
+```
+
+### 標準ストリームハンドル（`stdin`・`stdout`・`stderr`）
+
+`File.stdin ()`・`File.stdout ()`・`File.stderr ()`（いずれも `own unit -> Handle`）は、プロセスの標準入力・標準出力・標準エラー出力をクロスプラットフォームなバイナリストリームハンドルとして返します。`"/dev/stdin"` のような POSIX 固有パスに依存せず、全 5 ホスト（`darwin-arm64`・`linux-x64`・`linux-arm64`・`win32-x64`・`win32-arm64`）および `--wasm-host wasi` で統一的に動作します。
+
+- **方向と予約ハンドル**: 内部的に負の予約識別子（`-1`・`-2`・`-3`）を用い、通常の `File.open` が発行するハンドルと衝突しません。`stdin` は読み取り専用、`stdout`・`stderr` は書き込み専用であり、逆方向の操作は `InvalidInput` になります。
+- **バイナリ無変換とホスト別の記述子検証**:
+  - **Windows ネイティブ**: CRT のテキストモード変換（`\r\n` 変換や `0x1A` Ctrl-Z での EOF 打ち切り）を避けるため、Win32 `GetStdHandle` と `ReadFile`・`WriteFile` を直接呼び出します。0 バイト書き込みおよび `flush` 時には `GetFileType` で標準ハンドルの有効性を検証します。
+  - **POSIX（macOS・Linux）**: 標準記述子 `0`・`1`・`2` を直接使用し、0 バイト書き込みおよび `flush` 時には `fcntl(F_GETFD)` で記述子の有効性を検証します。
+  - **WASI（`--wasm-host wasi`）**: 標準記述子 `0`・`1`・`2` を使用し、0 バイトの `write_slice`・`write` および `flush` 時には WASI の `fd_fdstat_get` で記述子の有効性を検証します。
+  - Windows GUI サブシステム等で標準ハンドルが不在（`NULL` / `INVALID_HANDLE_VALUE`）の場合や、POSIX・WASI で標準記述子 0〜2 が閉じている場合は、読み書き・フラッシュ時に `Os.Error` を返します。
+- **`File.close` に対する保護**: 標準ストリームハンドルはプロセス共有資源であるため、`File.close` へ渡された場合は OS の記述子・ハンドルを閉じずに `InvalidInput`（`code = 0`）を返します。直後も標準ストリームおよび `IO.writeln` 等はそのまま利用できます。
+- **最小権限（`stdio`）**: `File.stdin`・`File.stdout`・`File.stderr` は `stdio` 権限に分類され、`File.read_into`・`File.write_slice` はハンドル取得元の権限に従うため、`fs` 権限なしでバイナリ標準入出力フィルタを構成できます（`File.read`・`File.write`・`File.flush`・`File.close` は `fs` 権限を要します）。
+
+```tsuzuri run=hello%20stdout%0Aclose_guard%3Dtrue%20stdin_write_err%3Dtrue
+def is_invalid :: own Os.Error -> bool
+fn is_invalid error =
+    match error.kind with
+    | Os.InvalidInput -> true
+    | _ -> false
+
+def main :: unit -> i32 = \() ->
+    let msg = [104ubyte, 101ubyte, 108ubyte, 108ubyte, 111ubyte, 32ubyte, 115ubyte, 116ubyte, 100ubyte, 111ubyte, 117ubyte, 116ubyte, 10ubyte]
+    let _ = File.write_slice (File.stdout ()) (ref msg)
+    let! closed = File.close (File.stdout ())
+    let close_guard = match closed with
+        | Result.Error e -> is_invalid e
+        | Result.Ok _ -> false
+    let stdin_write_err = match File.write_slice (File.stdin ()) (ref [65ubyte]) with
+        | Result.Error e -> is_invalid e
+        | Result.Ok _ -> false
+    do! IO.writeln $"close_guard={close_guard} stdin_write_err={stdin_write_err}"
+    0
+```
 
 ## エラー分類と対応環境
 
@@ -173,7 +257,7 @@ def main :: unit -> i32 = \() ->
 
 ## 引数の順序
 
-`File` モジュールは OS リソースを扱うモジュールとして引数順規則のリソースハンドル免除対象です（[標準ライブラリの規約](../conventions.md)）。一括操作では対象パス `path` が第1引数（`File.write_text path text`）、ハンドル操作では `File.Handle` が第1引数（`File.read handle count`、`File.write handle data`）に置かれます。
+`File` モジュールは OS リソースを扱うモジュールとして引数順規則のリソースハンドル免除対象です（[標準ライブラリの規約](../conventions.md)）。一括操作では対象パス `path` が第1引数（`File.write_text path text`）、ハンドル操作では `File.Handle` が第1引数（`File.read handle count`、`File.write handle data`、`File.read_into handle buffer`、`File.write_slice handle slice`）に置かれます。
 
 ## 公開 API
 
@@ -199,16 +283,26 @@ record Metadata { kind: EntryKind, size: i64, modified_ns: i64 }
 | `File.metadata` | `own string -> IO<Result<File.Metadata, Os.Error>>` | シンボリックリンクを辿ってメタデータを取得 |
 | `File.link_metadata` | `own string -> IO<Result<File.Metadata, Os.Error>>` | シンボリックリンクを辿らずにパス自身のメタデータを取得 |
 
-### ハンドル操作（6 関数）
+### ハンドル操作（8 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `File.open` | `own string -> own File.Mode -> IO<Result<File.Handle, Os.Error>>` | 指定モードでファイルを開きハンドルを返す |
 | `File.read` | `own File.Handle -> own i64 -> IO<Result<[ubyte], Os.Error>>` | 最大 `count` バイト読み取る（空配列は EOF） |
 | `File.write` | `own File.Handle -> own [ubyte] -> IO<Result<unit, Os.Error>>` | バイト配列の全要素を書き込む |
+| `File.read_into` | `own File.Handle -> ref mut [ubyte..] -> Result<i64, Os.Error>` | 呼び出し元の排他スライスへ直接読み込む（確保・コピー 0 回、`0` は EOF） |
+| `File.write_slice` | `own File.Handle -> ref [ubyte] -> Result<unit, Os.Error>` | 共有スライスの全バイトを直接書き込む（確保・コピー 0 回、`EINTR` 再試行・POSIX `SIGPIPE` 抑止） |
 | `File.flush` | `own File.Handle -> IO<Result<unit, Os.Error>>` | ハンドルの有効性を検査する |
-| `File.close` | `own File.Handle -> IO<Result<unit, Os.Error>>` | ハンドルを閉じて無効化する |
+| `File.close` | `own File.Handle -> IO<Result<unit, Os.Error>>` | ハンドルを閉じて無効化する（標準ストリームは `InvalidInput`） |
 | `File.with_open` | `Capture<'a> => own string -> own File.Mode -> own (File.Handle -> IO<'a>) -> IO<Result<'a, Os.Error>>` | ファイルを開いてコールバックを実行し、復帰前に必ず閉じる |
+
+### 標準ストリーム（3 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `File.stdin` | `own unit -> File.Handle` | プロセスの標準入力（読み取り専用・バイナリ無変換、`stdio` 権限） |
+| `File.stdout` | `own unit -> File.Handle` | プロセスの標準出力（書き込み専用・バイナリ無変換、`stdio` 権限） |
+| `File.stderr` | `own unit -> File.Handle` | プロセスの標準エラー出力（書き込み専用・バイナリ無変換、`stdio` 権限） |
 
 ## 関連項目
 

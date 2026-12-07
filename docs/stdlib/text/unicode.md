@@ -8,6 +8,7 @@ UCD テーブル（`src/runtime/unicode.ll`）は `Unicode` または[`Regex`](r
 
 - 準拠する Unicode バージョンは `17.0.0` に固定されており、`Unicode.version ()` で取得できます。
 - `Unicode.category` は `utf8char` 1 文字の一般カテゴリを 30 バリアントの共用体 `Unicode.Category`（`Lu`〜`Cn`）で返します。
+- `is_alphabetic`・`is_whitespace`・`is_cased`・`is_case_ignorable`・`is_join_control`・`simple_case_fold` の 6 関数（および `version`・`category`・`simple_case_folding`）は `const def` であり、通常の実行時呼び出しに加えてトップレベル `const` や `const def` 内からのコンパイル時評価にも対応しています（`property_ranges` も定数評価から利用可能です）。
 - `normalize` / `is_normalized` は正準分解・互換分解と正準合成（`Nfc`・`Nfd`・`Nfkc`・`Nfkd`、ハングル音節の算術分解・合成を含む）を実行します。
 - `graphemes` / `words` と各 `*_boundaries` は UAX #29 の既定境界規則（インド系文字結合 GB9c や絵文字 ZWJ 列 GB11 を含む）に従い、ロケールや辞書に依存しません。
 - `to_lower`・`to_upper`・`to_title`・`case_fold` は `SpecialCasing.txt`（ドイツ語 `ß` → `SS` やギリシャ語語末シグマ `Σ` → `ς` など文字数が変化する変換を含む）に対応したロケール非依存の完全変換です。
@@ -34,18 +35,18 @@ union NormalizationForm = Nfc | Nfd | Nfkc | Nfkd deriving (Eq, Display)
 
 `utf8char` はサロゲート値を取り得ないため、`Unicode.category` が `Cs` を返すことはありません（`Cs` は `property_ranges "Cs"` との一貫性のために定義されています）。また、`string` 版の各関数に孤立サロゲートが含まれる場合、トラップせずそのままの位置・コード単位で保持されます。
 
-## 公開関数一覧（全 24 関数）
+## 公開関数一覧（全 30 関数）
 
 ### バージョン・UCD テーブル参照・一般カテゴリ（4 関数）
 
-| 関数 | シグネチャ | 計算量 | 説明 |
-| --- | --- | --- | --- |
-| `Unicode.version` | `unit -> string` | $O(1)$ | UCD のバージョン文字列 `"17.0.0"` を返す |
-| `Unicode.category` | `utf8char -> Unicode.Category` | $O(\log t)$ | スカラー値の一般カテゴリを二分探索で返す |
-| `Unicode.property_ranges` | `ref string -> Maybe<[(i64 * i64)]>` | $O(t)$ | `\p{name}` と同一のプロパティ名に対応する閉区間配列を昇順で返す |
-| `Unicode.simple_case_folding` | `unit -> [(i64 * i64)]` | $O(t)$ | `CaseFolding.txt`（状態 C・S）の `(c, scf c)` ペア配列を昇順で返す |
+| 関数 | シグネチャ | 計算量 | `const def` | 説明 |
+| --- | --- | --- | --- | --- |
+| `Unicode.version` | `own unit -> string` | $O(1)$ | 可 | UCD のバージョン文字列 `"17.0.0"` を返す |
+| `Unicode.category` | `own utf8char -> Unicode.Category` | $O(\log t)$ | 可 | スカラー値の一般カテゴリを二分探索で返す |
+| `Unicode.property_ranges` | `ref string -> Maybe<[(i64 * i64)]>` | $O(t)$ | 可（定数評価対応） | `\p{name}` と同一のプロパティ名に対応する閉区間配列を昇順で返す |
+| `Unicode.simple_case_folding` | `own unit -> [(i64 * i64)]` | $O(t)$ | 可 | `CaseFolding.txt`（状態 C・S）の `(c, scf c)` ペア配列を昇順で返す |
 
-`property_ranges` が受理する名前は一般カテゴリ短縮名 30 個、大分類 `L`・`LC`・`M`・`N`・`P`・`S`・`Z`・`C`、および二値プロパティ `Alphabetic`・`White_Space`・`Join_Control` です（`Uppercase_Letter` や `Script=Latin` などは `None`）。`property_ranges` と `simple_case_folding` は呼び出しごとにテーブルを展開して配列を確保するため、繰り返し参照する場合は結果を変数に保持してください。
+`property_ranges` が受理する名前は一般カテゴリ短縮名 30 個、大分類 `L`・`LC`・`M`・`N`・`P`・`S`・`Z`・`C`、および二値プロパティ `Alphabetic`・`White_Space`・`Join_Control` です（`Uppercase_Letter` や `Script=Latin` などは `None`）。`property_ranges` と `simple_case_folding` は呼び出しごとにテーブルを展開して配列を確保するため、繰り返し参照する場合は結果を変数に保持するか、`const` 初期化式で静的 `.rodata` 定数として事前構築してください。
 
 ```tsuzuri run=17.0.0%20Lu%20Nd%20So%20ranges%3D72%20pairs%3D1512
 let ver = Unicode.version ()
@@ -53,6 +54,43 @@ let cats = $"{Unicode.category u8'A'} {Unicode.category u8'٣'} {Unicode.categor
 let digits = Unicode.property_ranges "Nd" |> Maybe.get
 let pairs = Unicode.simple_case_folding ()
 $"{ver} {cats} ranges={digits.length} pairs={pairs.length}"
+```
+
+### スカラー値のプロパティ判定と単一文字ケースフォールディング（6 関数・`const def`）
+
+`utf8char` 1 スカラー値に対する二値プロパティ判定 5 関数と単純ケースフォールディング 1 関数は、いずれも `const def` として定義されています。通常の実行時呼び出しに加えて、`const` 初期化式やユーザー定義の `const def` 内部（局所 `Vec` によるコンパイル時オートマトン・ルックアップ表の構築と `Vec.to_array` による `.rodata` 凍結）からもそのまま利用できます。定数評価のみに用いた場合、実行時バイナリへ UCD テーブルはリンクされません。
+
+| 関数 | シグネチャ | 計算量 | `const def` | 説明 |
+| --- | --- | --- | --- | --- |
+| `Unicode.is_alphabetic` | `own utf8char -> bool` | $O(\log t)$ | 可 | スカラー値が Unicode `Alphabetic` プロパティを持つか判定 |
+| `Unicode.is_whitespace` | `own utf8char -> bool` | $O(\log t)$ | 可 | スカラー値が Unicode `White_Space` プロパティを持つか判定 |
+| `Unicode.is_cased` | `own utf8char -> bool` | $O(\log t)$ | 可 | スカラー値が Unicode `Cased` プロパティを持つか判定 |
+| `Unicode.is_case_ignorable` | `own utf8char -> bool` | $O(\log t)$ | 可 | スカラー値が Unicode `Case_Ignorable` プロパティを持つか判定 |
+| `Unicode.is_join_control` | `own utf8char -> bool` | $O(\log t)$ | 可 | スカラー値が Unicode `Join_Control` プロパティ（`U+200C`・`U+200D`）を持つか判定 |
+| `Unicode.simple_case_fold` | `own utf8char -> utf8char` | $O(\log t)$ | 可 | `CaseFolding.txt`（状態 C・S）の単一スカラーケースフォールディング（該当なしは元の文字） |
+
+`Unicode.simple_case_fold` は 1 スカラー値を 1 スカラー値へ写像する単純ケースフォールディング（状態 C・S）です。ドイツ語 `u8'ß'` のように複数文字（`"ss"`）へ展開される完全ケースフォールディング（状態 C・F）が必要な場合は、文字列向けの `Unicode.case_fold` / `Unicode.case_fold_utf8` を使用してください。
+
+```tsuzuri run=rt%3Dtrue%20true%20true%20true%20true%20a%20%CF%83%20%C3%9F%20ct%3D%5B1%2C%202%2C%200%5D%20folded%3D97
+const def classify_ascii :: own utf8char -> i64
+fn classify_ascii ch =
+    if Unicode.is_alphabetic ch && Unicode.is_cased ch then 1
+    elif Unicode.is_whitespace ch then 2
+    else 0
+
+const def build_table :: own unit -> [i64]
+fn build_table _unit =
+    let mut out: Vec<i64> = Vec.with_capacity 3
+    out = Vec.push_owned (classify_ascii u8'A') out
+    out = Vec.push_owned (classify_ascii u8' ') out
+    out = Vec.push_owned (classify_ascii u8'7') out
+    Vec.to_array out
+
+const TABLE: [i64] = build_table ()
+const FOLDED_A: i64 = Utf8Char.to_u32 (Unicode.simple_case_fold u8'A') as i64
+
+let rt = $"{Unicode.is_alphabetic u8'あ'} {Unicode.is_whitespace u8'\u{3000}'} {Unicode.is_cased u8'é'} {Unicode.is_case_ignorable u8'\u{0301}'} {Unicode.is_join_control u8'\u{200D}'} {Unicode.simple_case_fold u8'A'} {Unicode.simple_case_fold u8'Σ'} {Unicode.simple_case_fold u8'ß'}"
+$"rt={rt} ct={TABLE} folded={FOLDED_A}"
 ```
 
 ### 正規化と正規化判定（UAX #15: 4 関数）
@@ -122,7 +160,7 @@ $"{upper} {lower} {title} {folded}"
 
 ## 計算量
 
-入力のスカラー数を $n$、UCD テーブルの区間数を $t$、連続する結合文字の最大長を $k$ とすると、各操作の時間計算量は `category` が $O(\log t)$、`normalize` / `is_normalized` が $O(n \log t + k \log k)$、境界解析および大小文字変換が $O(n \log t)$ です。
+入力のスカラー数を $n$、UCD テーブルの区間数を $t$、連続する結合文字の最大長を $k$ とすると、各操作の時間計算量は `category`・`is_alphabetic`・`is_whitespace`・`is_cased`・`is_case_ignorable`・`is_join_control`・`simple_case_fold` が $O(\log t)$、`normalize` / `is_normalized` が $O(n \log t + k \log k)$、境界解析および大小文字変換が $O(n \log t)$ です。
 
 ## 関連項目
 
