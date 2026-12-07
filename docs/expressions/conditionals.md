@@ -9,6 +9,7 @@ Tsuzuri の `if` は文ではなく**値を返す式**です。条件に応じ�
 - 条件式は厳密に `bool` 型でなければならず、数値 `0` や空文字列からの暗黙の真偽値変換はありません（`E1003`）。
 - すべての分岐の結果型は一致している必要があります（`E1003`）。`else` を省略できるのは `then` 側の型が `unit`（`()`）のときだけです。
 - 非 Copy 変数を片方の分岐だけでムーブした場合、合流地点以降ではその変数はムーブ済みとみなされ、再代入しない限り使用できません（`E1012`）。
+- ホットパスで分岐確率をコンパイラへ伝えたい場合は、純粋な恒等組み込み関数 `Bool.likely`・`Bool.unlikely` を使用できます（値・評価順序・短絡評価を変えずに `@llvm.expect.i1` へ下降します）。
 
 ## 式としての if ... then ... else
 
@@ -158,6 +159,38 @@ chosen.length
 ```
 
 また、Copy 要素の配列 `[i64]` などを各分岐の末尾で返し、それ以降その元の変数が一切読まれない場合は、コンパイラの最終使用解析によって不要なディープコピーが省略され、ムーブとして効率よく合流値へ引き渡されます。
+
+## 分岐予測ヒント（Bool.likely・Bool.unlikely）
+
+ホットループ内の稀発スローパス（遅延状態生成、マルチバイト文字デコード、境界外のフォールバックなど）をループ本体外へ退避させ、高頻度経路を直線的に配置したい場合は、組み込みモジュール `Bool` の分岐予測ヒント関数を使用できます（`Bool` は予約モジュール名であり、同名のユーザーモジュール宣言は `E1011` になります）。
+
+| 関数 | シグネチャ | 意味 | LLVM IR への下降 |
+| --- | --- | --- | --- |
+| `Bool.likely` | `own bool -> bool` | 入力の真偽値をそのまま返し、`true` が高頻度であることを伝える | `call i1 @llvm.expect.i1(i1 %x, i1 true)` |
+| `Bool.unlikely` | `own bool -> bool` | 入力の真偽値をそのまま返し、`false` が高頻度であることを伝える | `call i1 @llvm.expect.i1(i1 %x, i1 false)` |
+
+- **セマンティクス不変**: `-O0`〜`-O3`・`-Os`・`-Oz` およびネイティブ・WebAssembly の全ターゲットで完全な恒等関数として動作し、返却値・式の評価順序・`&&` や `||` の短絡評価を一切変更しません。LLVM の最適化パスが `if`・`while`・`&&`・`||` の条件分岐へ分岐重み（`branch_weights`）を自動伝播させ、未使用の翻訳単位には `@llvm.expect.i1` 宣言を出力しません。
+- **純粋性・効果属性・定数評価との互換性**: 純粋かつ非トラップであるため、`pure def`、全効果表明属性（`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`）、および `const` / `const def` でのコンパイル時評価でそのまま使用できます。またパイプライン `cond |> Bool.unlikely` や高階関数渡し（`Array.map Bool.likely` など）にも対応します。
+- **ブランチレス選択との使い分け**: 両辺を無条件に評価して条件選択命令を生成する `Int.select` とは異なり、`Bool.likely`・`Bool.unlikely` は短絡分岐を維持します。スローパスの本体を投機実行したくない `if` や `while` の条件に適用してください。
+
+```tsuzuri run=127
+@no_alloc
+@no_copy
+@no_trap
+@terminates
+pure def fast_score :: i64 -> i64 = \x ->
+    if Bool.unlikely (x < 0) then 0
+    elif (x < 100 |> Bool.likely) then x + 10
+    else x
+
+const HintConst: bool = Bool.likely true && not (Bool.unlikely false)
+
+let zero = 0
+let safe_short_circuit = Bool.likely false && (1 / zero == 0)
+let bonus = if HintConst && not safe_short_circuit then 1 else 0
+
+fast_score 16 + fast_score 100 + fast_score (-5) + bonus
+```
 
 ## 関連項目
 
