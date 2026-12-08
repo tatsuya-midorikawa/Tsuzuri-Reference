@@ -76,7 +76,7 @@ $"{first_state} then some: {second_state}"
 1. **`Send<'a>` かつ `Sync<'a>` 境界**: メモ化された値 `'a` は複数スレッドから共有参照 `ref 'a` として読み取られ得るため、`OnceValue.get` は `(Send<'a>, Sync<'a>)` を要求します（`Rc` などは格納できません）。
 2. **参照寿命の連動（`E1013`）**: `OnceValue.get` が返す `ref 'a` の生存期間はセル `OnceValue<'a>` の借用期間に紐付きます。セル自身が破棄されるスコープの外へ参照を持ち出すと `E1013` となります。
 3. **初期化結果への借用混入禁止（`E1013`）**: 初期化関数が返す値はセル内に保持され続けるため、外側のローカル変数を借用したクロージャなどを返すことはできません（`E1013`）。関数値を格納する場合は初期化関数の内部で完結した値から構築します。
-4. **クロージャや `tzroutine` での共有方法**: `OnceValue<'a>` 自体は非 `Copy` の不透明型であり、通常のクロージャに直接捕捉することはできません（`E1005`）。複数の `tzroutine` から共有する場合は `Arc.new (OnceValue.create ())` で包み、`Arc.share` で配布してから `OnceValue.get (Arc.get (ref shared)) (\() -> ...)` と呼び出します。
+4. **クロージャや `tzroutine` での共有方法**: `OnceValue<'a>` 自体は非 `Copy` のオペーク型であり、通常のクロージャに直接捕捉することはできません（`E1005`）。複数の `tzroutine` から共有する場合は `Arc.new (OnceValue.create ())` でラップし、`Arc.share` で配布してから `OnceValue.get (Arc.get (ref shared)) (\() -> ...)` と呼び出します。
 
 ```tsuzuri run=600
 let shared_table = Arc.new (OnceValue.create ())

@@ -96,7 +96,7 @@
 | `test` | `--affected BASE` | `BASE` からの変更が影響するテストのみを知識グラフで選別して実行 |
 | `test` | `--doc` | ソース内の `test` 宣言ではなく `///` 内のドキュメントコード例を検証 |
 | `bench` | `--samples N` | 計測標本数を指定（1〜1,000、既定 `11`） |
-| `bench` | `--allocs` | 時間計測後に counting 実行器で 1 反復あたりの確保回数とバイト数を計測 |
+| `bench` | `--allocs` | 時間計測後に counting ランナーで 1 反復あたりの確保回数とバイト数を計測 |
 | `fmt` | `--check` | ファイルを書き換えず未整形ファイルの有無を検査（差分があれば終了コード `1`） |
 | `new` | `--namespace NAME` | 生成する `Tsuzuri.toml` と `Main.tz` の名前空間を指定 |
 | `new` | `--no-agent-files` | `AGENTS.md` と `llms.txt` の生成を省略 |
@@ -121,7 +121,7 @@
 | `bindgen` | `--api LIST` | `--winmd`・`--objc` で生成する API の一覧のファイル（1 行に 1 項目） |
 | `bindgen` | `--min-version X.Y` | `--objc` の弱い import（`@weak`）の判定と Clang のターゲットに使う macOS の最低の版（12.0 以上。既定は `MACOSX_DEPLOYMENT_TARGET`、無ければ `12.0`） |
 | `bindgen` | `--buffer F:P:L` | C 関数 `F` のポインタ引数 `P` と直後の長さ引数 `L` を `ref [T]` に統合（繰り返し可） |
-| `bindgen` | `--consume F:P` | C 関数 `F` の不透明ハンドル引数 `P` を借用ではなく所有権ムーブに変更（繰り返し可） |
+| `bindgen` | `--consume F:P` | C 関数 `F` のオペークハンドル引数 `P` を借用ではなく所有権ムーブに変更（繰り返し可） |
 | `bindgen` | `--nonnull F:T` | C 関数 `F` の引数または `return` を `Maybe` ではなく非 Null 型として生成（繰り返し可） |
 | `mcp` | `--root DIR`, `--kg-dir DIR` | MCP サーバーのプロジェクトルートと知識グラフ読み込み先ディレクトリを指定 |
 | `check` / `build` / `run` / `test` | `--kg`, `--no-kg`, `--kg-dir DIR` | 単一ファイルでの知識グラフ強制出力、出力抑止、出力先ディレクトリの変更 |
@@ -186,7 +186,7 @@ tsuzuri build app -o app --profile-use target/prof
 - **`system`（既定）**: ネイティブでは C 標準ライブラリの `malloc` / `free` / `realloc`、WebAssembly では組み込み線形メモリアロケータを使用します。
 - **`host`**: ホスト側が定義する `tsuzuri_host_alloc`・`tsuzuri_host_free`・`tsuzuri_host_realloc`（WebAssembly では `tsuzuri_heap` モジュールの import）を呼び出します。`--emit exe`・`shared`・`--trap-mode return`・`--wasm-feature threads` とは併用できません。
 - **`counting`**: 確保回数・解放回数・現在バイト数・ピークバイト数を記録し、標準モジュール `Alloc` や C ABI の `tsuzuri_alloc_stats` から参照できるようにします（`test` では `Alloc` を使うテストで自動有効化されます）。
-- **`small`**: ネイティブ 64-bit ターゲット（`build` 専用）において、512 バイト以下の小規模確保を 16 バイト刻み・32 区分のスレッドローカルサイズクラスから高速に割り当て、それを超えるブロックのみ `malloc` に委譲します。`-O1`〜`-O3` の非クロージャ確保経路では、スレッドローカルキャッシュのフリーリスト先頭を直接参照する高速パス（`@tz.alloc.fast`）をインライン展開し、キャッシュ枯渇時・512 バイト超過時のみ `cold noinline` の低速パスへ分岐します。これにより、コンパイル時定数サイズのサイズクラス計算は定数オフセット参照へ畳み込まれ、同一関数内の連続確保では TLS アドレス解決（`@llvm.threadlocal.address`）が 1 回へ共通部分式除去（CSE）されます。一方、クロージャ環境・ホスト ABI 経路・`-O0`・`-Os`・`-Oz` では未使用確保除去とコードサイズ抑制のため非インラインの `@tz.alloc` を維持し、`tzroutine` のスレッド移動が起きうるプログラムでは自動で非インライン化されます（詳細は [メモリレイアウトとアロケータ](../ownership/memory-layout.md) を参照）。
+- **`small`**: ネイティブ 64-bit ターゲット（`build` 専用）において、512 バイト以下の小規模確保を 16 バイトステップ・32 区分のスレッドローカルサイズクラスから高速に割り当て、それを超えるブロックのみ `malloc` に委譲します。`-O1`〜`-O3` の非クロージャ確保経路では、スレッドローカルキャッシュのフリーリスト先頭を直接参照する高速パス（`@tz.alloc.fast`）をインライン展開し、キャッシュ枯渇時・512 バイト超過時のみ `cold noinline` の低速パスへ分岐します。これにより、コンパイル時定数サイズのサイズクラス計算は定数オフセット参照へ畳み込まれ、同一関数内の連続確保では TLS アドレス解決（`@llvm.threadlocal.address`）が 1 回へ共通部分式除去（CSE）されます。一方、クロージャ環境・ホスト ABI 経路・`-O0`・`-Os`・`-Oz` では未使用確保除去とコードサイズ抑制のため非インラインの `@tz.alloc` を維持し、`tzroutine` のスレッド移動が起きうるプログラムでは自動で非インライン化されます（詳細は [メモリレイアウトとアロケータ](../ownership/memory-layout.md) を参照）。
 
 `--freestanding` は C 標準ライブラリを必要としない組み込み・カーネル・ホスト統合向けのネイティブ `object`・`llvm`・`header` 出力モードです。`--allocator host` の併用が必須であり、標準入出力・OS API・`Net`・tzroutine・`Parallel`・`Debug` に到達するコードは `E2000` で拒否されます。生成コードが参照する C の関数は、freestanding な C 環境が提供する `memcpy`・`memmove`・`memset`・`memcmp`（Linux では、LLVM が結果を 0 との等否だけに使う `memcmp` を同じ意味の `bcmp` に置き換えることがあります）だけです。
 

@@ -5,7 +5,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 ## 要点
 
 - `--emit header` と `--emit object` を対で出力することで、C / C++ ホストから型安全なプロトタイプ宣言で Tsuzuri の関数をリンク・呼び出しできます。複数の Tsuzuri ライブラリのヘッダーを 1 つの翻訳単位で同時に `#include` することも可能です。
-- 公開 ABI はスカラー数値・`bool`・`unit` 戻り値・借用スライス・所有バッファ・文字列・スカラーレコード・`@c_layout` 構造体・不透明ハンドル（`extern type`）・静的コールバックをサポートします。ホストへ返却された所有バッファは `tsuzuri_free` で 1 回だけ解放します。
+- 公開 ABI はスカラー数値・`bool`・`unit` 戻り値・借用スライス・所有バッファ・文字列・スカラーレコード・`@c_layout` 構造体・オペークハンドル（`extern type`）・静的コールバックをサポートします。ホストへ返却された所有バッファは `tsuzuri_free` で 1 回だけ解放します。
 - `extern type` にはムーブ専用の所有ハンドル、`copy`（非所有識別子）、`local`（OS スレッド拘束ハンドル）、`main`（メインスレッド専用ハンドル）の 4 種があり、ネイティブでは `Maybe<Handle>` のゼロコスト NULL ニッチ表現や `ref mut`・`@count`・`ZString`・`extern view` を利用できます。
 - macOS では Objective-C のクラスを `extern class` で型として宣言し、メソッドを型付きで呼び出せます（[Objective-C 連携](./objective-c.md)）。
 - `tsuzuri bindgen` は Clang AST から ABI が厳密に一致する C 宣言のみを抽出し、不一致な宣言は推測せず `W2002` と `// skipped` コメントで明示します。macOS では `--objc` で SDK の framework のヘッダーから Objective-C の型付きの宣言も生成します（[Objective-C のヘッダーからの自動生成](#objective-c-のヘッダーからの自動生成)）。
@@ -28,7 +28,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 | 所有戻り値（配列・`string`・`utf8string`） | 先頭引数 `tsuzuri_*_buffer *out`、戻り値 `void` | `{ ptr, len }` を書き込む。使用後はホストが `tsuzuri_free(out.ptr)` で解放 |
 | スカラーレコード | 入力は `const tz_record_* *`、戻り値は先頭 out ポインタ | フィールドは宣言順に並び、狭い整数や `bool` は 32 bit に正規化 |
 | `@c_layout` レコード | `extern def` の `ref` なしは C 構造体の値渡し・値返し（`tz_record_*`）。`ref R` は `const tz_record_* *`、`ref mut R` は `tz_record_* *`。`export def` は入力が `const tz_record_* *`、戻り値が先頭 out ポインタ | C の構造体とバイト単位で一致するフィールド型・アライメント・パディング |
-| 不透明ハンドル（`extern type`） | `typedef struct tz_handle_*_s *tz_handle_*` | 1 ポインタ値（`ref H` も二重ポインタではなく同じ 1 ポインタ） |
+| オペークハンドル（`extern type`） | `typedef struct tz_handle_*_s *tz_handle_*` | 1 ポインタ値（`ref H` も二重ポインタではなく同じ 1 ポインタ） |
 | ネイティブのストライドテンソル（`ref Tensor.View<T>` 入力・`Tensor<T>` 戻り値） | 入力は `const tsuzuri_tensor_view_<t> *`、戻り値は先頭引数 `tsuzuri_tensor_buffer_<t> *out` と解放関数 `tsuzuri_free_tensor_<t>(out)` | `T` は 8〜64 bit 整数・`f32`・`f64`・`bool`・`Complex<f32>`・`Complex<f64>`。最大 64 軸・要素単位ストライド（負ストライド・0 ストライド可）。ネイティブ専用で WebAssembly は `E1008`（`abi_native_only`） |
 
 `i128`・`f16`・`f128`・10 進浮動小数点（`d32`〜`d128`）・文字型（`char` / `utf8char`）・通常の `union`・タプル・連結リスト・クロージャ関数値・戻り値の借用は公開 ABI に直接載せることはできません（`E1008`）。
@@ -71,7 +71,7 @@ int64_t tz_add(int64_t arg0, int64_t arg1);
 #endif
 ```
 
-別々にビルドした複数の Tsuzuri ライブラリのヘッダーを 1 つの C / C++ ソースで並べて `#include` することも可能です。共通のバッファ記述子や `tsuzuri_trap_info` はバージョン付きガードマクロ `TSUZURI_COMMON_DECLARATIONS_1` で保護され、同名レコードやハンドルの `typedef` も構造体レイアウトの 64-bit ハッシュ値を持つガード（`TSUZURI_LAYOUT_<name>`）で保護されるため、同一型は重複定義にならず、異なる定義が衝突した場合はプリプロセッサの `#error` で即座に検出されます。
+別々にビルドした複数の Tsuzuri ライブラリのヘッダーを 1 つの C / C++ ソースで並べて `#include` することも可能です。共通のバッファディスクリプタや `tsuzuri_trap_info` はバージョン付きガードマクロ `TSUZURI_COMMON_DECLARATIONS_1` で保護され、同名レコードやハンドルの `typedef` も構造体レイアウトの 64-bit ハッシュ値を持つガード（`TSUZURI_LAYOUT_<name>`）で保護されるため、同一型は重複定義にならず、異なる定義が衝突した場合はプリプロセッサの `#error` で即座に検出されます。
 
 ### 所有バッファの受け取りと `tsuzuri_free`
 
@@ -111,9 +111,9 @@ def helper :: i64 -> i64 = \x -> unused_ext x
 
 また、Win32 の `SendMessageW` のように 1 つの C 関数を用途別の型で呼び分けたい場合、ネイティブターゲットでは下げた後の各引数・戻り値の低レベル ABI 分類（32-bit 整数、64-bit 整数またはポインタ、`f32`、`f64`、`void`）が一致していれば、同一リンク名に対して複数の別名 `extern def` を宣言できます。
 
-### 不透明ハンドル（`extern type`）と NULL ニッチ表現
+### オペークハンドル（`extern type`）と NULL ニッチ表現
 
-ホスト側リソースのポインタを Tsuzuri 内で型安全に扱うため、4 種類の不透明ハンドル宣言が用意されています。
+ホスト側リソースのポインタを Tsuzuri 内で型安全に扱うため、4 種類のオペークハンドル宣言が用意されています。
 
 | 宣言構文 | 満たす性質 | 用途と静的保証 |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ def helper :: i64 -> i64 = \x -> unused_ext x
 | `extern type local Hdc` | 非 Copy・非 `Capture`・非 `Send`・非 `Sync`（`pinned` 効果を誘導） | Win32 `HDC`、OpenGL コンテキスト、COM STA ポインタなど、取得した OS スレッド以外から触れてはならないスレッド拘束ハンドル |
 | `extern type main Window` | 非 Copy・非 `Capture`・非 `Send`・非 `Sync`（`pinned` と `main_thread` 効果を誘導） | AppKit のウィンドウやビューなど、プロセスのメインスレッド以外から触れてはならない UI ハンドル |
 
-なお、Objective-C のオブジェクト（`id`）は不透明ハンドルではなく `extern class` で宣言します。値は強参照を所有し、スコープ終了時の `Drop` で自動的に `objc_release` されます（[Objective-C 連携](./objective-c.md)）。
+なお、Objective-C のオブジェクト（`id`）はオペークハンドルではなく `extern class` で宣言します。値は強参照を所有し、スコープ終了時の `Drop` で自動的に `objc_release` されます（[Objective-C 連携](./objective-c.md)）。
 
 `local` ハンドルを直接または間接に扱う関数にはコンパイラが自動的に `pinned` 効果を推論し、`tzroutine { ... }` や `Parallel.*` での別スレッド起動および一般クロージャへの格納を `E1013` で静的に禁止します（`Routine.with_locked_thread`、Objective-C の autorelease pool を兼ねる `ObjC.with_autorelease_pool`、同期ロックヘルパー `Mutex.with_lock` 等には渡せます）。
 
@@ -183,7 +183,7 @@ def main :: unit -> i32 = \() ->
 
 ### 数値バッファ（BLAS・LAPACK・FFTW との接続）
 
-ネイティブの `extern def` は、数値の配列を写さずに C の関数へ渡します。C の関数が受け取るのは、配列の要素の領域の先頭のポインターと要素の数です。
+ネイティブの `extern def` は、数値の配列をコピーせずに C の関数へ渡します。C の関数が受け取るのは、配列の要素の領域の先頭のポインターと要素の数です。
 
 | 引数の型 | 要素型 `T` | C の引数 |
 | --- | --- | --- |
@@ -192,8 +192,8 @@ def main :: unit -> i32 = \() ->
 
 - 要素の C の型は、同じ幅の `int8_t`〜`uint64_t`・`float`・`double` です。`bool`・`char`・`f16`・`f128`・`i128`・`i128u`・10 進浮動小数点、標準でないレコード、入れ子の配列は要素にできません（`E1008`）。
 - **複素数**: `Complex<f32>`・`Complex<f64>`（標準の [`Complex`](../stdlib/numeric/complex.md) に限ります）の要素は、実部・虚部の順に並んだ 2 つの `float`・`double` です（大きさ 8・16 バイト、アライメント 4・8 バイト）。C99 の `float _Complex`・`double _Complex`、CBLAS・LAPACK・FFTW の複素数の配列と同じ配置です。生成ヘッダーは `const float *`・`const double *` と書き、長さは複素数の個数です。複素数 1 個を渡す引数（CBLAS の `const void *alpha`）は `ref Complex<f64>` と書きます。
-- **窓**: 排他スライス `ref mut values[start..<end]` は配列の一部だけを渡します。C の関数が書いた値は、戻った後の配列にそのまま現れます（書き戻しの複写はありません）。
-- **長さを取らない関数**: `@count(位置, none)` を付けると、長さの引数を渡しません。CBLAS のように、大きさを別の整数の引数で受け取る関数の宣言に使います。C の関数が読み書きする範囲が配列に収まることは、宣言と呼び出しを書く人の責任です（`@trusted`）。長さを検査する Tsuzuri の関数で包むと安全に公開できます。
+- **部分スライス**: 排他スライス `ref mut values[start..<end]` は配列の一部だけを渡します。C の関数が書いた値は、戻った後の配列にそのまま現れます（書き戻しのコピーはありません）。
+- **長さを取らない関数**: `@count(位置, none)` を付けると、長さの引数を渡しません。CBLAS のように、大きさを別の整数の引数で受け取る関数の宣言に使います。C の関数が読み書きする範囲が配列に収まることは、宣言と呼び出しを書く人の責任です（`@trusted`）。長さを検査する Tsuzuri の関数でラップすると安全に公開できます。
 - バッファの戻り値は、従来どおり `[i64]`・`[f64]`・`[ubyte]`・`string`・`utf8string` です。
 
 ```tsuzuri
@@ -216,7 +216,7 @@ fn product a b =
 
 行列積と主な分解には、この仕組みの上に用意された標準モジュール [`Blas` / `Lapack`](../stdlib/numeric/blas-lapack.md) を使えます。
 
-`export def` は、ネイティブ環境で、8〜64 bit の整数型（`i8`〜`i64`、`ubyte`〜`i64u`）と `f32`・`f64` の配列を共有借用の引数として受け取ります（`i128`・`f16`・`f128`・10 進浮動小数点と `Complex` の配列は受け取りません）。ホストの配列を写さずに借用し、入口で `NULL`・長さ・要素のアライメントを検査します。ホストは、要素の C の型にアライメントの合ったポインターを渡す必要があります（合っていないポインターと、長さが 0 でない `NULL` は境界検査のトラップです）。可変の配列、`Complex` の配列、新しい要素型の配列の戻り値は `export def` に書けません（`E1008`）。
+`export def` は、ネイティブ環境で、8〜64 bit の整数型（`i8`〜`i64`、`ubyte`〜`i64u`）と `f32`・`f64` の配列を共有借用の引数として受け取ります（`i128`・`f16`・`f128`・10 進浮動小数点と `Complex` の配列は受け取りません）。ホストの配列をコピーせずに借用し、入口で `NULL`・長さ・要素のアライメントを検査します。ホストは、要素の C の型にアライメントの合ったポインターを渡す必要があります（合っていないポインターと、長さが 0 でない `NULL` は境界検査のトラップです）。可変の配列、`Complex` の配列、新しい要素型の配列の戻り値は `export def` に書けません（`E1008`）。
 
 ### C 構造体レイアウト（`@c_layout`）とメモリビュー（`extern view`）
 
@@ -257,7 +257,7 @@ extern "PtInRect" def pt_in_rect :: ref Rect -> Point -> i32
 | ターゲット ABI | 値渡し引数の分類 | 値返し戻り値の分類 |
 | --- | --- | --- |
 | Windows x64（MSVC / MinGW） | サイズが 1・2・4・8 バイトなら汎用整数レジスタ 1 本（`{ f32, f32 }` も整数レジスタにパック）。それ以外のサイズは呼び出し側が確保した一時複製へのポインタ | 1・2・4・8 バイトなら整数レジスタ `rax`。それ以外は第 1 引数の隠れた出力ポインタ |
-| AArch64（macOS / Linux / Windows） | 同一浮動小数点型の 1〜4 要素からなる同種浮動小数点集成体（HFA）は浮動小数点レジスタ。それ以外は 16 バイト以下なら整数レジスタ、16 バイト超なら一時複製へのポインタ | HFA は浮動小数点レジスタ、16 バイト以下は整数レジスタ、16 バイト超は間接結果レジスタ `x8` |
+| AArch64（macOS / Linux / Windows） | 同一浮動小数点型の 1〜4 要素からなる同種浮動小数点アグリゲート（HFA）は浮動小数点レジスタ。それ以外は 16 バイト以下なら整数レジスタ、16 バイト超なら一時複製へのポインタ | HFA は浮動小数点レジスタ、16 バイト以下は整数レジスタ、16 バイト超は間接結果レジスタ `x8` |
 | System V AMD64（Linux x64） | 16 バイト以下かつ全フィールドが自然境界に整列した構造体は 8 バイト単位（eightbyte）で汎用整数レジスタまたは SSE レジスタへ分類（全 eightbyte が残りレジスタに収まる場合のみレジスタ渡しとなり、不足時は構造体全体をスタック渡しにして後続スカラーに残りレジスタを開放）。16 バイト超や `pack` による非整列フィールドを含む構造体はスタック上の複製 | 同じ eightbyte 分類に従い `rax` / `rdx` / `xmm0` / `xmm1` で返却。収まらない構造体は先頭の隠れた出力ポインタ（`sret`） |
 
 - **評価順序と値セマンティクス**: 実引数は左から右へ評価され、メモリ経由で渡される構造体も呼び出しごと・引数ごとに独立した一時複製が作られるため、C 関数側が引数メモリを書き換えても呼び出し元の Tsuzuri 値は変化しません。
@@ -323,12 +323,12 @@ NSApplicationActivationPolicy
 
 - **コマンド**: `tsuzuri bindgen --objc --framework NAME [--framework NAME]... --api LIST -o DIR [-F DIR]... [--min-version X.Y] [--json]`。`--framework`・`--api`・`-o` は必須で、C ヘッダーの位置引数、`--include-dir`・`--buffer`・`--consume`・`--nonnull`・`--winmd` とは併用できません（`E2000` `bindgen_argument_error`）。`-F DIR` は framework の探索ディレクトリを足し、`--min-version`（無ければ `MACOSX_DEPLOYMENT_TARGET`、それも無ければ `12.0`）は弱い import の判定と Clang の `-target arm64-apple-macosx<版>` に使います。macOS でないホストや SDK が見つからないときは `E2002` `bindgen_apple_sdk_missing`、framework が SDK と `-F` のどちらにも無ければ `E2000` `bindgen_unknown_framework` です。SDK は `xcrun --show-sdk-path` で、Clang は `TSUZURI_CLANG`、無ければ `xcrun --find clang` で探します（配布物の `tsuzuri-clang` は sysroot を使えないので使いません）。
 - **一覧（`--api`）**: 1 行に 1 項目です（`#` 以降は注釈、空行は無視）。`NSWindow`（クラスの本体: `@interface` のメンバー、同じ framework の名前付きのカテゴリーのメンバー、採用したプロトコルの required のメンバー、一覧に `@protocol` で書いたその基底プロトコルの required のメンバー）、`-[NSWindow setTitle:]`・`+[NSWindow alloc]`（メンバー 1 つ。基底で宣言されたメンバーはその基底の宣言を出す）、`NSString(NSStringDrawing)`・`NSString(*)`（カテゴリー）、`@protocol NSWindowDelegate`（プロトコル）、`CGContextFillRect`（C の関数・データシンボル・enum・typedef・struct・定数）、`NSWindowStyleMask*`（定数・関数・データシンボルの接頭辞）、`catch -[NSFileHandle readDataOfLength:]`（結果を `Result<R, ObjC.Exception>` にする）を書けます。見つからない名前・形の誤り・重複は `E2000` `bindgen_unknown_api` です。
-- **閉包と配置**: 一覧のものは本体ごと出し、署名と field が参照するクラスとプロトコルは本体のない宣言（基底の連鎖を根まで）、enum・typedef・struct・CF の型は定義ごと足します（65,536 個を超えると `E1017` `bindgen_api_limit`）。framework 1 つにつき 1 つのモジュール（`Apple/AppKit.tz`・`Apple/Foundation.tz`。SDK の `usr/include/objc/` は `Foundation`、`usr/include/dispatch/` は `Dispatch`）で、ほかのモジュールの宣言は `Foundation.NSString` と書かれます。利用者は `Apple::AppKit.NSWindow` のように呼びます。
-- **名前**: クラス・プロトコル・カテゴリーは Objective-C の名前のまま（同じモジュールにクラスと同名のプロトコルは `NSObjectProtocol`）です。メンバーはセレクターの各片を snake_case にして `_` でつなぎ（`initWithContentRect:styleMask:backing:defer:` → `init_with_content_rect_style_mask_backing_defer`、`URLForDirectory:` → `url_for_directory`）、名前とセレクターが同じとき（`close`）だけセレクターの文字列を省きます。インスタンスメソッドと同名になるクラスメソッドは `class_description` のように `class_` を付け、残る衝突は `_2`・`_3` を付けます。衝突は読んだ framework のすべてのメンバーで決めるので、一覧を変えても名前は変わりません。同じモジュールで 2 つの宣言が同じ型名になるときは、クラス、プロトコル、struct、CF の型、enum、型別名の順に最初のものだけが型名を持ち、ほかの宣言とそれを参照する宣言は省かれます。C の関数とデータシンボルも同じ snake_case（`NSDefaultRunLoopMode` → `ns_default_run_loop_mode`）、enum の定数は C の名前のままです。
+- **依存クロージャと配置**: 一覧のものは本体ごと出し、シグネチャとフィールドが参照するクラスとプロトコルは本体のない宣言（基底の連鎖をルートまで）、enum・typedef・struct・CF の型は定義ごと足します（65,536 個を超えると `E1017` `bindgen_api_limit`）。framework 1 つにつき 1 つのモジュール（`Apple/AppKit.tz`・`Apple/Foundation.tz`。SDK の `usr/include/objc/` は `Foundation`、`usr/include/dispatch/` は `Dispatch`）で、ほかのモジュールの宣言は `Foundation.NSString` と書かれます。利用者は `Apple::AppKit.NSWindow` のように呼びます。
+- **名前**: クラス・プロトコル・カテゴリーは Objective-C の名前のまま（同じモジュールにクラスと同名のプロトコルは `NSObjectProtocol`）です。メンバーはセレクタの各セグメントを snake_case にして `_` でつなぎ（`initWithContentRect:styleMask:backing:defer:` → `init_with_content_rect_style_mask_backing_defer`、`URLForDirectory:` → `url_for_directory`）、名前とセレクターが同じとき（`close`）だけセレクターの文字列を省きます。インスタンスメソッドと同名になるクラスメソッドは `class_description` のように `class_` を付け、残る衝突は `_2`・`_3` を付けます。衝突は読んだ framework のすべてのメンバーで決めるので、一覧を変えても名前は変わりません。同じモジュールで 2 つの宣言が同じ型名になるときは、クラス、プロトコル、struct、CF の型、enum、型別名の順に最初のものだけが型名を持ち、ほかの宣言とそれを参照する宣言は省かれます。C の関数とデータシンボルも同じ snake_case（`NSDefaultRunLoopMode` → `ns_default_run_loop_mode`）、enum の定数は C の名前のままです。
 - **型**: `_Nonnull` は `Maybe` なし、`_Nullable`・注釈なしは `Maybe` です。`BOOL` はメンバーでは `bool`（C の関数の結果は `i8u`）、`NSInteger`・`NSUInteger`・`CGFloat` は `i64`・`i64u`・`f64`、`id` は `ObjC.Object`、`id<P>` は `P`、`C *` は `ref C`（結果は `C`）、`instancetype` は `Self`、`SEL`・`Class` は `ObjC.Sel`・`ObjC.Class`、`NSError **` は `ref mut Maybe<NSError>`、`NS_ENUM`・`NS_OPTIONS` は型別名と `const`、`NSRect` などの値渡しの struct は `@c_layout` の record（`CGRect`）、Block は `ref ObjC.Block<(P -> R)>`、`const char *` の引数は `ref ZUtf8String`、`CFStringRef` などの CF の型は `extern type copy CFString` と `OwnedCFString`（`CFRelease` を呼ぶ `Drop`）、`void *` は `i64` です。
-- **スレッドの性質・所有・availability**: クラスの単位の Swift の `@MainActor`（macOS 15 以前の SDK の `NS_SWIFT_UI_ACTOR` が書く `@UIActor` も同じ）がクラスか基底にあれば `extern class main`、クラス自身と派生するすべてのクラスに `@Sendable` があれば `extern class sync` です。結果が物体か Block の宣言には、明示の `NS_RETURNS_RETAINED`・`NS_RETURNS_NOT_RETAINED` だけを `@returns_retained`・`@returns_not_retained` に写し、族（`alloc`・`new`・`copy`・`init`）の規則はコンパイラが当てます。CF の型を返す `Create`・`Copy` の関数の前には `OwnedCFString` で包むよう促す注記が付きます。最低の版より新しいクラス・C の関数・データシンボルには `@weak`、メンバーには `// macOS X.Y` の注記が付きます。
-- **生成しないもの**: 可変長のメソッドと関数、`objc_direct`、`ns_consumed` の引数、`objc_method_family` で族を変えたメソッド、配置を変えうる属性（`packed`・`aligned` など）を持つ enum・typedef・struct、`-dealloc`、macOS で使えない宣言（ARC で使えない `retain` など）、`__strong` の物体の出力引数、長さのないポインターなどは推測せず、その位置の `// skipped <名前>: <理由>` と、そのヘッダーの位置の警告 `W2002` になります。
-- **リンク・保護・`@trusted`**: `extern class`・C の関数・データシンボルには `@link(framework = "...")` が付きます。クラス物体（クラスメソッドの送信・`ObjC.downcast`）か C の関数・データシンボルに到達すれば、その framework は `--framework` も `[native] frameworks` も書かずにリンクされます。インスタンスメソッドの送信と `ObjC.literal` はクラス物体を読まないので、クラスをそれだけで使うプログラムは、同じ framework のほかのクラス物体か C の symbol に到達しない限り、framework を `--framework` か `[native] frameworks` で指定します。`extern category` は `@link` を取らないので、`extern category` を出すファイルの先頭には、その framework のクラスに到達しないプログラムは `--framework` か `[native] frameworks` でリンクする旨の `// link:` の行が付きます。出力は決定的で、各ファイルの先頭に SDK の版（`// sdk: macosx27.2 (26B118)`）・Clang の版・ターゲット・一覧の SHA-256 が記録されます。マーカーで始まる `.tz` だけを上書きし（手書きのファイルは `E2003`）、生成しなくなった古いファイルは消します。SDK は寿命・スレッド・例外の契約のすべてを表さないので、生成した宣言には `@trusted` を付けません。確かめた宣言にだけ利用者が付けます。
+- **スレッドの性質・所有・availability**: クラスの単位の Swift の `@MainActor`（macOS 15 以前の SDK の `NS_SWIFT_UI_ACTOR` が書く `@UIActor` も同じ）がクラスか基底にあれば `extern class main`、クラス自身と派生するすべてのクラスに `@Sendable` があれば `extern class sync` です。結果がオブジェクトか Block の宣言には、明示の `NS_RETURNS_RETAINED`・`NS_RETURNS_NOT_RETAINED` だけを `@returns_retained`・`@returns_not_retained` にマップし、メソッドファミリ（`alloc`・`new`・`copy`・`init`）の規則はコンパイラが適用します。CF の型を返す `Create`・`Copy` の関数の前には `OwnedCFString` でラップするよう促す注記が付きます。最低の版より新しいクラス・C の関数・データシンボルには `@weak`、メンバーには `// macOS X.Y` の注記が付きます。
+- **生成しないもの**: 可変長のメソッドと関数、`objc_direct`、`ns_consumed` の引数、`objc_method_family` でメソッドファミリを変えたメソッド、配置を変えうる属性（`packed`・`aligned` など）を持つ enum・typedef・struct、`-dealloc`、macOS で使えない宣言（ARC で使えない `retain` など）、`__strong` のオブジェクトの出力引数、長さのないポインターなどは推測せず、その位置の `// skipped <名前>: <理由>` と、そのヘッダーの位置の警告 `W2002` になります。
+- **リンク・保護・`@trusted`**: `extern class`・C の関数・データシンボルには `@link(framework = "...")` が付きます。クラスオブジェクト（クラスメソッドの送信・`ObjC.downcast`）か C の関数・データシンボルに到達すれば、その framework は `--framework` も `[native] frameworks` も書かずにリンクされます。インスタンスメソッドの送信と `ObjC.literal` はクラスオブジェクトを読まないので、クラスをそれだけで使うプログラムは、同じ framework のほかのクラスオブジェクトか C のシンボルに到達しない限り、framework を `--framework` か `[native] frameworks` で指定します。`extern category` は `@link` を取らないので、`extern category` を出すファイルの先頭には、その framework のクラスに到達しないプログラムは `--framework` か `[native] frameworks` でリンクする旨の `// link:` の行が付きます。出力は決定的で、各ファイルの先頭に SDK の版（`// sdk: macosx27.2 (26B118)`）・Clang の版・ターゲット・一覧の SHA-256 が記録されます。マーカーで始まる `.tz` だけを上書きし（手書きのファイルは `E2003`）、生成しなくなった古いファイルは消します。SDK は寿命・スレッド・例外の契約のすべてを表さないので、生成した宣言には `@trusted` を付けません。確かめた宣言にだけ利用者が付けます。
 
 生成された宣言の形と、それを使うプログラムの例です（生成物の一部を抜き出したもの）。
 
@@ -413,7 +413,7 @@ clang -O3 -flto=thin host.c add.bc -o host
 
 - **`--allocator host`**: ヒープ確保をホスト定義の `void *tsuzuri_host_alloc(uint64_t size, uint64_t align)`・`tsuzuri_host_free`・`tsuzuri_host_realloc`（`align` は常に `16`、先頭 16 バイトは内部サイズヘッダー）へ委譲します。複数の tzroutine や `Parallel.*` スレッドから同時に呼ばれ得るため、ホスト側でスレッドセーフに実装し、ホストへ返った所有バッファの解放には引き続き `tsuzuri_free` を使用してください。
 - **イベントループとブロッキング呼び出し**: `export def` の呼び出しは内部で起動したすべての tzroutine が完了するまでホストへ戻りません。GUI の UI スレッドやイベントループをブロックしたくない場合は、ホスト側のワーカースレッドから `tz_*` を呼び出します。また、tzroutine 内から `extern` を呼ぶとスケジューラは自動的に論理プロセッサ `P` を他スレッドへ譲渡可能にし、コールバックで再入した際は元の OS スレッド上で継続します。
-- **ホストの例外**: ホストは ABI を守る信頼境界であり、C++ や Objective-C の例外を Tsuzuri のフレーム越しに送出してはいけません。生成する Tsuzuri の関数は巻き戻しの表を持たないため、例外はスタックに残っている最初の Tsuzuri のフレームで探索が止まり、外側にホストの `catch` / `@catch` があってもプロセスが異常終了します（最適化で末尾呼び出しになり Tsuzuri のフレームがスタックに残らない場合は外側の `catch` / `@catch` に届くことがありますが、言語はこれを保証しません）。唯一の例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した Objective-C の呼び出し（例外の境界）で、ホストが送出した Objective-C オブジェクトをその呼び出し地点で `Error` として受け取ります。この場合も巻き戻されるのはホストのフレームだけです（[Objective-C 例外の境界](./objective-c.md#objective-c-例外の境界resultr-objcexception)）。
+- **ホストの例外**: ホストは ABI を守る信頼境界であり、C++ や Objective-C の例外を Tsuzuri のフレーム越しに送出してはいけません。生成する Tsuzuri の関数はアンワインドテーブルを持たないため、例外はスタックに残っている最初の Tsuzuri のフレームで探索が止まり、外側にホストの `catch` / `@catch` があってもプロセスが異常終了します（最適化で末尾呼び出しになり Tsuzuri のフレームがスタックに残らない場合は外側の `catch` / `@catch` に届くことがありますが、言語はこれを保証しません）。唯一の例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した Objective-C の呼び出し（例外の境界）で、ホストが送出した Objective-C オブジェクトをその呼び出し地点で `Error` として受け取ります。この場合もアンワインドされるのはホストのフレームだけです（[Objective-C 例外の境界](./objective-c.md#objective-c-例外の境界resultr-objcexception)）。
 - **ランタイム報告の出力先**: `--emit object` や `--emit shared` の成果物をリンクしたホストアプリケーションでは、`tzroutine` ランタイム等のエラー報告はホストプロセスの標準エラー出力へそのまま書き込まれ、出力先の制御はホスト側に委ねられます。macOS 実行ファイルが備える Unified Logging への自動フォールバック（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）は、オブジェクトおよび共有ライブラリ出力では行われません。
 
 ## 関連項目

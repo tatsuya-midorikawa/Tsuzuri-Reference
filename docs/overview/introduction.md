@@ -56,7 +56,7 @@ def unwrap_or_zero :: Reading -> i64 = \reading ->
 unwrap_or_zero (Reading.Value 42)
 ```
 
-`0` や `-1` のような番兵値（センチネル）や `null` に頼らず、データの有効性を型として表現できます。また、事前宣言なしで複数の型を束ねる匿名共用体 `(i64 | string)` も利用できます。詳細は[レコード](../types/records.md)、[共用体](../types/unions.md)、[匿名共用体](../types/anonymous-unions.md)、[パターンマッチ](../expressions/pattern-matching.md)を参照してください。
+`0` や `-1` のようなセンチネル値や `null` に頼らず、データの有効性を型として表現できます。また、事前宣言なしで複数の型を束ねる匿名共用体 `(i64 | string)` も利用できます。詳細は[レコード](../types/records.md)、[共用体](../types/unions.md)、[匿名共用体](../types/anonymous-unions.md)、[パターンマッチ](../expressions/pattern-matching.md)を参照してください。
 
 ## 所有権・借用と Edition 2028 の範囲構文
 
@@ -97,7 +97,7 @@ total.price + total.tax
 
 ## 失敗の合成とコンピュテーション式
 
-Tsuzuri にはスタック巻き戻しを伴う一般例外や暗黙のエラー伝播演算子はありません。値の欠落は `Maybe<T>`、理由を伴う失敗は `Result<T, E>` として表現し、コンピュテーション式の `let!` と `return` で連鎖させます。
+Tsuzuri にはスタックアンワインドを伴う一般例外や暗黙のエラー伝播演算子はありません。値の欠落は `Maybe<T>`、理由を伴う失敗は `Result<T, E>` として表現し、コンピュテーション式の `let!` と `return` で連鎖させます。
 
 ```tsuzuri run=42
 def parse_pair :: own Result<i64, string> -> own Result<i64, string> -> Result<i64, string> = \first second ->

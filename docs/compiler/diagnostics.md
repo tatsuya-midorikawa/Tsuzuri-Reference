@@ -71,8 +71,8 @@ Tsuzuri コンパイラは、1 回の実行で独立した複数のエラーを�
 | `kind` | 文字列 | 原因規則を一意に表す識別子（例: `"use_after_move"`、`"type_mismatch"`） |
 | `related` | 配列 | 関連位置の配列。各要素は `role`（`"moved_here"`・`"borrowed_here"`・`"borrow_used_here"`・`"declared_here"`・`"expected_because"`・`"first_defined_here"`・`"via_call"`・`"required_by"`・`"note"`）・`message`・`path`・`span` を持つ |
 | `help` | 文字列 | 1 行の修正ガイド |
-| `expected` / `found` | 文字列 | 型不一致（`E1003`）や型つき穴（`E1030` の `expected`）における期待型と実際型 |
-| `candidates` | 配列 | 型つき穴（`E1030`）や未解決名で提示される候補（`name`・`signature`・`how`） |
+| `expected` / `found` | 文字列 | 型不一致（`E1003`）や型付きホール（`E1030` の `expected`）における期待型と実際型 |
+| `candidates` | 配列 | 型付きホール（`E1030`）や未解決名で提示される候補（`name`・`signature`・`how`） |
 | `scope` | 配列 | その位置から参照可能なローカル変数一覧（内側のスコープから最大 32 件の `name`・`type`） |
 | `fixes` | 配列 | 自動修正案。各要素は `title`・`applicability`（`"certain"` \| `"likely"` \| `"maybe"`）・`edits`（`path`・`span`・置換文字列 `text` の配列） |
 | `trap` | オブジェクト | `run`・`script`・`repl` で実行時トラップした `E2005` に付与される詳細情報（`kind`・`site`・呼び出し履歴 `frames`・打ち切り有無 `truncated`） |
@@ -118,7 +118,7 @@ flowchart TD
 | `E0001` | 字句解析エラー。閉じられていない文字列リテラルやブロックコメント、不正なエスケープシーケンス、不正な数値リテラル・桁区切り、文字列補間の構文不備・書式指定子エラー、ASCII 外のバイトリテラルなど |
 | `E0002` | 構文解析エラー。式・型・パターンの構文不備、AST ネスト上限超過、`Tsuzuri.toml` の未知キー・セクション順序違反・非対応 `edition`、配置場所を誤った属性（`@c_layout`・`@checked`・`@cpu`・`@count`・`@json`）、匿名共用体の `\|\|` 誤記、Edition 2028 未満での拡張範囲構文使用、行頭の `#if` など |
 | `E0003` | ソースファイルサイズの上限超過（1 ファイルあたり最大 4 MiB） |
-| `E0004` | Edition 2027 以降で廃止された非正準表記の使用。短い数値接尾辞（`86uy` → `86i8u`）、記号による借用・参照外し・参照型（`&x` / `&mut x` / `*r` / `&T` → `ref x` / `ref mut x` / `deref r` / `ref T`）、バックスラッシュなしラムダ（`x -> e` → `\x -> e`）、および Edition 2027 における `for` の裸の `..` 範囲（Edition 2028 では `for` の `..` は正準形として受理） |
+| `E0004` | Edition 2027 以降で廃止された非正準表記の使用。短い数値接尾辞（`86uy` → `86i8u`）、記号による借用・参照外し・参照型（`&x` / `&mut x` / `*r` / `&T` → `ref x` / `ref mut x` / `deref r` / `ref T`）、バックスラッシュなしラムダ（`x -> e` → `\x -> e`）、および Edition 2027 における `for` の無修飾の `..` 範囲（Edition 2028 では `for` の `..` は正準形として受理） |
 | `E1001` | 同一スコープ・モジュール・グループ内での識別子名の重複（関数シグネチャや定義の重複、公開 `export` シンボル名の衝突、重複する `extern` 宣言、`deriving` クラスの重複など） |
 | `E1002` | 未定義の値・関数・モジュールメンバー・共用体ケース・型クラスメソッド・固定長配列の長さ定数の参照（編集距離の近い候補やモジュール修飾候補があれば `help` と `maybe` 修正案を付与） |
 | `E1003` | 型の不一致（`expected ..., found ...`）。固定長配列リテラルの要素数不一致、添字の型不備、文字列補間書式と型の不整合、匿名共用体の要素外の型や部分集合でない匿名共用体の受け渡しを含む。接尾辞のない整数リテラルの型を後続の式が整数でない型に決定した場合（`expected an integer, found ...`）は、その式を主位置にし、リテラルを関連位置（`required_by`）に持つ |
@@ -131,7 +131,7 @@ flowchart TD
 | `E1010` | 型のメモリレイアウト制限違反。基底ケースを持たない無限サイズ再帰型、固定長配列長や値サイズの上限超過、レイアウト入れ子上限超過 |
 | `E1011` | モジュール・名前空間・パッケージ構成の不備。英大文字で始まらないモジュール名、モジュール名衝突、予約名前空間 `std` や標準モジュール名の使用、パッケージ循環依存、依存取得元の競合、非互換バージョンの要求、シンボリックリンク入力の拒否など |
 | `E1012` | ムーブ済みまたは部分ムーブ済み値の再利用、不変束縛への再代入、共有参照やコレクション要素・`Drop` 型・`let rec` / `Owned.function` 捕捉環境からの不正なムーブ、`Drop.drop` 内での自己置換 |
-| `E1013` | 借用の生存期間・リージョン・スレッド境界の違反。所有者より長生きする借用の返却や束縛、一時値からの長期借用、リージョン注釈の不整合、`tzroutine` / `Routine.scope` / `Parallel.*` / `DataChannel` への借用や非 `Send`・非 `Sync` 値（`Rc` など）の受け渡し、`Mutex.with_lock` や `Anchor` コールバックからの借用流出、`extern type local` に触れる `pinned` 関数の別スレッド起動や一般関数値化、借用型を含む匿名共用体 |
+| `E1013` | 借用の生存期間・リージョン・スレッド境界の違反。所有者より長く生存する（アウトライブする）借用の返却や束縛、一時値からの長期借用、リージョン注釈の不整合、`tzroutine` / `Routine.scope` / `Parallel.*` / `DataChannel` への借用や非 `Send`・非 `Sync` 値（`Rc` など）の受け渡し、`Mutex.with_lock` や `Anchor` コールバックからの借用流出、`extern type local` に触れる `pinned` 関数の別スレッド起動や一般関数値化、借用型を含む匿名共用体 |
 | `E1014` | 借用の競合および不変値への排他アクセス。生存中の共有借用・排他借用と衝突する読み書きやムーブ、不変 `let` 変数や共有参照越しの変更、アクティブパターン内での入力変更 |
 | `E1015` | 型推論の未確定・多相性エラー。一意に定まらない多相型変数、無限型（occurs check）、カインド不一致、高階型エイリアス、多相エントリーポイント、`dyn` 変換時の型情報不足 |
 | `E1016` | 型クラスとインスタンスの定義違反。メソッドを持たないクラス、オーファン規則違反（外部クラスに対する外部型のインスタンス定義）、重複・競合するインスタンス、組み込みインスタンスの上書き、標準ライブラリ型へのユーザー `Drop` 実装、`Drop.drop` の直接呼び出し |
@@ -140,7 +140,7 @@ flowchart TD
 | `E1019` | 再帰定義マーカーの不整合。`rec` を付けない自己・相互再帰関数、シグネチャと実装での `rec` 不一致、再帰グループ外の単独 `and` |
 | `E1020` | パターン構文・分解の不備。共用体ケースのペイロード有無・形状不一致、OR パターン両辺での束縛変数不一致、固定長配列に対する可変長配列パターン、アクティブパターンのケース数・引数違反 |
 | `E1021` | パターンマッチの網羅性不足。`match` 式、関数ガード、単一パターン `let` 束縛、および Edition 2027 以降のラムダ引数・`for ... in`・計算式束縛における反駁可能パターンの不足ケース検出 |
-| `E1022` | 可視性とカプセル化の違反。他モジュールの `private` 宣言の参照、公開シグネチャへの `private` 型の露出、`private export`、不透明な標準ライブラリレコード（`Map`・`HashMap`・`PriorityQueue`・`SmallBytes`・`SmallVec`・`Random.Pcg`・`Random.Pcg64`・`Random.SeedSequence`・`File.Handle`・`BigInt`・`Arena`・`Arena.Handle`・`BumpArena`・`Net.Address`・`Atomic`・`Mutex` 等）の直接構築・フィールド参照、標準ライブラリ内部専用プリミティブ（`Os.__*`・`Net.__*`・`Arena.__next_id`・`BumpArena.__*`・`Array.__blit`・`Array.__fill`・`Array.__copy_within` 等）の呼び出し |
+| `E1022` | 可視性とカプセル化の違反。他モジュールの `private` 宣言の参照、公開シグネチャでの `private` 型の使用（リーク）、`private export`、オペークな標準ライブラリレコード（`Map`・`HashMap`・`PriorityQueue`・`SmallBytes`・`SmallVec`・`Random.Pcg`・`Random.Pcg64`・`Random.SeedSequence`・`File.Handle`・`BigInt`・`Arena`・`Arena.Handle`・`BumpArena`・`Net.Address`・`Atomic`・`Mutex` 等）の直接構築・フィールド参照、標準ライブラリ内部専用プリミティブ（`Os.__*`・`Net.__*`・`Arena.__next_id`・`BumpArena.__*`・`Array.__blit`・`Array.__fill`・`Array.__copy_within` 等）の呼び出し |
 | `E1023` | ループ外または関数・`tzroutine`・ビルダー境界・`finally` 節を跨ぐ不正な `break` / `continue` |
 | `E1024` | 型宣言のパラメーター・命名規則違反。型名や共用体ケース名の小文字始まり、重複・未使用・未宣言の型パラメーターや定数長パラメーター、循環する型エイリアス |
 | `E1025` | `deriving` 自動導出の違反。導出非対応クラスや非対応フィールド型、停止しない再帰 `Default`、`Encode` / `Decode` を持たない型への `@json`、重複 `@json` 名、JSON トークン種別が衝突する匿名共用体の `Decode` |
@@ -148,14 +148,14 @@ flowchart TD
 | `E1027` | 型クラスのスーパークラス循環、インスタンス文脈での未宣言制約や具体型制約の不備 |
 | `E1028` | 動的ディスパッチ型 `dyn` として使用できないオブジェクト非互換な型クラスの指定 |
 | `E1029` | 純粋性（`pure def` / `pure (T -> U)`）契約の違反。副作用を持つ処理や未証明コールバックへの到達、参照やカスタム `Drop`・共有状態を含む `own` 引数の使用、宣言段階と実装ラムダ引数段階の不一致 |
-| `E1030` | 型つき穴（`?` / `?name`）の検出。期待される型、スコープ内のローカル変数、型が一致する候補一覧を提示してコード生成を抑止 |
-| `E1031` | 効果表明属性（`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`）に対する推論効果の違反（未検証 `extern` や不透明呼び出しを含む） |
+| `E1030` | 型付きホール（`?` / `?name`）の検出。期待される型、スコープ内のローカル変数、型が一致する候補一覧を提示してコード生成を抑止 |
+| `E1031` | 効果表明属性（`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`）に対する推論効果の違反（未検証 `extern` やオペーク呼び出しを含む） |
 | `E1032` | 効果表明属性の配置誤り（トップレベル `def` 以外への付与、重複指定、`extern` への付与など） |
 | `E1033` | 契約属性（`@requires`・`@ensures`・`@old`）の記述違反。配置誤り、`bool` 以外の条件式、不純な条件式や書き込み、参照を返す関数への `@ensures`、`const def` への付与、`@old` の非 Copy 型適用や入れ子 |
 | `E1034` | `tsuzuri prove` / `--contracts prove` における契約証明の失敗（反例検出、SMT 非対応構文、タイムアウト、ソルバー未導入または実行エラー） |
 | `E1036` | パッケージの `[capabilities]` ポリシーで許可されていない権限（`fs`・`net`・`ffi` 等）の使用 |
 | `E1037` | `@trusted` 属性の記述違反（`extern` 以外への付与、未知または重複した効果性質名、`extern type` への効果性質指定、`extern view` への不正な性質指定） |
-| `E1038` | 純粋トラップ隔離領域 `Domain.run` の使用条件違反（間接呼び出し、不純な本体、平たいデータでない捕捉値または戻り値、非対応ターゲットでの使用） |
+| `E1038` | 純粋トラップ隔離領域 `Domain.run` の使用条件違反（間接呼び出し、不純な本体、プレーンデータでない捕捉値または戻り値、非対応ターゲットでの使用） |
 | `E1039` | 結合律を満たさない浮動小数点型を含む型に対する `Monoid` 制約の解決（`Parallel.fold` と逐次畳み込みの結果不一致を防止） |
 | `E1040` | 廃止または改名された旧標準 API・構文の使用（旧 `Channel.bounded` → `DataChannel.bounded`、旧 `IO.write_line` 等 8 関数 → `IO.writeln` 等、廃止された `Task` / `Async` / `Net.*_async`）。一意に置換可能な改名には `certain` 修正案を付与 |
 | `E1041` | 匿名共用体 `(A \| B)` および型テストパターン `:?` の規則違反。型変数要素、重複・識別不能要素、リテラルや配列リテラルの注入先曖昧性、匿名共用体に対する `instance` 定義、借用値やガード付きアームでの非 Copy 部分匿名共用体への絞り込みなど |
@@ -190,7 +190,7 @@ flowchart TD
 | `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。契約を確認したうえで `@trusted` を宣言する |
 | `W1011` | `--warn unwrap` 指定時に、ルートパッケージのコードの `Maybe.get`・`Result.get`・`Result.get_error`（強制アンラップ）の使用を報告（`unchecked_unwrap`） |
 | `W1012` | Edition 2026 ソースにおけるラムダ引数・`for ... in`・計算式束縛での反駁可能パターンやガードの使用（Edition 2027 以降ではエラー `E1021`） |
-| `W1013` | Edition 2026 / 2027 のルートパッケージにおける終端付き裸 `..` スライス（`legacy_bare_slice_range`、`..<` への `certain` 修正案付き）、またはマニフェストなし・`--edition` 未指定の Edition 2028 入力における終端付き裸 `..` スライス（`bare_slice_range_meaning_changed`）。半開区間 `..<` または閉区間 `..=` を明記することで解消 |
+| `W1013` | Edition 2026 / 2027 のルートパッケージにおける終端付きの無修飾 `..` スライス（`legacy_bare_slice_range`、`..<` への `certain` 修正案付き）、またはマニフェストなし・`--edition` 未指定の Edition 2028 入力における終端付きの無修飾 `..` スライス（`bare_slice_range_meaning_changed`）。半開区間 `..<` または閉区間 `..=` を明記することで解消 |
 | `W1014` | スライス境界・`^` オフセット（`negative_literal_range_bound`）、または組み込みコレクション・文字列添字やウィンドウ位置成分（`negative_literal_index`）に直接記述された非ゼロの負の整数リテラル。末尾からの位置指定には Edition 2028 の `^0`（末尾要素）・`^1` 等を使用する |
 | `W2001` | ビルドキャッシュの無効化通知、知識グラフの更新スキップ、PGO プロファイル不一致、`run --overflow-report --json` における整数折り返し報告（`integer_overflow_wrapped`）などのツール警告 |
 | `W2002` | `tsuzuri bindgen` が ABI 非互換などの理由で変換をスキップした C ヘッダー宣言・マクロ、Win32 のメタデータの宣言、Objective-C の宣言の通知（出力ファイルの `// skipped` 行と対応。`--objc` ではその宣言のヘッダーの位置に出る） |

@@ -105,14 +105,14 @@ TSUZURI_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
 
 ## macOS の実行ファイルのセキュリティ機能
 
-macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は次のとおりです。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしは、リンカーの旗を足さずに Apple ld の既定で成り立ちます。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C のコードと、それをコンパイルする Apple clang の既定によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。`tests/macos_hardening.mjs` が hello・`examples/tzroutines`・`tests/fixtures/net_tzroutine`・`tests/fixtures/preemption` を `-O0`・`-O3` でビルドして固定しています（macOS 27.2.1、Apple clang 21、Apple ld、Apple M1 Max で確認。CI は `macos-15`）。
+macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は次のとおりです。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしは、リンカーのフラグを足さずに Apple ld の既定で成り立ちます。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C のコードと、それをコンパイルする Apple clang の既定によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。`tests/macos_hardening.mjs` が hello・`examples/tzroutines`・`tests/fixtures/net_tzroutine`・`tests/fixtures/preemption` を `-O0`・`-O3` でビルドして固定しています（macOS 27.2.1、Apple clang 21、Apple ld、Apple M1 Max で確認。CI は `macos-15`）。
 
 | 性質 | 確かめ方 | 結果 |
 | --- | --- | --- |
-| PIE（位置独立実行ファイル） | `otool -hv` の旗 | `PIE` あり |
+| PIE（位置独立実行ファイル） | `otool -hv` のフラグ | `PIE` あり |
 | 実行可能スタック | 同上 | `MH_ALLOW_STACK_EXECUTION` なし |
 | 書き込みと実行を同時に許すセグメント（W+X） | `otool -l` の各 `LC_SEGMENT_64` | なし（`__TEXT` は `r-x`、`__DATA_CONST`・`__DATA` は `rw-`、`__LINKEDIT` は `r--`） |
-| JIT・実行可能メモリ | `nm -u`、ランタイムの C のソース | `pthread_jit_write_protect_np`・`MAP_JIT`・`PROT_EXEC` なし（tzroutine のスタックは `PROT_READ \| PROT_WRITE` と `PROT_NONE` の番兵） |
+| JIT・実行可能メモリ | `nm -u`、ランタイムの C のソース | `pthread_jit_write_protect_np`・`MAP_JIT`・`PROT_EXEC` なし（tzroutine のスタックは `PROT_READ \| PROT_WRITE` と `PROT_NONE` のセンチネル） |
 | Hardened Runtime | ad-hoc の `codesign --options runtime` で署名して実行 | 署名なしと同じ出力・終了コード。`allow-jit` などの Entitlement は不要 |
 | ライブラリ検証 | ad-hoc 署名の dylib をリンクした実行ファイル | macOS 27.2 では Hardened Runtime の ad-hoc 署名で起動時に dyld が拒否（`SIGABRT`）、macOS 15（CI）では拒否されずに動作。どちらも `com.apple.security.cs.disable-library-validation` 付きなら動作 |
 | C ランタイムのスタック保護 | `nm -u` | Apple clang 既定の `ssp`（`___stack_chk_guard` を参照） |
@@ -120,7 +120,7 @@ macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run
 
 - **生成コードに `ssp` を付けない理由**: 生成コードのスタック上の配列への書き込みは境界検査で守られ、言語の意味では範囲外へ書けません。`ssp` を付けても保護される関数は 1 プログラムにつき 1〜4 個（IO の書き込みの 256 バイトの UTF-8 作業領域など）で、実行時間の差は測定のばらつきの範囲でした。一方で、付けると `--freestanding` のオブジェクトが C ライブラリの `__stack_chk_guard` を要するようになり、全ネイティブターゲットの生成コードが変わります。測定は Tsuzuri の `docs/benchmarks.md`（M16）にあります。
 - **Hardened Runtime とライブラリ検証**: ad-hoc 署名には Team ID がないため、Hardened Runtime のプロセスは、ad-hoc 署名の dylib（`--link`・`[native]`・`embed` のどれでも）と、Homebrew の GPU ランタイム（`libvulkan` など。`Gpu.request` が失敗します）を読み込めません。手元で試すときは `disable-library-validation` の Entitlement を足すか、ホストと同じ Team ID の Developer ID で両方を署名します（Developer ID での確認は未実施）。`--emit app` は、ad-hoc・`hardened_runtime = true`・`embed` の組み合わせを、Entitlements に `com.apple.security.cs.disable-library-validation` の `<true/>` がないときに `E2000`（`macos_signing_conflict`）で止めます（この Entitlement があれば、そのままビルドします）。
-- **配布**: Gatekeeper の下で配るアプリは、Developer ID の署名・Hardened Runtime・安全なタイムスタンプ・公証が要ります。`[macos]` の `sign_identity`・`hardened_runtime`・`timestamp` で署名し、`tsuzuri notarize` で公証します（[macOS アプリケーションバンドル](./macos-app-bundle.md#公証tsuzuri-notarize)）。本物の Developer ID での署名・公証は未確認です。Linux の ELF の硬化（RELRO・CET）と Windows の硬化は、この節の対象外です。
+- **配布**: Gatekeeper の下で配るアプリは、Developer ID の署名・Hardened Runtime・安全なタイムスタンプ・公証が要ります。`[macos]` の `sign_identity`・`hardened_runtime`・`timestamp` で署名し、`tsuzuri notarize` で公証します（[macOS アプリケーションバンドル](./macos-app-bundle.md#公証tsuzuri-notarize)）。本物の Developer ID での署名・公証は未確認です。Linux の ELF のハードニング（RELRO・CET）と Windows のハードニングは、この節の対象外です。
 
 ## ターゲットごとに切り替わるコード生成仕様
 
@@ -138,7 +138,7 @@ macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run
 - **`--emit app` と `tsuzuri notarize` の対象環境**: macOS ホストかつ Apple ターゲット専用であり、それ以外の環境では `E2000`（`option_unsupported_platform`）になります。Intel Mac を含む Universal 2 バンドルの出力には対応していません。
 - **Windows ターゲットの未対応機能**: `--emit bitcode`（ThinLTO ビットコード出力）とプロファイル誘導最適化（`--profile-generate` / `--profile-use`）は現在 macOS / Linux のみ対応しており、Windows では `E2000` となります。高速デバッグバックエンド（`--backend fast`）は Windows x64 で使えますが、`-g` と、`--trap-mode return` を付けた `--emit object` は `E2000` で、Windows Arm64 では使えません（`E2000`）。`--trap-mode return`、常駐ビルドサーバー（`tsuzuri serve`）、純粋計算トラップ隔離領域 `Domain.run` は Windows でも使えます（COFF の `--emit object` の制限は次の項目）。
 - **ランタイム埋め込みオブジェクトの制限**: Windows COFF の `--emit object` で tzroutine・OS API・標準入出力・`Net` などの C ランタイムを含むオブジェクトを生成しようとした場合、および同梱ツールチェーンで C ランタイムを含む Mach-O の `--emit object` を生成しようとした場合は `E2002` となります（実行ファイル `--emit exe` の直接リンク、C ランタイム不要の純粋計算オブジェクト、および Windows COFF で `trap.c` だけを埋め込む `--trap-mode return` のオブジェクトは問題なく生成できます。`Domain.run` を使うプログラムの Windows COFF の `--emit object` は `E2002` で、代わりに実行ファイル・`--emit shared` の DLL・`--trap-mode return` 付きの `--emit llvm` を使います）。
-- **Windows のトラップ出力先**: Windows の `--trap-info` 報告は CRT のファイル記述子 2 ではなく Win32 の `STD_ERROR_HANDLE` へ直接書き込まれ、ハンドルが無効な場合はデバッガー向けの `OutputDebugStringW` へ送出されます。
+- **Windows のトラップ出力先**: Windows の `--trap-info` 報告は CRT のファイルディスクリプタ 2 ではなく Win32 の `STD_ERROR_HANDLE` へ直接書き込まれ、ハンドルが無効な場合はデバッガー向けの `OutputDebugStringW` へ送出されます。
 - **macOS のトラップ・ランタイム報告出力先**: macOS の実行ファイル（`--emit exe`・`tsuzuri run` および `--emit app` 内のバイナリ）は、標準エラー出力が閉じているか `/dev/null` に接続されている場合（Finder・Dock・`open`・`launchd` から起動された場合）に限り、トラップ報告（位置出力は `--trap-info` 指定時のみ）・`tzroutine` ランタイムエラー・スタックオーバーフローを Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録します。ターミナル・パイプ・ファイル接続時は標準エラーへ出力され、`--emit object` や `--emit shared` では転送を行いません（[Finder から起動したアプリの報告](./debugging.md#finder-から起動したアプリの報告)）。
 
 ## 関連項目

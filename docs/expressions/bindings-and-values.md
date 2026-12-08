@@ -9,7 +9,7 @@ Tsuzuri は式指向の静的型付け言語であり、ブロックや制御構
 - `let` の左辺にはタプルやレコードなどの反駁不可能な分解パターンを記述できます（反駁可能なパターンは `E1021`）。
 - 同一スコープ内でのシャドーイング（同名での再束縛）が可能であり、異なる型への束縛し直しも許されます。
 - `const` は明示的な具体型注釈を伴うコンパイル時定数です。ループや分岐・再帰・局所 `Vec` 構築・文字列走査・`Unicode` 分類を伴う定数生成には `const def` を併用でき、Copy な静的対象データの定数は実行ファイル内の読み取り専用静的データ（`.rodata`）を直接参照します。
-- 未完成の式の位置には型ホール `?`（または `?name`）を置くことができ、期待される型とスコープ内の候補を診断 `E1030` で対話的に確認できます。
+- 未完成の式の位置には型付きホール `?`（または `?name`）を置くことができ、期待される型とスコープ内の候補を診断 `E1030` で対話的に確認できます。
 
 ## 宣言構文の選び方
 
@@ -259,10 +259,10 @@ IndexTable.codes.length * 1000 + IndexTable.codes[0] + (IndexTable.ascii_flags[6
 
 - **シグネチャの型**: 引数と戻り値はすべて具体型の値型（数値、`bool`、`unit`、`char`、`utf8char`、`string`、`utf8string`、`[T]`、`[T; N]`、およびそれらからなるタプル・レコード・共用体）に限られます。型変数、参照 `ref`、関数型、連結リスト、`Vec`、`Drop` 型は指定できません（`E1026`）。`Vec<T>` は `const def` 実行フレーム内の局所値としてのみ保持でき、最終戻り値では `Vec.to_array` によって不変配列 `[T]` へ凍結します。また `pure def` や `@cpu` との併用はできません。
 - **本体で使える構文と標準 API**:
-  - 制御と局所更新: `let`、`let mut` への再代入、局所 `let mut` を根とする配列・固定長配列・`Vec` 要素およびレコードフィールドへの代入・複合代入（`arr[i] = v`、`v[i] = x`、`rec.f = v` 等）、`if`、`match`（ガードを含む）、`while`、範囲・配列・`Vec`・共有スライス・文字列の `for`、`break`、`continue`、共有スライス読み取り（`ref xs[a..<b]`・`deref`）、パイプライン `|>`、`xs[i]`、`new [T](n, f)`、`FixedArray.init f`、および他の `const def` の完全適用が使用できます。
+  - 制御と局所更新: `let`、`let mut` への再代入、局所 `let mut` をルートとする配列・固定長配列・`Vec` 要素およびレコードフィールドへの代入・複合代入（`arr[i] = v`、`v[i] = x`、`rec.f = v` 等）、`if`、`match`（ガードを含む）、`while`、範囲・配列・`Vec`・共有スライス・文字列の `for`、`break`、`continue`、共有スライス読み取り（`ref xs[a..<b]`・`deref`）、パイプライン `|>`、`xs[i]`、`new [T](n, f)`、`FixedArray.init f`、および他の `const def` の完全適用が使用できます。
   - 局所 `Vec` 操作: `Vec.empty`、`Vec.with_capacity`、`Vec.of_array`、`Vec.to_array`、`Vec.push`／`Vec.push_mut`／`Vec.push_owned`、`Vec.pop`、`Vec.length`、`Vec.capacity`、`Vec.is_empty`、`Vec.get`、`Vec.set`、`Vec.swap`、`Vec.reserve`、`Vec.truncate`、`Vec.clear`、`Vec.clone`、および `v[i]`・`v[i] = x`・`for x in v` が使用できます。
   - 文字列・文字走査と `Unicode` 分類: `String`／`Utf8String` の読み取り・変換関数（`length`、`slice`、`sub`、`decode_at`、`char_count`、`chars`、`to_code_units`、`from_code_units`、`to_bytes`、`as_bytes`、`from_bytes`、`from_slice`、`is_valid`、`compare`、`from_utf8`、`from_string`、`is_well_formed`、`to_well_formed`、`clone`）、`Char`／`Utf8Char` 変換・ASCII 判定（`Utf8Char.to_u32`、`Utf8Char.of_u32`、`Utf8Char.of_u32_unchecked`、`Utf8Char.is_ascii_*` 等）、`Unicode` モジュールの純粋分類・テーブル参照関数（`version`、`category`、`is_alphabetic`、`is_whitespace`、`is_cased`、`is_case_ignorable`、`is_join_control`、`simple_case_fold`、`simple_case_folding`、`property_ranges`）、および `Int.*`・`not`・`Bool.likely`・`Bool.unlikely` を呼び出せます。コンパイル時のみ `Unicode` を参照した場合、実行時バイナリには Unicode ランタイムテーブルがリンクされません。
-  - 禁止される構文（`E1026`）: 連結リスト `[|...|]`、文字列補間、`@checked`、`try`、許可された読み取り・局所 `Vec` 更新以外の借用束縛や排他スライス、上記以外の関数・型クラスメソッド・`extern` の呼び出し、および `Vec<T>` を `const` や `const def` の引数・最終戻り値として露出する記述は `E1026` です。
+  - 禁止される構文（`E1026`）: 連結リスト `[|...|]`、文字列補間、`@checked`、`try`、許可された読み取り・局所 `Vec` 更新以外の借用束縛や排他スライス、上記以外の関数・型クラスメソッド・`extern` の呼び出し、および `Vec<T>` を `const` や `const def` の引数・最終戻り値として使用する記述は `E1026` です。
 - **コンパイル時のトラップ検出（`E1026`）**: 実行時にトラップする操作はコンパイル時に `E1026`（kind `const_evaluation_trapped`）として検出され、原因に応じたメッセージが出力されます。
 
 | トラップ条件 | 診断メッセージ（先頭） |
@@ -271,7 +271,7 @@ IndexTable.codes.length * 1000 + IndexTable.codes[0] + (IndexTable.ascii_flags[6
 | 符号付き整数の負の指数、`Int.wrapping_pow` の負の指数 | `const power trapped on a negative exponent` |
 | `Int.clamp` で `low > high` | `const evaluation trapped: Int.clamp lower bound exceeds upper bound` |
 | 範囲外・負の添字またはスライス境界 | `const evaluation trapped: index out of bounds` |
-| 範囲の刻み（`step`）が 0 | `const evaluation trapped: range step is zero` |
+| 範囲のステップ（`step`）が 0 | `const evaluation trapped: range step is zero` |
 | `new [T](n, f)` の `n` が負 | `const evaluation trapped: negative array length` |
 | `Vec.with_capacity n` の `n` が負 | `const evaluation trapped: negative Vec capacity` |
 | `Utf8String.decode_at` のオフセットが UTF-8 文字境界外 | `const evaluation trapped: invalid UTF-8 character boundary` |
@@ -298,12 +298,12 @@ result
 
 また、トップレベルに実行式や通常のローカル `let` 束縛を直接記述できるのはエントリポイントである `Main.tz` のみです（`Main.tz` 内で `def main` とトップレベル実行式を混在させると `E2004`）。それ以外のモジュールファイルのトップレベルには型宣言・`const`・関数宣言（`def` / `fn`、および先行する `def` に対する関数実装 `let name = \x -> ...`）のみを配置でき、実行式を置くと `E2004` になります。
 
-## 型ホール（? と ?name）による対話的型確認
+## 型付きホール（? と ?name）による対話的型確認
 
-実装途中の式の位置に `?` または空白を挟まない `?name` を記述すると、コンパイラはその位置を**型ホール（型つき穴）**として扱います。型ホールを含むコードは実行ファイルを生成せず、ホールごとに 1 件の診断エラー `E1030`（kind `typed_hole`）を出力して、その位置に求められる型と利用可能な候補を提示します。
+実装途中の式の位置に `?` または空白を挟まない `?name` を記述すると、コンパイラはその位置を**型付きホール**として扱います。型付きホールを含むコードは実行ファイルを生成せず、ホールごとに 1 件の診断エラー `E1030`（kind `typed_hole`）を出力して、その位置に求められる型と利用可能な候補を提示します。
 
 > [!NOTE]
-> Tsuzuri の `?` は型ホールであり、Rust のようなエラー伝播演算子ではありません。`Maybe` や `Result` の短絡伝播には[コンピュテーション式](./computation-expressions.md)の `let!` を使用します。
+> Tsuzuri の `?` は型付きホールであり、Rust のようなエラー伝播演算子ではありません。`Maybe` や `Result` の短絡伝播には[コンピュテーション式](./computation-expressions.md)の `let!` を使用します。
 
 ```text
 def add_offset :: i64 -> i64 = \n -> n + ?delta

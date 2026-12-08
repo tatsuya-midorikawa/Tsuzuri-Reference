@@ -44,7 +44,7 @@ console.log(instance.exports.tz_add(20n, 22n)); // 42n
 | `unit`（戻り値） | なし | `undefined` | `void` |
 | `ref [i64]` / `ref [f64]` / `ref [ubyte]` | `(ptr, i64 len)` | ポインタと長さ | `BigInt64Array` / `Float64Array` / `Uint8Array` または `Borrowed<...>` |
 | `ref string` / `ref utf8string` | `(ptr, i64 len)` | UTF-16 単位列 / UTF-8 バイト列 | `string`（`utf8string` は `isWellFormed()` 検査付き） |
-| 所有配列・文字列の戻り値 | 先頭 `out` ポインタ（16 バイト記述子） | `{ ptr, len }` を読み出し `tsuzuri_free` | 型付き配列または `string` に複製して即座に解放 |
+| 所有配列・文字列の戻り値 | 先頭 `out` ポインタ（16 バイトディスクリプタ） | `{ ptr, len }` を読み出し `tsuzuri_free` | 型付き配列または `string` に複製して即座に解放 |
 
 ## 型付き JavaScript / TypeScript バインディング（`--emit bindings-js`）
 
@@ -79,7 +79,7 @@ console.log(scaled);
 ```
 
 - **トラップ時の安全なインスタンス再生成**: Tsuzuri はトラップ時にスタックアンワインドを行わないため、一度 `RuntimeError` を起こしたインスタンスのヒープやシャドウスタックは再利用できません。グルーはトラップを捕捉すると `{ reason, site, kind, path, line, column }` を持つ `TsuzuriTrap` 例外を送出して古いインスタンスを破棄し、次回の呼び出し時に新しいインスタンスを再生成します（Chrome メインスレッドで 8 MB 超のモジュールを扱う場合のみ同期再生成が制限されるため、`await api.ready()` を呼んで非同期に再生成します）。
-- **グルーを使わない生 ABI 呼び出し時の注意**: 直接 `WebAssembly.instantiate` を使うホストでは、呼び出しのたびに線形メモリが拡張（`memory.grow`）される可能性があるため、`DataView` や `TypedArray` ビューは毎回 `instance.exports.memory.buffer` から取り直してください。所有戻り値の 16 バイト記述子（オフセット 0 が `u32` ポインタ、オフセット 8 が `i64` 長さ）と要素バッファの双方は `tsuzuri_free` で解放し、トラップ発生後はインスタンスを破棄します（リポジトリの `src/runtime/trap-boundary.mjs` の `createBoundary` でも同等の管理が可能です）。
+- **グルーを使わない生 ABI 呼び出し時の注意**: 直接 `WebAssembly.instantiate` を使うホストでは、呼び出しのたびに線形メモリが拡張（`memory.grow`）される可能性があるため、`DataView` や `TypedArray` ビューは毎回 `instance.exports.memory.buffer` から取り直してください。所有戻り値の 16 バイトディスクリプタ（オフセット 0 が `u32` ポインタ、オフセット 8 が `i64` 長さ）と要素バッファの双方は `tsuzuri_free` で解放し、トラップ発生後はインスタンスを破棄します（リポジトリの `src/runtime/trap-boundary.mjs` の `createBoundary` でも同等の管理が可能です）。
 
 ## 線形メモリ・スタック・サイズ最適化
 

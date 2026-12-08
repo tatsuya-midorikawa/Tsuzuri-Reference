@@ -42,11 +42,11 @@ tsuzuri build . -g -O0 --debug-map -o app
 lldb -o "command script import .../share/lldb/tsuzuri_lldb.py" app
 ```
 
-- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<鍵>/artifact.o`。キャッシュ項目の `artifact` のハードリンク）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
+- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<キー>/artifact.o`。キャッシュ項目の `artifact` のハードリンク）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
 - **LLDB の操作**: `target symbols add` は不要です。ブレークポイント・ステップ実行・変数とフォーマッターの表示は `.dwarf` のビルドと同一です。
 - **`.dwarf` を生成する場合**: 全 unit のオブジェクトをキャッシュに保持できないビルド（`-O0` 以外（`--lto thin` を含む）、`--no-cache`、キャッシュディレクトリが使用できない環境、リンク入力（`--link`・`-l`・`-L`・`--framework` など）のあるビルド、`--trap-mode return`・PGO など codegen unit の対象外の構成、Clang が警告を出した unit を含むビルド）は、オプションなしの `-g` と同じく `dsymutil` を実行して `<output>.dwarf` を生成します。どちらの形式になったかは `.dwarf` の有無で判別できます。
 - **制約**: 実行ファイルは自己完結しません。デバッグ情報を読み込めるのは、ビルドした機械のビルドキャッシュに unit のオブジェクトがビルド時のまま残っている間だけです（`units/` は上限 2 GiB・未使用 30 日で古い項目から削除されます）。別の機械へ渡す実行ファイルや保存する実行ファイルには、オプションなしの `-g` を使用してください。
-- **再ビルド**: 無変更の再ビルドは、キャッシュ済みの実行ファイルが名指すオブジェクトがすべてリンク時のファイルのままである場合に限りキャッシュから復元し、そうでなければ欠けた unit だけをコンパイルしてリンクし直します。
+- **再ビルド**: 無変更の再ビルドは、キャッシュ済みの実行ファイルが参照するオブジェクトがすべてリンク時のファイルのままである場合に限りキャッシュから復元し、そうでなければ欠けた unit だけをコンパイルしてリンクし直します。
 - **対象**: `build` の macOS 向け `--emit exe` と、`tsuzuri test --index N -g -o PATH` のランナーです。`-g` なし、`--emit app`・`shared`・`object`、macOS 以外のターゲット、`run` などほかのコマンドへの指定は `E2000` になります。ランナーは `-O0`（既定の `--backend llvm`）でだけ分割し、`-O1` 以上のランナーは `PATH.dwarf` を生成します。
 - **VS Code 拡張機能**: macOS の **Tsuzuri: Debug Project**（F5）は、使用するコンパイラーの `tsuzuri --help` に `--debug-map` があれば自動的に付けてビルドし、`.dwarf` が生成されたときだけ `target symbols add` を実行します。`--debug-map` を持たない古いコンパイラーでは従来どおり `.dwarf` を使用します。Testing ビューの **Debug** も、コンパイラーがテストのランナーで `--debug-map` を受け付ければ（`tsuzuri --help` の `--debug-map` の行に `test` がある）同じように付けてビルドします。
 - **列を指定した breakpoint**: codegen unit に分割したビルドでも、入口の C の `main` 関数は Tsuzuri の `main` と同じコンパイル単位に入ります。本体を `def main` と同じ行に書いた `main` や 1 行で書いたテストの行に列を指定した breakpoint（VS Code のインライン breakpoint、LLDB の `breakpoint set -l N -u M`）は、分割しないビルドと同じく本体で停止します。
@@ -115,10 +115,10 @@ LLDB で `frame variable` を実行すると、各ローカル変数が次のよ
 | 連結リスト `[|T|]` | `length=N` と先頭からの要素 `[0]`… | チャンク連鎖（`head` → `next`）と先頭側空きスロットを辿って復元 |
 | レコード / タプル | 宣言順のフィールド名と値 | アライメント最適化でメモリ上の配置順が変わっていても DWARF オフセットにより宣言順で表示 |
 | タグ付き `union` / 再帰 `union` | `Green`、`Rect(1.5, 2)`、`Node(Leaf, 40, Leaf)`（最大ネスト 3 段） | `$tag` 列挙型と `$payload` 共用体 |
-| ニッチ最適化された `union` | `Some("abc")`、`None` | タグを持たず `$niche`（文字列・配列は長さ `-1`、ネイティブ `ref` は `0`、関数値は記述子 `0`）で判別 |
+| ニッチ最適化された `union` | `Some("abc")`、`None` | タグを持たず `$niche`（文字列・配列は長さ `-1`、ネイティブ `ref` は `0`、関数値はディスクリプタ `0`）で判別 |
 | 匿名共用体 `(A \| B)` | `i64(42)`、`string("abc")` | `$tag` と `$payload` のメンバー名が要素型の表記になる |
 | `Map<K, V>` / `Set<K>` | `size=N` と昇順要素 `[0]`… | チャンク配列を走査して表示 |
-| 関数値（クロージャ） | `<fn Main.inspect_values.lambda@22:15>` | 静的記述子ポインタと捕捉環境ポインタの 2 ワード |
+| 関数値（クロージャ） | `<fn Main.inspect_values.lambda@22:15>` | 静的ディスクリプタポインタと捕捉環境ポインタの 2 ワード |
 
 初期化前のスタック変数や破損ポインタに遭遇した場合でも、フォーマッターは例外で停止せず `<unreadable>`・`<invalid length N>`・`<invalid tag N>` として安全に表示します。
 
@@ -190,7 +190,7 @@ tz-trap/1 2 0x2188000 0 0x1021884e4 0x10218856c 0x1021885c0
 
 ### Finder から起動したアプリの報告
 
-macOS で Finder・Dock・`open` コマンド・`launchd` から起動されたプロセスは、標準エラー出力が `/dev/null` に接続されます。Tsuzuri でビルドした macOS ネイティブ実行ファイル（`tsuzuri build --emit exe`、`--emit app` 内のバイナリ、および `tsuzuri run`）は、標準エラー記述子が閉じているか `/dev/null` を指している場合に限り、プロセス終了を伴う致命的エラー報告を標準エラーの代わりに macOS の Unified Logging（`os_log`）へ送出します。ターミナル・パイプ・通常ファイルへ接続されている場合は従来どおり標準エラーへ出力されます。
+macOS で Finder・Dock・`open` コマンド・`launchd` から起動されたプロセスは、標準エラー出力が `/dev/null` に接続されます。Tsuzuri でビルドした macOS ネイティブ実行ファイル（`tsuzuri build --emit exe`、`--emit app` 内のバイナリ、および `tsuzuri run`）は、標準エラーディスクリプタが閉じているか `/dev/null` を指している場合に限り、プロセス終了を伴う致命的エラー報告を標準エラーの代わりに macOS の Unified Logging（`os_log`）へ送出します。ターミナル・パイプ・通常ファイルへ接続されている場合は従来どおり標準エラーへ出力されます。
 
 | カテゴリ（`category`） | 記録される診断・エラー報告 |
 | --- | --- |
