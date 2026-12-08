@@ -4,11 +4,11 @@ Tsuzuri はあらゆる失敗を単一の例外機構に押し込めるのでは
 
 ## 要点
 
-- 入力検証エラーや I/O 失敗など、呼び出し元が回復しうる失敗はすべて **`Maybe<'a>`** または **`Result<'a, 'e>`** の戻り値として表し、コンピュテーション式の `let!` で短絡伝播します（Rust の `?` 演算子は存在せず、`?` は型ホール `E1030` です）。
-- Tsuzuri には任意の例外を送出する `raise` / `throw` 構文や関数呼び出しをまたぐスタック巻き戻しはありません。構造化例外 `Exception` を送出するのは同一関数内の **`@checked` 整数算術のみ**であり、`try ... with ... finally` 式がそれを受け取って `Result` 値へ変換します。
+- 入力検証エラーや I/O 失敗など、呼び出し元が回復しうる失敗はすべて **`Maybe<'a>`** または **`Result<'a, 'e>`** の戻り値として表し、コンピュテーション式の `let!` で短絡伝播します（Rust の `?` 演算子は存在せず、`?` は型付きホール `E1030` です）。
+- Tsuzuri には任意の例外を送出する `raise` / `throw` 構文や関数呼び出しをまたぐスタックアンワインドはありません。構造化例外 `Exception` を送出するのは同一関数内の **`@checked` 整数算術のみ**であり、`try ... with ... finally` 式がそれを受け取って `Result` 値へ変換します。
 - ゼロ除算、境界外アクセス、`assert` や `@requires` / `@ensures` の違反、`unreachable ()` は**言語トラップ**であり、`try` では捕捉できません。
-- `try` はホストの例外（C++ や Objective-C の例外）も受け取りません。macOS の Objective-C 例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した呼び出しの地点でだけ値になります（[Objective-C 例外の境界](../compiler/objective-c.md#objective-c-例外の境界resultr-objcexception)）。これも関数の境界を越えず、Tsuzuri のフレームは巻き戻されません。
-- トラップはスタックを巻き戻さず未実行の `Drop` や `finally` も走らせずにプロセスを即時停止しますが、副作用を持たない平たいデータの計算に限り **`Domain.run`** でトラップを隔離して `Result.Error` として回収できます。
+- `try` はホストの例外（C++ や Objective-C の例外）も受け取りません。macOS の Objective-C 例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した呼び出しの地点でだけ値になります（[Objective-C 例外の境界](../compiler/objective-c.md#objective-c-例外の境界resultr-objcexception)）。これも関数の境界を越えず、Tsuzuri のフレームはアンワインドされません。
+- トラップはスタックをアンワインドせず未実行の `Drop` や `finally` も走らせずにプロセスを即時停止しますが、副作用を持たないプレーンデータの計算に限り **`Domain.run`** でトラップを隔離して `Result.Error` として回収できます。
 
 ## Tsuzuri の 3 層失敗モデル
 
@@ -74,7 +74,7 @@ union ExceptionKind = OverflowException
 record Exception { kind: ExceptionKind, msg: string }
 ```
 
-これを受け取るのが **`try ... with ... [finally ...]`** 式です。`try` 式全体の型は **`Result<'T, 'E>`** となり、本体が正常完了すれば `Result.Ok`、例外が捕捉されればハンドラが返した値を包んだ `Result.Error` になります。
+これを受け取るのが **`try ... with ... [finally ...]`** 式です。`try` 式全体の型は **`Result<'T, 'E>`** となり、本体が正常完了すれば `Result.Ok`、例外が捕捉されればハンドラが返した値をラップした `Result.Error` になります。
 
 ```tsuzuri run=42%20%2F%20Arithmetic%20operation%20resulted%20in%20an%20overflow.
 def safe_add :: i32 -> i32 -> Result<i32, Exception> = \x y ->
@@ -147,9 +147,9 @@ def main :: unit -> i32 = \() ->
 
 `tsuzuri run` は既定でトラップ発生箇所のファイル名・行・列とバックトレースを標準エラーへ出力し、終了コード非 0（診断 `E2005`）で停止します。`tsuzuri build` でビルドした実行ファイルや WebAssembly モジュールに位置情報を付与したい場合は `--trap-info` オプションを指定します（`<output>.trap.json` サイドテーブルが出力されます）。
 
-### スタック巻き戻しの不在と Domain.run による隔離
+### スタックアンワインドの不在と Domain.run による隔離
 
-言語トラップが発生すると、プログラムの状態が壊れている可能性があるため**スタックの巻き戻し（unwinding）は行われません**。したがって、スコープ内に残っているローカル変数の `Drop` デストラクタや `try ... finally` の後処理は実行されず、そのままプロセスが終了します（トラップ前にフラッシュ済みの `IO.writeln` や完了済みの `File` 書き込みは残ります）。
+言語トラップが発生すると、プログラムの状態が壊れている可能性があるため**スタックアンワインド（unwinding）は行われません**。したがって、スコープ内に残っているローカル変数の `Drop` デストラクタや `try ... finally` の後処理は実行されず、そのままプロセスが終了します（トラップ前にフラッシュ済みの `IO.writeln` や完了済みの `File` 書き込みは残ります）。
 
 ただし、外部副作用を持たない**純粋な計算**を実行する場面（複雑なインデックス計算や信頼できないデータに対する純粋パーサ・数値カーネルなど）に限り、macOS・Linux・Windows のネイティブ環境では標準ライブラリの **`Domain.run`** を用いてトラップを隔離領域内に封じ込められます。
 
@@ -168,7 +168,7 @@ let second = Domain.run (\() -> read_at table 10)
 $"{describe_domain first} / {describe_domain second}"
 ```
 
-`Domain.run` に渡すクロージャは純粋であり、捕捉する値と戻り値がともに `Drop` や参照を含まない平たいデータであることがコンパイル時に強制されます（違反は `E1038`）。領域内でトラップが起きると、領域専用ヒープで確保されたメモリブロックが一括回収されたうえで `Result.Error (Domain.Failure { kind })` が返り、呼び出し元のプロセスは安全に処理を継続できます（なお、スタック枯渇や領域外のトラップは隔離対象外です）。
+`Domain.run` に渡すクロージャは純粋であり、捕捉する値と戻り値がともに `Drop` や参照を含まないプレーンデータであることがコンパイル時に強制されます（違反は `E1038`）。領域内でトラップが起きると、領域専用ヒープで確保されたメモリブロックが一括回収されたうえで `Result.Error (Domain.Failure { kind })` が返り、呼び出し元のプロセスは安全に処理を継続できます（なお、スタック枯渇や領域外のトラップは隔離対象外です）。
 
 ## 関連項目
 
@@ -181,5 +181,5 @@ $"{describe_domain first} / {describe_domain second}"
 - [Exception](../stdlib/core/exception.md)
 - [Domain](../stdlib/core/domain.md)
 - [Int](../stdlib/numeric/int.md)
-- [Drop と後始末](../ownership/drop.md)
+- [Drop と自動リソース解放](../ownership/drop.md)
 - [デバッグとプロファイリング](../compiler/debugging.md)

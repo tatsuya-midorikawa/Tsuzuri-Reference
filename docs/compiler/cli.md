@@ -9,7 +9,7 @@
 - 入力は常に単一のファイルまたはディレクトリ 1 つです。ディレクトリを渡すと直下の `Main.tz` がエントリーポイントになり、ファイルを渡すとその親ディレクトリがプロジェクトルートになります。
 - 公式配布アーカイブを利用する際、macOS と Linux では `bin/` 全体ではなく `bin/tsuzuri` へのシンボリックリンクのみを `PATH` に配置します。ツールチェーンの解決状況は `tsuzuri toolchain info` で確認できます。
 - 日常の開発サイクルは `tsuzuri check`（高速な静的検査）、`tsuzuri run`（ビルドと実行）、`tsuzuri test`（単体・プロパティ・ドキュメントテスト）、`tsuzuri [build]`（成果物の出力）を中心に回ります。
-- パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します（例外は Apple の道具がネットワークを使う 2 つで、`tsuzuri notarize` の `notarytool`・`stapler` と、`[macos] timestamp = true` の `--emit app` の `codesign --timestamp` です。`timestamp = false` と省略では `codesign --timestamp=none` を渡すので、タイムスタンプサーバーには問い合わせません）。
+- パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します（例外は Apple のツールがネットワークを使う 2 つで、`tsuzuri notarize` の `notarytool`・`stapler` と、`[macos] timestamp = true` の `--emit app` の `codesign --timestamp` です。`timestamp = false` と省略では `codesign --timestamp=none` を渡すので、タイムスタンプサーバーには問い合わせません）。
 - `tsuzuri fix` は診断が持つ自動修正案の適用に加え、`--edition 2028 --from 2027` などによる安全なエディション移行を提供します。
 - 終了コードは成功が `0`、コンパイルエラー・実行時トラップ・検査不合格が `1`、コマンドライン引数の指定誤りが `2` です。
 
@@ -269,7 +269,7 @@ tsuzuri bench benches/ --samples 21
 tsuzuri bench benches/ --allocs --json
 ```
 
-`--allocs` を指定すると、時間計測の後に別の counting アロケータ実行器で同じベンチマークを走らせ、1 反復あたりのアロケーション回数（`alloc_calls`）と要求バイト数（`alloc_bytes`）を併せて報告します（詳細は [Bench](../stdlib/testing/bench.md) を参照）。
+`--allocs` を指定すると、時間計測の後に別の counting アロケータランナーで同じベンチマークを走らせ、1 反復あたりのアロケーション回数（`alloc_calls`）と要求バイト数（`alloc_bytes`）を併せて報告します（詳細は [Bench](../stdlib/testing/bench.md) を参照）。
 
 ### `tsuzuri prove`
 
@@ -319,7 +319,7 @@ tsuzuri fix --edition 2028 --from 2026 app/
 既存のプログラムの意味と公開契約を維持したまま、指定したエディションへソースコードと `Tsuzuri.toml` の `edition` フィールドを一括移行します。
 
 - **Edition 2026 → 2027 / 2028**: 非正準表記（短い数値接尾辞、`&x` / `*r` / `&T`、バックスラッシュなしラムダ等）を正準形へ書き換えたうえで、旧版で所有権を受け取っていた無印の関数引数に `own` を補い、所有コールバック版の `Array` / `List` 関数や消費型の `Vec.push` を `_owned` 入口へ明示化します。
-- **Edition 2026 / 2027 → 2028**: Edition 2028 では終端付きの裸の `..` スライス（`ref xs[a..b]`・`ref xs[..b]`）が終端を含む閉区間に変わるため、旧版で半開区間を意味していた裸の `..` スライス（`W1013`）をすべて明示的な半開区間 `..<`（`ref xs[a..<b]`・`ref xs[..<b]`）へ書き換えます（2027 → 2028 の移行では引数規約はすでに共通のため `own` の追加は行いません）。
+- **Edition 2026 / 2027 → 2028**: Edition 2028 では終端付きの無修飾 `..` スライス（`ref xs[a..b]`・`ref xs[..b]`）が終端を含む閉区間に変わるため、旧版で半開区間を意味していた無修飾の `..` スライス（`W1013`）をすべて明示的な半開区間 `..<`（`ref xs[a..<b]`・`ref xs[..<b]`）へ書き換えます（2027 → 2028 の移行では引数規約はすでに共通のため `own` の追加は行いません）。
 
 移行後のコード全体を対象エディションで再検査し、エラーが 0 件であることを確認してからアトミックにファイルを置換し、最後に `Tsuzuri.toml` を更新します。
 
@@ -355,7 +355,7 @@ xcrun notarytool store-credentials tsuzuri-release --apple-id you@example.com --
 tsuzuri notarize out/Probe.app --keychain-profile tsuzuri-release
 ```
 
-署名（`codesign --verify --deep --strict` と、`codesign -dv --verbose=4` の Developer ID Application の Authority・`runtime` の旗・安全なタイムスタンプ）を先に検査し、欠けていれば何も送らずに `E2000`（`notarize_signature_unsuitable`）で終了コード `1` です。そのあと `ditto` の zip を `notarytool submit --wait --output-format json`（`TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool`）で送り、`Accepted` なら `xcrun stapler staple`・`validate` を実行して `notarized 'Probe.app' (submission <id>); the ticket is stapled` を出力します。受理されなければ `notarytool log` の問題点を添えて `E2002`（`notarization_rejected`）です。引数の誤りは `E2000`（終了コード `2`）、macOS 以外のホストでは `E2000`（`option_unsupported_platform`）です。Apple ID・パスワード・API キーは受け取らず、キーチェーンのプロファイル名だけを渡します（詳細は [macOS アプリケーションバンドル](./macos-app-bundle.md#公証tsuzuri-notarize)）。
+署名（`codesign --verify --deep --strict` と、`codesign -dv --verbose=4` の Developer ID Application の Authority・`runtime` フラグ・安全なタイムスタンプ）を先に検査し、欠けていれば何も送らずに `E2000`（`notarize_signature_unsuitable`）で終了コード `1` です。そのあと `ditto` の zip を `notarytool submit --wait --output-format json`（`TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool`）で送り、`Accepted` なら `xcrun stapler staple`・`validate` を実行して `notarized 'Probe.app' (submission <id>); the ticket is stapled` を出力します。受理されなければ `notarytool log` の問題点を添えて `E2002`（`notarization_rejected`）です。引数の誤りは `E2000`（終了コード `2`）、macOS 以外のホストでは `E2000`（`option_unsupported_platform`）です。Apple ID・パスワード・API キーは受け取らず、キーチェーンのプロファイル名だけを渡します（詳細は [macOS アプリケーションバンドル](./macos-app-bundle.md#公証tsuzuri-notarize)）。
 
 ### `tsuzuri api-diff`
 
@@ -493,7 +493,7 @@ tsuzuri kg diagram module
 
 ### `tsuzuri bindgen`
 
-C 言語のヘッダーファイルを Clang（`TSUZURI_CLANG`）で解析し、ホスト ABI と厳密に一致する関数・定数・整数 `#define`・構造体・不透明ポインタ・typedef を Tsuzuri の `extern` モジュールとして生成します（64-bit Linux および macOS Apple Silicon 対応）。
+C 言語のヘッダーファイルを Clang（`TSUZURI_CLANG`）で解析し、ホスト ABI と厳密に一致する関数・定数・整数 `#define`・構造体・オペークポインタ・typedef を Tsuzuri の `extern` モジュールとして生成します（64-bit Linux および macOS Apple Silicon 対応）。
 
 ```sh
 tsuzuri bindgen vendor/sample.h -o Sample.tz --include-dir vendor --buffer sample_sum:values:count
@@ -501,7 +501,7 @@ tsuzuri bindgen vendor/sample.h -o Sample.tz --include-dir vendor --buffer sampl
 
 ポインタと長さの組をスライス `ref [T]` に束ねる `--buffer`、所有ハンドルの消費を表す `--consume`、非 Null を保証する `--nonnull` を指定できます。ABI 一致を静的に保証できない宣言は推測変換せず、`// skipped` コメントと警告 `W2002` で明示します。詳細は [ネイティブ連携と C ABI](./native-interop.md) を参照してください。
 
-macOS では `tsuzuri bindgen --objc --framework NAME... --api LIST -o DIR [-F DIR]... [--min-version X.Y]` が、手元の SDK の framework のヘッダーから、一覧の API とその閉包を framework ごとのモジュールの `extern class`・`extern category`・`extern protocol`・C の関数・データシンボル・定数・`@c_layout` の record として生成します（SDK もその宣言も Tsuzuri には同梱しません）。詳細は [Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) を参照してください。
+macOS では `tsuzuri bindgen --objc --framework NAME... --api LIST -o DIR [-F DIR]... [--min-version X.Y]` が、手元の SDK の framework のヘッダーから、一覧の API とその依存クロージャを framework ごとのモジュールの `extern class`・`extern category`・`extern protocol`・C の関数・データシンボル・定数・`@c_layout` の record として生成します（SDK もその宣言も Tsuzuri には同梱しません）。詳細は [Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) を参照してください。
 
 ### `tsuzuri lsp` と `tsuzuri mcp`
 
@@ -538,11 +538,11 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 
 | サブディレクトリ | 対象コマンド | 内容と上限 |
 | --- | --- | --- |
-| ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 を鍵とする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB） |
+| ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 をキーとする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB） |
 | `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用） |
-| `bundle/` | 同梱ツールチェーン使用時 | 配布アーカイブ全体の署名（`manifest.json` や `bin/`・`lib/`・`zig/` のメタデータ）に紐づくツールチェーン識別ハッシュの控え |
-| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、および macOS の `build -g --debug-map`・`test --index N -g -o PATH --debug-map`・`run -g -O0` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日）。`--debug-map` の実行ファイルとテストのランナー（と macOS の `run -g -O0` の実行ファイル）は、ここのオブジェクトを debug map で名指してデバッグ情報の置き場として使用 |
-| `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・エディション・コンパイラ識別子を鍵とする構文解析結果キャッシュと、`check`・`build`・`run`・`test` が使う依存パッケージの要約および知識グラフの依存パッケージの行（上限 1 GiB、未使用 30 日） |
+| `bundle/` | 同梱ツールチェーン使用時 | 配布アーカイブ全体のフィンガープリント（`manifest.json` や `bin/`・`lib/`・`zig/` のメタデータ）に紐づくツールチェーン識別ハッシュのキャッシュ |
+| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、および macOS の `build -g --debug-map`・`test --index N -g -o PATH --debug-map`・`run -g -O0` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日）。`--debug-map` の実行ファイルとテストのランナー（と macOS の `run -g -O0` の実行ファイル）は、ここのオブジェクトを debug map で参照しデバッグ情報の格納先として使用 |
+| `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・エディション・コンパイラ識別子をキーとする構文解析結果キャッシュと、`check`・`build`・`run`・`test` が使う依存パッケージの要約および知識グラフの依存パッケージの行（上限 1 GiB、未使用 30 日） |
 | `packages/` | `fetch` が書き込み、全コマンドが参照 | 取得済み `git` / `registry` 依存パッケージのストア（容量・期限による自動削除の対象外） |
 | `kg-std/` | `find` / `kg`（標準ライブラリ照会時） | 標準ライブラリの知識グラフキャッシュ（最新 3 世代を保持） |
 

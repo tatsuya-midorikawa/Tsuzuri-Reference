@@ -181,7 +181,7 @@ $"arr={Array.sum arr} fixed={Array.sum fixed} list={list_sum} pair={match pair w
 
 ## コンパイル時定数 (`const`)
 
-リテラルや基本演算、`const def` で定義した純粋なコンパイル時関数を組み合わせて名前付き定数を宣言するには `const Name: Type = 式` を使用します。配列やレコードなどの平坦なデータのみからなる定数はバイナリの読み取り専用静的領域に 1 つだけ配置され、実行時の再構築コストなしに参照・借用できます。
+リテラルや基本演算、`const def` で定義した純粋なコンパイル時関数を組み合わせて名前付き定数を宣言するには `const Name: Type = 式` を使用します。配列やレコードなどのプレーンデータのみからなる定数はバイナリの読み取り専用静的領域に 1 つだけ配置され、実行時の再構築コストなしに参照・借用できます。
 
 ```tsuzuri run=144
 const def square :: i64 -> i64 = \n -> n * n
@@ -196,7 +196,7 @@ GridCells
 - [文字列補間と書式指定](./string-interpolation.md)
 - [プリミティブ型](../types/primitive-types.md)
 - [型キャスト (`as`)](../types/casts.md)
-- [型推論と型つき穴](../types/type-inference.md)
+- [型推論と型付きホール](../types/type-inference.md)
 - [スタックとヒープ・メモリレイアウト](../ownership/memory-layout.md)
 - [`BigInt`](../stdlib/numeric/bigint.md)
 - [`Array`](../stdlib/collections/array.md)

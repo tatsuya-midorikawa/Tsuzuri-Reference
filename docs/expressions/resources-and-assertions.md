@@ -54,7 +54,7 @@ flowchart LR
 
 - **逆順（LIFO）解放とムーブ追跡**: 同じブロック内の束縛は後に宣言されたものから順に解放されます。途中で別の関数や戻り値へムーブされた値については生存フラグにより二重解放が防止され、元のスコープ終端では `drop` は呼ばれません。
 - **`try ... with ... finally` との順序**: `try` 本体の中で `use` 束縛した値は、正常完了時も `@checked` が `OverflowException` を送出してハンドラへ飛ぶ際も、**`try` 本体を抜ける時点（ハンドラおよび `finally` 節が走るより前）**で確実に解放されます。`finally` の中でもリソースを参照したい場合は `try` の外側で `use` します。
-- **言語トラップ時の非実行**: [エラー処理と例外](./error-handling.md)で解説したとおり、ゼロ除算や `assert` 失敗などの言語トラップはスタックを巻き戻さないため、未実行の `Drop` は呼ばれません。
+- **言語トラップ時の非実行**: [エラー処理と例外](./error-handling.md)で解説したとおり、ゼロ除算や `assert` 失敗などの言語トラップはスタックをアンワインドしないため、未実行の `Drop` は呼ばれません。
 - **`Owned.drop` による早期解放**: スコープの終わりを待たずに任意のタイミングでリソースを即時解放したい場合は、`Owned.drop value` に所有権を渡します（`Drop.drop` メソッドをユーザーコードから直接呼び出すことはできません）。
 
 ```tsuzuri run=drop%207%0Aafter-release
@@ -153,7 +153,7 @@ unwrap_positive 2
 | `Test.not_equal` | `Eq<'a> => ref 'a -> ref 'a -> unit` | `test` ブロック内での 2 値の非等値検証 |
 | `Test.is_true` | `bool -> unit` | `test` ブロック内での真偽条件の検証 |
 | `assert` | `bool -> unit` | アルゴリズム内部の途中ステップにおける不変条件の常時検査 |
-| `unreachable ()` | `unit -> 'a` | 事前検査により到達しえない `match` / `if` 分岐の埋め草 |
+| `unreachable ()` | `unit -> 'a` | 事前検査により到達しえない `match` / `if` 分岐のプレースホルダ |
 | `@requires` / `@ensures` | 関数本体先頭の契約行 | 関数の入出力仕様の明示、`tsuzuri prove` による証明・自動テスト生成 |
 
 ```tsuzuri
@@ -166,7 +166,7 @@ test "subtotal calculation preserves non-copy label" =
     Test.is_true (total > 0)
 ```
 
-`Test.equal` と `Test.not_equal` は共有参照を受け取るため、文字列変数 `label` を渡してもムーブされず後続の行で再利用できます（型推論が未確定になりやすい裸の数値リテラルや算術式を直接渡す場合は `ref 360` のように `ref` を添えます）。
+`Test.equal` と `Test.not_equal` は共有参照を受け取るため、文字列変数 `label` を渡してもムーブされず後続の行で再利用できます（型推論が未確定になりやすい無修飾の数値リテラルや算術式を直接渡す場合は `ref 360` のように `ref` を添えます）。
 
 ## 関連項目
 
@@ -174,7 +174,7 @@ test "subtotal calculation preserves non-copy label" =
 - [コンピュテーション式](./computation-expressions.md)
 - [契約と属性](./contracts-and-attributes.md)
 - [束縛と値](./bindings-and-values.md)
-- [Drop と後始末](../ownership/drop.md)
+- [Drop と自動リソース解放](../ownership/drop.md)
 - [Owned](../stdlib/memory/owned.md)
 - [File](../stdlib/sys/file.md)
 - [Test](../stdlib/testing/test.md)

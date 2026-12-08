@@ -147,7 +147,7 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
   timestamp = true
   ```
 
-- **Entitlements ファイル**: `info_plist` と同じ読み手で XML の property list として読み、読めなければ `E2001`（`io_failure`）、property list でないか最上位が `dict` でなければ `E2001`（`macos_bundle_input_invalid`）です。どちらも実行ファイルのコンパイルを始める前に報告します。
+- **Entitlements ファイル**: `info_plist` と同じリーダ（パーサ）で XML の property list として読み、読めなければ `E2001`（`io_failure`）、property list でないか最上位が `dict` でなければ `E2001`（`macos_bundle_input_invalid`）です。どちらも実行ファイルのコンパイルを始める前に報告します。
 - **ad-hoc と Hardened Runtime と埋め込みコード**: ad-hoc 署名には Team ID がないため、Hardened Runtime のプロセスは、どう ad-hoc 署名した dylib・framework も読み込めません（dyld が `different Team IDs` で拒み、起動時に `SIGABRT` で終わります。macOS 27.2 で確認。CI の macOS 15 では拒否されずに読み込まれたので、版によって違います。検査は拒む版に合わせています）。そこで、ad-hoc 署名に `hardened_runtime = true` を付け、`embed` が空でなく、Entitlements に `com.apple.security.cs.disable-library-validation` の `<true/>` がなければ、ビルドの時点で `E2000`（`macos_signing_conflict`）として停止します。手元で Hardened Runtime を試すときは、この Entitlement を足すか Developer ID で署名します（Developer ID で署名すると内側のコードも同じ Team ID になります。本物の Developer ID では未確認）。`embed` でなく `--link`・`[native]` でバンドル外の dylib をリンクしたアプリや、GPU ランタイム（Homebrew の `libvulkan` など）の `dlopen` にも同じ規則が当たりますが、ビルド時には区別できないため検査しません（GPU を使うアプリは Hardened Runtime の ad-hoc 署名で `Gpu.request` が失敗し、Entitlement を足すと動くことを確かめています）。
 - **`.dSYM` バンドルの生成**: `-g`（`--debug-info`）を併用すると、`--emit exe` 時の単一 `.dwarf` ファイルの代わりに、標準の `Name.app.dSYM/Contents/Resources/DWARF/Name` とその `Info.plist`（識別子 `com.apple.xcode.dsym.<bundle_id>`）をバンドルの隣に生成します。ビルド UUID が実行ファイルと一致するため、追加コマンドなしでそのまま LLDB からソース行デバッグを行えます。
 
@@ -181,7 +181,7 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 - **秘密を渡さない**: Apple ID・アプリ用パスワード・API キーは、引数・マニフェスト・環境変数のどれでも受け取りません。履歴・ログ・プロセス一覧に残さないためで、`store-credentials` で作ったキーチェーンのプロファイル名だけを `notarytool` に渡します。
 - **ネットワーク**: `timestamp = true` の署名と公証はネットワークを使います。`timestamp = false`（または省略）では `--timestamp=none` を渡すので、Developer ID の署名でもタイムスタンプサーバーに問い合わせず、オフラインで署名できます。配布前には `timestamp = true` で作り直します（公証には安全なタイムスタンプが必要です）。ネットワークも Developer ID も使わずに手元で試すだけなら、ad-hoc 署名（`sign_identity` を省略）で十分です。
 - **パス**: `tsuzuri notarize` はバンドルのパスを絶対パスにしてから `codesign`・`ditto`・`notarytool`・`stapler` に渡すので、`-` で始まる名前のバンドル（`tsuzuri notarize --keychain-profile p -- -Probe.app`）もオプションとして読まれません。
-- **確認の範囲**: 本物の Developer ID による署名・公証・ステープルはまだ確かめていません。テストは偽の `notarytool`・`stapler` で成功と失敗の両方の経路を確かめます。ad-hoc のバンドルは `spctl -a` で常に拒まれます。
+- **確認の範囲**: 本物の Developer ID による署名・公証・ステープルはまだ確かめていません。テストはモックの `notarytool`・`stapler` で成功と失敗の両方の経路を確かめます。ad-hoc のバンドルは `spctl -a` で常に拒まれます。
 
 ## アトミックな出力置換とビルドキャッシュ
 
@@ -213,7 +213,7 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 ## 運用上の注意点と制限事項
 
 - **外部配布向けの署名と公証**: ad-hoc 署名はローカル開発機での起動や開発用配布に適しています。第三者へ配布するときは、`[macos]` に Developer ID の `sign_identity`・`hardened_runtime = true`・`timestamp = true` を書いてバンドルを作り、`tsuzuri notarize` で公証します。`--emit exe`・`--emit shared` の単体の成果物は署名しないので、必要なら `codesign` を手で実行します。`.pkg`・`.dmg` の作成と公証、App Sandbox と Mac App Store への提出は対象外です。
-- **生成コードの硬化**: 実行ファイルのセキュリティ機能（PIE、W+X セグメントなし、実行可能スタックなし、JIT なし、Hardened Runtime 下での動作）は [対応プラットフォーム](./platforms.md#macos-の実行ファイルのセキュリティ機能) に記録しています。
+- **生成コードのハードニング**: 実行ファイルのセキュリティ機能（PIE、W+X セグメントなし、実行可能スタックなし、JIT なし、Hardened Runtime 下での動作）は [対応プラットフォーム](./platforms.md#macos-の実行ファイルのセキュリティ機能) に記録しています。
 - **`.framework` や出力先の配置場所**: Tsuzuri のパッケージソース探索はプロジェクトルート配下を走査し、ディレクトリへのシンボリックリンクを検出すると `E1011` で拒否します。内部に `Versions/Current` 等のシンボリックリンクを含む `.framework` はプロジェクトディレクトリの外側に配置して `embed = ["../vendor/Foo.framework"]` のように参照し、それを埋め込む `.app` の出力先（`-o`）もプロジェクトツリーの外側（または除外対象外の別出力ディレクトリ）に指定してください。
 - **Finder 起動時のログ出力先**: Finder・Dock・`open` から起動されたアプリの標準出力・標準エラーは `/dev/null` に接続されるため、`IO.writeln` の出力は表示されません。一方、`--trap-info` のトラップ位置報告、スタックオーバーフロー、および `tzroutine` ランタイムの致命的エラー報告は自動的に macOS の Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録され、Console.app や `/usr/bin/log show` で確認できます（[Finder 等から起動したアプリのランタイム報告](./debugging.md#finder-から起動したアプリの報告)）。
 - **UI スレッドとの連携**: AppKit などの UI 操作はメインスレッドで行う必要があります。`tzroutine` からメインスレッドへ処理をディスパッチする際は [`MainThread`](../stdlib/sync/mainthread.md) を使用します。
