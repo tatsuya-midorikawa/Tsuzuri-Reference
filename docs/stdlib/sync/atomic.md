@@ -68,9 +68,9 @@ $"hits={Atomic.load (ref metrics.hits)} peak={Atomic.load (ref metrics.peak)}"
 
 ## 型規則・メモリレイアウト・性能特性
 
-- **不透明表現と ABI 制約**: `Atomic<'a>` の内部表現は不透明であり、フィールド参照・構築・分解は `E1022`、C ABI 境界（`export def` / `extern def`）での使用は `E1008`、`const` 初期化は `E1026` となります。`Eq`・`Ord`・`Hash`・`Display` インスタンスは持たないため、`Atomic.load` で読み出した値に対して比較やフォーマットを行います。
+- **オペーク表現と ABI 制約**: `Atomic<'a>` の内部表現はオペークであり、フィールド参照・構築・分解は `E1022`、C ABI 境界（`export def` / `extern def`）での使用は `E1008`、`const` 初期化は `E1026` となります。`Eq`・`Ord`・`Hash`・`Display` インスタンスは持たないため、`Atomic.load` で読み出した値に対して比較やフォーマットを行います。
 - **ジェネリック関数での制約記述**: 型変数 `'a` に対して `Atomic` を操作する関数を定義する場合は、`AtomicValue<'a>`（算術・ビット演算を行う場合は加えて `Integer<'a>`）を型クラス制約に指定します（`bool` に対する `fetch_add` 等は `E1005` となります）。
-- **命令降格とアライメント**: セルの実体は 16 バイト境界に整列されたヒープ領域に 1 回だけ確保されるため、`Atomic<'a>` レコード自体をムーブしてもメモリアドレスは変化しません。ネイティブ環境では `load atomic`・`store atomic`・`atomicrmw`・`cmpxchg`（すべて `seq_cst`、AArch64 の LSE 命令や x86-64 の `lock` プレフィックス命令）へ直接変換されます。WebAssembly では `--wasm-feature threads` 時に WASM アトミック命令へ、既定の単一スレッド構成では通常命令へ変換されます。
+- **命令ローワリングとアライメント**: セルの実体は 16 バイト境界に整列されたヒープ領域に 1 回だけ確保されるため、`Atomic<'a>` レコード自体をムーブしてもメモリアドレスは変化しません。ネイティブ環境では `load atomic`・`store atomic`・`atomicrmw`・`cmpxchg`（すべて `seq_cst`、AArch64 の LSE 命令や x86-64 の `lock` プレフィックス命令）へ直接変換されます。WebAssembly では `--wasm-feature threads` 時に WASM アトミック命令へ、既定の単一スレッド構成では通常命令へ変換されます。
 - **キャッシュライン競合への配慮**: 同一の `Atomic` セルに対して多数のコアから高頻度で書き込みを行うとキャッシュラインの競合が発生します。ループ内での集計は各タスクのローカル変数で行い、完了時に 1 回だけ `fetch_add` で合算する設計が効果的です。
 
 ## 引数の順序

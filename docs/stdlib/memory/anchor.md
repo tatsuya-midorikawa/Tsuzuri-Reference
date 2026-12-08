@@ -142,8 +142,8 @@ $"{received} {after}"
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `Anchor<'a>` | 型（不透明ハンドル、`Drop` 実装） | スレッド局所スロットテーブル内の値 `'a` の寿命を管理する所有ハンドル |
-| `Anchor.Shared<'a>` | 型（不透明ハンドル、`Drop` 実装、`Send`・`Sync`） | 任意の OS スレッドから参照可能な共有アンカー値 `'a` の所有ハンドル |
+| `Anchor<'a>` | 型（オペークハンドル、`Drop` 実装） | スレッド局所スロットテーブル内の値 `'a` の寿命を管理する所有ハンドル |
+| `Anchor.Shared<'a>` | 型（オペークハンドル、`Drop` 実装、`Send`・`Sync`） | 任意の OS スレッドから参照可能な共有アンカー値 `'a` の所有ハンドル |
 | `Anchor.Error` | 共用体（`Eq`, `Display`） | `Stale \| WrongType \| WrongThread \| Busy` |
 | `Anchor.create` | `'a -> Anchor<'a>` | 値を現在の OS スレッドのアンカーテーブルに登録し、所有ハンドルを返す（組み込み） |
 | `Anchor.token` | `ref Anchor<'a> -> i64` | アンカーが生存する間有効な非ゼロの `i64` トークンを返す |

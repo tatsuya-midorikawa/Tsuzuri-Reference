@@ -13,7 +13,7 @@
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、単一の多項式を操作する関数では係数配列 `ref ['a]` を**最後の引数**に取ります。評価点（`eval x coeffs`）、指数（`pow 2 coeffs`）、積分定数（`integ_const k coeffs`）はいずれも係数配列の前に置きます。2 つの多項式を取る `add`・`sub`・`mul`・`divmod` は数式どおり左被演算子・右被演算子（被除数・除数）の順です。また、テンソルビューを処理対象とする関数ではビューが末尾に置かれ、`eval_tensor coeffs points` は評価点ビューが最後、`fit degree points values` は目的変数ビュー `values` が最後になります。
+[標準ライブラリの設計規約](../conventions.md)に従い、単一の多項式を操作する関数では係数配列 `ref ['a]` を**最後の引数**に取ります。評価点（`eval x coeffs`）、指数（`pow 2 coeffs`）、積分定数（`integ_const k coeffs`）はいずれも係数配列の前に置きます。2 つの多項式を取る `add`・`sub`・`mul`・`divmod` は数式どおり左オペランド・右オペランド（被除数・除数）の順です。また、テンソルビューを処理対象とする関数ではビューが末尾に置かれ、`eval_tensor coeffs points` は評価点ビューが最後、`fit degree points values` は目的変数ビュー `values` が最後になります。
 
 ## 基本的な使い方
 
@@ -83,7 +83,7 @@ match Polynomial.divmod [3.0, 2.0, 1.0] [1.0, 1.0] with
 | `Polynomial.from_roots_complex` | `ref [Complex<'a>] -> [Complex<'a>]` | 指定した複素根列を持つモニック複素多項式の係数を構築 |
 | `Polynomial.roots` | `ref ['a] -> Result<[Complex<'a>], Polynomial.Error>` | 全複素根を実部昇順・虚部昇順で返す |
 
-`roots` は最高次側の厳密な `0.0` 係数を除去したのち、コンパニオン行列の固有値分解により全根を求めます（定数および零多項式は空配列 `[]`、1 次式は直接除算で算出します）。単根は機械イプシロン程度の精度で求まりますが、重複度 $m$ の重根は固有値の条件数により $\varepsilon^{1/m}$ 程度の精度となります。反復法が収束しなかった場合は `Solver Linalg.Error.DidNotConverge` を返します。
+`roots` は最高次側の厳密な `0.0` 係数を除去したのち、コンパニオン行列の固有値分解により全根を求めます（定数および零多項式は空配列 `[]`、1 次式は直接除算で算出します）。単根はマシンイプシロン程度の精度で求まりますが、重複度 $m$ の重根は固有値の条件数により $\varepsilon^{1/m}$ 程度の精度となります。反復法が収束しなかった場合は `Solver Linalg.Error.DidNotConverge` を返します。
 
 ```tsuzuri run=-2+0i%201+0i%203+0i
 match Polynomial.roots [6.0, -5.0, -2.0, 1.0] with

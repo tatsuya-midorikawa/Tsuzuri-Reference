@@ -6,7 +6,7 @@ Tsuzuri の通常の関数値（`'a -> 'b`）は `Copy` 型クラスを満たし
 
 ## 要点
 
-- `Owned.Function<'a, 'b>` は非 `Copy` の不透明な所有関数型であり、`Owned.function` で構築し、`Owned.call` で共有借用から何度でも呼び出せる。
+- `Owned.Function<'a, 'b>` は非 `Copy` のオペークな所有関数型であり、`Owned.function` で構築し、`Owned.call` で共有借用から何度でも呼び出せる。
 - `Owned.function` が捕捉できるのは参照を含まない所有値のみである。借用（`ref T`）や借用を保持する関数値を捕捉しようとすると `E1013` で拒否される。
 - クロージャ本体は捕捉した値を借用として参照する。2 回目以降の呼び出しで二重ムーブが起きないよう、本体から捕捉値をムーブで取り出すことはできない（`E1012`）。
 - `Owned.drop` は任意の所有値をその場でムーブ消費し、デストラクタを直ちに実行する。
@@ -114,9 +114,9 @@ let prefix = "dispatched"
 run_twice (Owned.function (\() -> $"{ref prefix}"))
 ```
 
-### 4. 不透明表現と再捕捉の禁止
+### 4. オペーク表現と再捕捉の禁止
 
-`Owned.Function` の内部表現は不透明（opaque）であり、フィールド参照やレコード構築は `E1022` となります。また、`Owned.Function` 自体を通常の `Copy` クロージャ `\x -> Owned.call (ref f) x` に再捕捉することは `E1005` で拒否されます（別の `Owned.function` や `tzroutine { ... }` への捕捉は可能です）。
+`Owned.Function` の内部表現はオペーク（内部表現非公開）であり、フィールド参照やレコード構築は `E1022` となります。また、`Owned.Function` 自体を通常の `Copy` クロージャ `\x -> Owned.call (ref f) x` に再捕捉することは `E1005` で拒否されます（別の `Owned.function` や `tzroutine { ... }` への捕捉は可能です）。
 
 ## 引数の順序
 
@@ -126,7 +126,7 @@ run_twice (Owned.function (\() -> $"{ref prefix}"))
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `Owned.Function<'a, 'b>` | 型（不透明レコード、非 `Copy`） | 所有値を捕捉できる 1 引数関数型。破棄時に捕捉値を 1 回解放する |
+| `Owned.Function<'a, 'b>` | 型（オペークレコード、非 `Copy`） | 所有値を捕捉できる 1 引数関数型。破棄時に捕捉値を 1 回解放する |
 | `Owned.function` | `('a -> 'b) -> Owned.Function<'a, 'b>` | 借用を持たない 1 引数ラムダまたは関数から所有クロージャを生成する（直接適用必須） |
 | `Owned.call` | `ref Owned.Function<'a, 'b> -> 'a -> 'b` | 共有借用を通じて所有クロージャを呼び出す |
 | `Owned.drop` | `'a -> unit` | 任意の所有値をその場で消費し、デストラクタを即時実行する |

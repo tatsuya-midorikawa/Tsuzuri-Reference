@@ -1,21 +1,21 @@
 # Slice
 
-`Slice` は、[`Matrix`](matrix.md)・[`MatrixView`](matrix-view.md)・[`Tensor`](tensor.md) の多次元ブラケット添字構文が用いる厳格な軸セレクタ（`Slice.Sel`・`Slice.Pos`・`Slice.Bound`）と、`Tensor.slice`・`MatrixView.slice` や配列キー添字 `ref t[[...]]` が用いるクランプ付き軸記述子（`Slice.Axis`）を提供する opt-in 標準モジュールです。すべての公開関数はヒープ確保を行わない `pure def` です。
+`Slice` は、[`Matrix`](matrix.md)・[`MatrixView`](matrix-view.md)・[`Tensor`](tensor.md) の多次元ブラケット添字構文が用いる厳格な軸セレクタ（`Slice.Sel`・`Slice.Pos`・`Slice.Bound`）と、`Tensor.slice`・`MatrixView.slice` や配列キー添字 `ref t[[...]]` が用いるクランプ付き軸ディスクリプタ（`Slice.Axis`）を提供する opt-in 標準モジュールです。すべての公開関数はヒープ確保を行わない `pure def` です。
 
 ## 要点
 
-- **Edition 2028 の範囲・末尾相対セレクタ構文との対応**: 多次元ブラケット窓構文 `ref t[0 ..< 2, .., ^0]` はコンパイラによって `Slice.Sel` の配列へ脱糖されます。半開区間 `a ..< b`・閉区間 `a ..= b`（および Edition 2028 の境界付き `a .. b`）・左開区間 `a <.. b`・開区間 `a <..< b`・全範囲 `..`・末尾相対位置 `^k`（`^0` が末尾要素）をそのまま記述できます。
+- **Edition 2028 の範囲・末尾相対セレクタ構文との対応**: 多次元ブラケットビュー構文 `ref t[0 ..< 2, .., ^0]` はコンパイラによって `Slice.Sel` の配列へデシュガーされます。半開区間 `a ..< b`・閉区間 `a ..= b`（および Edition 2028 の境界付き `a .. b`）・左開区間 `a <.. b`・開区間 `a <..< b`・全範囲 `..`・末尾相対位置 `^k`（`^0` が末尾要素）をそのまま記述できます。
 - **厳格モデル（`Slice.Sel`）**: 範囲外インデックスの丸め（クランプ）や負整数の末尾折り返しを行わず、軸長 `[0, len)` を外れる指定や `step == 0` は即座にトラップします（負の整数リテラル `-1` を位置や境界に書くと警告 `W1014` が出力されます）。
-- **クランプ付きモデル（`Slice.Axis`）**: NumPy / Python と同様に負の添字を `len + index` として扱い、範囲端を軸の境界へ丸めます。`Tensor.slice`・`MatrixView.slice` または配列リテラルを 1 段ネストした `ref t[[Slice.range 1 4, Slice.rev()]]` で使用します（カンマ区切りの窓構文 `ref t[...]` に `Slice.Axis` を混在させると `E1003` となります）。
-- **ビュー添字の `ref` 規則**: スライスや窓（ビュー）を返すブラケット添字には `ref t[0 ..< 2, ..]`（可変ビューは `ref mut`）の明示が必須であり、省略すると `E1042` となります。
+- **クランプ付きモデル（`Slice.Axis`）**: NumPy / Python と同様に負の添字を `len + index` として扱い、範囲端を軸の境界へ丸めます。`Tensor.slice`・`MatrixView.slice` または配列リテラルを 1 段ネストした `ref t[[Slice.range 1 4, Slice.rev()]]` で使用します（カンマ区切りのビュー構文 `ref t[...]` に `Slice.Axis` を混在させると `E1003` となります）。
+- **ビュー添字の `ref` 規則**: スライスやビューを返すブラケット添字には `ref t[0 ..< 2, ..]`（可変ビューは `ref mut`）の明示が必須であり、省略すると `E1042` となります。
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、構築子は範囲パラメータを先頭から順に受け取り（`Slice.range start stop`、`Slice.step start stop stride`）、軸長に対してセレクタを解決する `Slice.resolve len axis` と `Slice.resolve_sel len sel` は検査対象の記述子（`ref Axis` / `ref Sel`）を最後の引数に取ります。
+[標準ライブラリの設計規約](../conventions.md)に従い、コンストラクタは範囲パラメータを先頭から順に受け取り（`Slice.range start stop`、`Slice.step start stop stride`）、軸長に対してセレクタを解決する `Slice.resolve len axis` と `Slice.resolve_sel len sel` は検査対象のディスクリプタ（`ref Axis` / `ref Sel`）を最後の引数に取ります。
 
-## Edition 2028 ブラケット窓構文と `Slice.Sel` の対応
+## Edition 2028 ブラケットビュー構文と `Slice.Sel` の対応
 
-多次元オブジェクトに対する窓構文 `ref t[k1, k2, ...]` の各要素は、以下の規則で厳格セレクタ `Slice.Sel`（および `Slice.Pos`・`Slice.Bound`）へ変換されます。
+多次元オブジェクトに対するビュー構文 `ref t[k1, k2, ...]` の各要素は、以下の規則で厳格セレクタ `Slice.Sel`（および `Slice.Pos`・`Slice.Bound`）へ変換されます。
 
 | ブラケット内の記法 | 変換後の `Slice.Sel` 値 | 意味（軸長 $n$ に対して） |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ union Resolved = Index of i64 | Slice of (i64 * i64 * i64) | InsertAxis   // der
 | `Slice.rest` | `pure unit -> Slice.Sel` | なし | 残余の全軸に展開される `Sel.Rest` を返す（`Slice.rest()` で呼び出す） |
 | `Slice.resolve_sel` | `pure i64 -> ref Slice.Sel -> Slice.Resolved` | `len < 0`、範囲外位置、逆転区間、`step == 0`、負ステップでの `Excluded`、未展開の `Sel.Rest` でトラップ | 長さ `len` の軸に対して `Sel` をクランプなしで厳密解決 |
 
-### クランプ付き記述子（`Slice.Axis`）の構築と解決（10 関数）
+### クランプ付きディスクリプタ（`Slice.Axis`）の構築と解決（10 関数）
 
 | 関数 | シグネチャ | 失敗・トラップ条件 | 説明 |
 | --- | --- | --- | --- |

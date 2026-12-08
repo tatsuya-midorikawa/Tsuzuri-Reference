@@ -54,7 +54,7 @@ select
 
 ## 所有権・効果・ターゲット
 
-- `Job<'a>` は `{ rx: ReceiveOnly<'a> }` を保持する非 `Copy` の不透明なレコードです。利用者のコードからの構築・フィールドの参照・パターンでの分解・レコード更新は `E1022` です。`Send` かつ `Sync` で、再利用できる関数値への捕捉は `E1005` です（`tzroutine { ... }` や `Owned.function` へのムーブはできます）。
+- `Job<'a>` は `{ rx: ReceiveOnly<'a> }` を保持する非 `Copy` のオペークレコードです。利用者のコードからの構築・フィールドの参照・パターンでの分解・レコード更新は `E1022` です。`Send` かつ `Sync` で、再利用できる関数値への捕捉は `E1005` です（`tzroutine { ... }` や `Owned.function` へのムーブはできます）。
 - `Job.spawn` は `Owned.Function` を要求するため、借用の捕捉は `E1013` です。`pinned`・`main_thread` の効果を持つ処理の起動も `E1013`（`pinned_code_spawned`・`main_thread_code_spawned`）です。
 - 効果: `Job.spawn` は `task` と `alloc`（`pure def` の中は `E1029`、`@no_alloc` の中は `E1031`）、`Job.wait` は不純な呼び出し（`pure def` の中は `E1029`）です。OS の権限は要りません。
 - 対応ターゲットはネイティブ 5 環境と `--target wasm32 --wasm-feature jspi` です。`jspi` のない WebAssembly・`--wasm-feature threads`・`--freestanding`・`--trap-mode return` では `E2000` です。
@@ -67,7 +67,7 @@ select
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `Job<'a>` | 型（不透明なレコード、非 `Copy`, `Send`, `Sync`） | 単一の結果を 1 回だけ受け取る並行ジョブのハンドル |
+| `Job<'a>` | 型（オペークレコード、非 `Copy`, `Send`, `Sync`） | 単一の結果を 1 回だけ受け取る並行ジョブのハンドル |
 | `Job.spawn` | `Send<'a> => own Owned.Function<unit, 'a> -> Job<'a>` | `work` を新しい `tzroutine` ですぐに起動し、待たずにハンドルを返す |
 | `Job.wait` | `own Job<'a> -> 'a` | 完了まで待ってハンドルを消費し、結果を返す（同じ `Job` の再待機は `E1012`） |
 | `Job.try_wait` | `own Job<'a> -> Result<'a, Job<'a>>` | ブロックせずに完了を確かめる。完了なら `Result.Ok value`、未完了なら `Result.Error job` |

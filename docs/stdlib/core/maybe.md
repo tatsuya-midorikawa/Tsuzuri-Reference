@@ -55,7 +55,7 @@ a + b
 | `Eq` | `Eq<'a>` | `None == None`、`Some a == Some b` は `a == b`、ほかは `false` |
 | `Ord` | `Ord<'a>` | ケースの宣言順で `None < Some _`。`Some` どうしはペイロードの比較 |
 | `Display` | `Display<'a>` | `None`、`Some 42`、`Some "text"`（文字列・文字のペイロードは引用付き） |
-| `Hash` | `Hash<'a>` | タグ・ケースの位置・ペイロードのハッシュを攪拌する 64 bit FNV-1a（`None` のペイロードは全ビット 1） |
+| `Hash` | `Hash<'a>` | タグ・ケースの位置・ペイロードのハッシュをミキシングする 64 bit FNV-1a（`None` のペイロードは全ビット 1） |
 | `Default` | なし | `None`（`'a` に `Default` を要求しません） |
 
 ```tsuzuri run=Some%203%20None%20true%20true
@@ -68,7 +68,7 @@ $"{a} {missing} {missing < a} {a == Some 3 && fallback == None}"
 - 浮動小数点のペイロードは `f64` の比較規則のままです。`nan = 0.0 / 0.0` として `Some nan == Some nan` は `false`（`!=` は `true`）、`Some (-0.0) == Some 0.0` は `true`、NaN を含む `Some` どうしの `<`・`<=`・`>`・`>=` はすべて `false` です。ケースが違えば宣言順だけで決まり、`None < Some nan` は `true` です。`Hash` は ±0.0 を同じ値に、NaN を正の quiet NaN に正規化します。
 - 共用体のペイロードは括弧なしで表示されます（`Some (Some 1)` は `Some Some 1`）。`to_string` と文字列補間も同じ表示です。
 - `Maybe` をフィールドやペイロードに持つレコード・共用体の `deriving`、`Map`・`Set`（`Ord`）、`HashMap`・`HashSet`（`Hash` と `Eq`）のキーにもそのまま使えます。
-- 比較演算子は被演算子を共有借用するだけで、比較の後も値をムーブできます。
+- 比較演算子はオペランドを共有借用するだけで、比較の後も値をムーブできます。
 - `instance Eq<Maybe<T>>` のように同じクラスのインスタンスを利用者が書くと、標準インスタンスと重なり `E1016`（`overlapping_instance`）になります。
 - トップレベルの結果式が `Maybe` の値で、ペイロードが `Display` を持てば、その表示が出力されます。
 
@@ -171,7 +171,7 @@ $"{err_msg} {Maybe.default_value 0 (Maybe.of_result ok_val)}"
 
 ### コンピュテーション式ビルダー操作
 
-以下の12関数は `Maybe { ... }` の脱糖先としてコンパイラが呼び出すプロトコル関数ですが、通常の公開関数としても呼び出し可能です。引数なしの `Zero` を値として得る際は `Maybe.Zero()` のように空白を入れずに記述します（空白を入れると `unit` 引数渡しと解釈され `E1006` になります）。
+以下の12関数は `Maybe { ... }` のデシュガー先としてコンパイラが呼び出すプロトコル関数ですが、通常の公開関数としても呼び出し可能です。引数なしの `Zero` を値として得る際は `Maybe.Zero()` のように空白を入れずに記述します（空白を入れると `unit` 引数渡しと解釈され `E1006` になります）。
 
 | 関数 | シグネチャ | コンピュテーション式での役割 |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ $"{err_msg} {Maybe.default_value 0 (Maybe.of_result ok_val)}"
 ## 所有権・FFI・境界条件
 
 - **参照の格納**: `Maybe<ref string>` のように共有参照を要素型に持つことができ、その生存期間は借用元の所有者に結び付けられます。排他参照（`ref mut T`）を `Maybe` の要素型にすることはできません。
-- **ホスト境界と C ABI の NULL 最適化**: 判別共用体であるため、一般の `Maybe<'a>` を `export def` の引数・戻り値に使うことはできません（`E1008`）。ただしネイティブターゲットの `extern def` および静的コールバックに限り、非 Null 不変条件を持つ不透明ハンドル `H` やスカラーレコード参照 `ref R` を包んだ `Maybe<H>`・`Maybe<ref H>`・`Maybe<ref R>` はタグなしの単一ポインタ（8バイト、`None` が C の `NULL` に対応）として直接受け渡しできます（WebAssembly ターゲットでは `E1008`）。
+- **ホスト境界と C ABI の NULL 最適化**: 判別共用体であるため、一般の `Maybe<'a>` を `export def` の引数・戻り値に使うことはできません（`E1008`）。ただしネイティブターゲットの `extern def` および静的コールバックに限り、非 Null 不変条件を持つオペークハンドル `H` やスカラーレコード参照 `ref R` を包んだ `Maybe<H>`・`Maybe<ref H>`・`Maybe<ref R>` はタグなしの単一ポインタ（8バイト、`None` が C の `NULL` に対応）として直接受け渡しできます（WebAssembly ターゲットでは `E1008`）。
 - **トラップ条件**: `Maybe.get` に `None` を渡すと `unreachable ()` により即座にトラップします。このトラップは `try ... with` では捕捉できません。
 
 ## 関連項目

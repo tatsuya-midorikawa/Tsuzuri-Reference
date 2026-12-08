@@ -97,7 +97,7 @@ Tsuzuri の `Mutex` にはロックのポイズン状態はありません。既
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `Mutex<'a>` | 型（不透明レコード、非 `Copy`, `Send`, `Sync`） | 排他ロックと保護値 `'a` を一体保持する同期コンテナ |
+| `Mutex<'a>` | 型（オペークレコード、非 `Copy`, `Send`, `Sync`） | 排他ロックと保護値 `'a` を一体保持する同期コンテナ |
 | `Mutex.create` | `Send<'a> => 'a -> Mutex<'a>` | 初期値を格納した未ロック状態の `Mutex<'a>` を生成する |
 | `Mutex.with_lock` | `Send<'b> => ref Mutex<'a> -> (ref mut 'a -> 'b) -> 'b` | 排他ロックを獲得してコールバックに `ref mut 'a` を渡し、完了後にロックを解放して結果を返す |
 | `Mutex.into_inner` | `Mutex<'a> -> 'a` | `Mutex` の所有権を消費し、内部の所有値 `'a` をロックなしで取り出す |

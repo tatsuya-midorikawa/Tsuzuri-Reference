@@ -37,7 +37,7 @@ match answer with
 | `Eq` | `Eq<'a>` と `Eq<'e>` | 同じケースどうしはペイロードの比較、違うケースは `false` |
 | `Ord` | `Ord<'a>` と `Ord<'e>` | ケースの宣言順で `Ok _ < Error _`。同じケースどうしはペイロードの比較 |
 | `Display` | `Display<'a>` と `Display<'e>` | `Ok 7`、`Error "bad"`（文字列・文字のペイロードは引用付き） |
-| `Hash` | `Hash<'a>` と `Hash<'e>` | タグ・ケースの位置（`Ok` が 0、`Error` が 1）・ペイロードのハッシュを攪拌する 64 bit FNV-1a |
+| `Hash` | `Hash<'a>` と `Hash<'e>` | タグ・ケースの位置（`Ok` が 0、`Error` が 1）・ペイロードのハッシュをミキシングする 64 bit FNV-1a |
 
 ```tsuzuri run=Ok%2042%20Error%20%22bad%22%20true%20true
 let parsed: Result<i64, string> = Ok 42
@@ -47,7 +47,7 @@ $"{parsed} {failed} {parsed < failed} {parsed == Ok 42}"
 
 - 浮動小数点のペイロードは `f64` の比較規則のままで、`nan = 0.0 / 0.0` として `Ok nan == Ok nan` は `false`、`Ok (-0.0) == Ok 0.0` は `true` です。ケースが違えば宣言順だけで決まります。
 - `Result` をフィールドやペイロードに持つレコード・共用体の `deriving`、`Map`・`Set`・`HashMap`・`HashSet` のキーにもそのまま使えます。`Default` はないため、`Result` のフィールドを持つ型は `Default` を導出できません（`E1025`）。
-- 比較演算子は被演算子を共有借用するだけで、比較の後も値をムーブできます。
+- 比較演算子はオペランドを共有借用するだけで、比較の後も値をムーブできます。
 - `instance Eq<Result<T, E>>` のように同じクラスのインスタンスを利用者が書くと、標準インスタンスと重なり `E1016`（`overlapping_instance`）になります。
 - トップレベルの結果式が `Result` の値で、両方のペイロードが `Display` を持てば、その表示が出力されます。
 

@@ -1,17 +1,17 @@
 # Tensor
 
-`Tensor` は、最大 64 軸までの N 次元配列を行優先（C 順）の連続バッファで所有する `Tensor<'a>`、負ストライドや 0 ストライド（ブロードキャスト軸）を含む任意のストライド窓をゼロコピーで借用する読み取りビュー `Tensor.View<'a> { r }`、および単射性（エイリアシングなし）を保証した排他書き込みビュー `Tensor.Mut<'a> { r }` を提供する opt-in 標準モジュールです。
+`Tensor` は、最大 64 軸までの N 次元配列を行優先（C 順）の連続バッファで所有する `Tensor<'a>`、負ストライドや 0 ストライド（ブロードキャスト軸）を含む任意のストライドビューをゼロコピーで借用する読み取りビュー `Tensor.View<'a> { r }`、および単射性（エイリアシングなし）を保証した排他書き込みビュー `Tensor.Mut<'a> { r }` を提供する opt-in 標準モジュールです。
 
-2 次元専用の固定ランク型および決定論的行列積については[`Matrix`](matrix.md)・[`MatrixView`](matrix-view.md)、ブラケット窓構文が用いるセレクタ型については[`Slice`](slice.md)を参照してください。
+2 次元専用の固定ランク型および決定論的行列積については[`Matrix`](matrix.md)・[`MatrixView`](matrix-view.md)、ブラケットビュー構文が用いるセレクタ型については[`Slice`](slice.md)を参照してください。
 
 離散フーリエ変換については[`Fft`](fft.md)、最小二乗フィッティングと多項式求根については[`Polynomial`](polynomial.md)、乱数テンソル生成については[`RandomTensor`](random-tensor.md)、`.npy` / `.npz` / Safetensors の読み書きとメモリマップについては[`TensorCodec`](../encoding/tensor-codec.md)・[`TensorIO`](../encoding/tensor-io.md)を参照してください。
 
 ## 要点
 
-- `Tensor<'a>`・`Tensor.View<'a>`・`Tensor.Mut<'a>` はいずれも非 `Copy` の不透明レコードであり、暗黙のバッファ複製を防ぎつつ借用検査（`E1012` / `E1013` / `E1014`）によってダングリング参照やデータ競合を静的に排除します。
+- `Tensor<'a>`・`Tensor.View<'a>`・`Tensor.Mut<'a>` はいずれも非 `Copy` のオペークレコードであり、暗黙のバッファ複製を防ぎつつ借用検査（`E1012` / `E1013` / `E1014`）によってダングリング参照やデータ競合を静的に排除します。
 - Edition 2028 の多次元ブラケット添字により、`t[i, j]`・`t[^0, 0]`・`mt[i, j] = v` による**ヒープ確保 0 回の要素読み書き**と、`ref t[0 ..< 2, ..]`・`ref t[.. -1 .., 0]` による**データ複製なしの `Tensor.View` 切り出し**が可能です（ビューを返す添字で `ref` を省略すると `E1042`）。
 - NumPy 互換の右揃えブロードキャストを備える要素ごと演算（ufunc）、追加ヒープ確保 0 回で出力ビューへ書き込む `*_into` カーネル、および累積更新を行う `*_in_place` カーネルを提供します（C 連続かつ同形状の入力では 1 次元スライス直走査の高速経路が自動選択されます）。
-- 所有 `Tensor` 同士の 7 算術インスタンスに加え、`Tensor`・`View`・スカラー `'a` を自在に混在できる **43 個の演算子拡張インスタンス**（`+`, `-`, `*`, `/`, `%`, `**`, 単項 `-`）を備え、`ref a[1..] - ref a[..= ^1]` や `2.0 * x + 1.0` を被演算子を消費せずにそのまま記述できます。
+- 所有 `Tensor` 同士の 7 算術インスタンスに加え、`Tensor`・`View`・スカラー `'a` を自在に混在できる **43 個の演算子拡張インスタンス**（`+`, `-`, `*`, `/`, `%`, `**`, 単項 `-`）を備え、`ref a[1..] - ref a[..= ^1]` や `2.0 * x + 1.0` をオペランドを消費せずにそのまま記述できます。
 
 ## 引数の順序
 
@@ -73,8 +73,8 @@ record UniqueResult<'a> {
 `Tensor`・`Tensor.View`・`Tensor.Mut` は `Index` / `IndexMut` 型クラスを通じて以下のブラケット構文をサポートします。
 
 - **ゼロアロケーション要素読み書き**: `t[i, j]`・`t[^0, 0]`・`v[i, j, k]`・`mt[i, j] = val`・`mt[^0, ^1] = val` はヒープ確保を一切行わずに要素へアクセスします（1〜4 軸はタプル特殊化、5 軸以上はスタック配列経由。次元数がランクと一致しない場合や範囲外はトラップ）。
-- **厳格セレクタ窓 `ref t[...]`（[`Slice.Sel`](slice.md)）**: 範囲（`a ..< b`、`a ..= b`、`..`、刻み付き `0 .. 2 ..< 6`、逆順 `.. -1 ..`）や `Slice.rest()`・`Slice.Sel.AddAxis` を 1 つ以上含むキーには先頭に `ref` を付け、要素コピーなしで `Tensor.View` を取得します（`ref` 欠落時は `E1042`）。整数位置の軸は除去され、範囲や `..` の軸は残ります（不足する末尾軸は自動的に `..` で補完）。窓の連鎖 `ref t[1 ..= 2, ..][0, ..]` もそのまま記述でき、窓から要素を読む際は `(ref t[1 ..= 2, ..])[0, 1]` のように括弧を添えます。
-- **クランプ付き記述子窓 `ref t[[...]]`（[`Slice.Axis`](slice.md)）**: 配列リテラルで包んだ `ref t[[Slice.range 1 4, Slice.rev()]]` は NumPy 互換の端丸め・負添字折り返しを行います。
+- **厳格セレクタビュー `ref t[...]`（[`Slice.Sel`](slice.md)）**: 範囲（`a ..< b`、`a ..= b`、`..`、刻み付き `0 .. 2 ..< 6`、逆順 `.. -1 ..`）や `Slice.rest()`・`Slice.Sel.AddAxis` を 1 つ以上含むキーには先頭に `ref` を付け、要素コピーなしで `Tensor.View` を取得します（`ref` 欠落時は `E1042`）。整数位置の軸は除去され、範囲や `..` の軸は残ります（不足する末尾軸は自動的に `..` で補完）。ビューの連鎖 `ref t[1 ..= 2, ..][0, ..]` もそのまま記述でき、ビューから要素を読む際は `(ref t[1 ..= 2, ..])[0, 1]` のように括弧を添えます。
+- **クランプ付きディスクリプタビュー `ref t[[...]]`（[`Slice.Axis`](slice.md)）**: 配列リテラルで包んだ `ref t[[Slice.range 1 4, Slice.rev()]]` は NumPy 互換のクランプ・負添字折り返しを行います。
 - **ブールマスク抽出・代入**: 同形状の `Tensor<bool>` をキーにした `t[bmask]` は真の位置を 1 次元 `Tensor<'a>` として抽出し（コピーのため `ref` 不要）、`mt[bmask] = scalar` は真の位置へ一括代入します。
 
 ```tsuzuri run=elem%3D6%20bl%3D8%20row1%3D%5B4%2C%205%2C%206%2C%207%5D%20block%3D%5B1%2C%202%2C%205%2C%206%5D%20rev0%3D%5B8%2C%204%2C%200%5D%20exp_shape%3D%5B1%2C%203%2C%204%5D
@@ -186,11 +186,11 @@ $"diff={Tensor.to_array diff} lin={Tensor.to_array lin} z_ok={z_ok}"
 | `Tensor.update` | `(ref mut Mut<'a> -> unit) -> Tensor<'a> -> Tensor<'a>` | 所有テンソルを消費し、可変ビュー経由で更新したテンソルを返す |
 | `Tensor.freeze` | `ref { r } Mut<'a> { r } -> View<'a> { r }` | 可変ビューから読み取り専用 `View` を一時再借用 |
 | `Tensor.is_contiguous_mut` | `ref Mut<'a> { r } -> bool` | 可変ビューが正ストライドの C 順連続であれば `true` |
-| `Tensor.as_slice_mut` | `ref mut { r } Mut<'a> { r } -> ref mut { r } ['a..]` | C 順連続な可変ビューを 1 次元排他スライスとして貸し出す |
+| `Tensor.as_slice_mut` | `ref mut { r } Mut<'a> { r } -> ref mut { r } ['a..]` | C 順連続な可変ビューを 1 次元排他スライスとして借用する |
 | `Tensor.write` | `[i64] -> 'a -> ref mut Mut<'a> { r } -> unit` | 指定座標の要素を書き換える（`mt[i, j] = v` の関数版） |
-| `Tensor.fill` | `Copy<'a> => 'a -> ref mut Mut<'a> { r } -> unit` | 窓内の全要素を同一値で埋める |
+| `Tensor.fill` | `Copy<'a> => 'a -> ref mut Mut<'a> { r } -> unit` | ビュー内の全要素を同一値で埋める |
 | `Tensor.copy_from` | `Copy<'a> => ref View<'a> { s } -> ref mut Mut<'a> { r } -> unit` | 同形状の読み取りビューから全要素をコピー |
-| `Tensor.map_in_place` | `Copy<'a> => ('a -> 'a) -> ref mut Mut<'a> { r } -> unit` | 窓内の全要素をインプレース変換 |
+| `Tensor.map_in_place` | `Copy<'a> => ('a -> 'a) -> ref mut Mut<'a> { r } -> unit` | ビュー内の全要素をインプレース変換 |
 | `Tensor.permute_mut` | `[i64] -> ref mut { r } Mut<'a> { r } -> Mut<'a> { r }` | 単射性を保った軸の並べ替え可変サブビュー |
 | `Tensor.index_axis_mut` | `i64 -> i64 -> ref mut { r } Mut<'a> { r } -> Mut<'a> { r }` | 1 軸を固定して落とした可変サブビュー |
 | `Tensor.narrow_mut` | `i64 -> i64 -> i64 -> ref mut { r } Mut<'a> { r } -> Mut<'a> { r }` | 指定軸の部分区間を切り出した可変サブビュー |
@@ -378,9 +378,9 @@ $"out={scratch}"
 | `Tensor.outer_with` | `(Copy<'a>, Copy<'b>) => ('a -> 'b -> 'c) -> ref View<'a> -> ref View<'b> -> Tensor<'c>` | 2 入力の直積形状（`shape_a ++ shape_b`）に関数を適用した一般化外積 |
 | `Tensor.accumulate` | `Copy<'a> => ('a -> 'a -> 'a) -> i64 -> ref View<'a> -> Tensor<'a>` | 指定軸 `axis` に沿って二項演算を左から累積適用（累積和・累積積など） |
 
-### 11. 還元・モーメント統計・極値・論理還元（49 関数）
+### 11. リダクション・モーメント統計・極値・論理リダクション（49 関数）
 
-単一軸還元は `*_axis`（`keepdims = false`）と `AxisOptions { axis, keepdims }` を受け取る `*_with`、複数軸還元は `AxesOptions { axes, keepdims }` を受け取る `*_axes`、分散・標準偏差の自由度補正 `ddof` 指定は `VarianceOptions { axis, keepdims, ddof }` を受け取る `var_with` / `std_with` を使い分けます。
+単一軸リダクションは `*_axis`（`keepdims = false`）と `AxisOptions { axis, keepdims }` を受け取る `*_with`、複数軸リダクションは `AxesOptions { axes, keepdims }` を受け取る `*_axes`、分散・標準偏差の自由度補正 `ddof` 指定は `VarianceOptions { axis, keepdims, ddof }` を受け取る `var_with` / `std_with` を使い分けます。
 
 | 分類 | 関数 | シグネチャ・説明 |
 | --- | --- | --- |
@@ -396,8 +396,8 @@ $"out={scratch}"
 | | `Tensor.argmin` / `Tensor.argmin_axis` / `Tensor.argmin_with` | `(Ord<'a>, Copy<'a>) =>` 最小要素の最初に出現するインデックス（平坦化 `i64`・単一軸・`AxisOptions` 版） |
 | | `Tensor.argmax` / `Tensor.argmax_axis` / `Tensor.argmax_with` | `(Ord<'a>, Copy<'a>) =>` 最大要素の最初に出現するインデックス（平坦化 `i64`・単一軸・`AxisOptions` 版） |
 | | `Tensor.ptp` / `Tensor.ptp_axis` / `Tensor.ptp_with` | 値域幅 $\max - \min$（peak-to-peak: 全要素・単一軸・`AxisOptions` 版） |
-| 論理還元・非ゼロ要素計数（11） | `Tensor.all` / `Tensor.all_axis` / `Tensor.all_with` / `Tensor.all_axes` | 全要素が `true` かを判定する論理積還元（`bool` / `Tensor<bool>`） |
-| | `Tensor.any` / `Tensor.any_axis` / `Tensor.any_with` / `Tensor.any_axes` | いずれかの要素が `true` かを判定する論理和還元（`bool` / `Tensor<bool>`） |
+| 論理リダクション・非ゼロ要素計数（11） | `Tensor.all` / `Tensor.all_axis` / `Tensor.all_with` / `Tensor.all_axes` | 全要素が `true` かを判定する論理積リダクション（`bool` / `Tensor<bool>`） |
+| | `Tensor.any` / `Tensor.any_axis` / `Tensor.any_with` / `Tensor.any_axes` | いずれかの要素が `true` かを判定する論理和リダクション（`bool` / `Tensor<bool>`） |
 | | `Tensor.count_nonzero` / `Tensor.count_nonzero_axis` / `Tensor.count_nonzero_with` | `Numeric<'a> =>` `0` でない要素の個数（`i64` / `Tensor<i64>`） |
 
 ```tsuzuri run=total%3D21%20col_sum%3D%5B5%2C%207%2C%209%5D%20avg%3D3.5
@@ -409,7 +409,7 @@ let avg = Tensor.mean vm
 $"total={total} col_sum={col_sum} avg={avg}"
 ```
 
-### 12. NaN を除外する還元（25 関数）
+### 12. NaN を除外するリダクション（25 関数）
 
 `Float<'a>` 要素に対して IEEE 754 の `NaN` を無視して集計します（`nansum` は全要素 `NaN` で `0`、`nanprod` は `1` を返します）。
 
@@ -483,7 +483,7 @@ $"sorted={sorted} uniq={uniq} inter={inter}"
 
 ### 16. 形状決定論的データ並列カーネル（12 関数）
 
-`Send<'a>` を満たす要素型に対し、入力形状のみから決まるチャンク境界（$2^{16}$ 要素単位）と `Parallel.for_each_chunk_with` によるゼロコピー共有借用で並列実行する関数群です。C 連続・スカラーブロードキャスト・最終軸連続の窓には `@cpu ["avx2", "avx512"]` のベクトル化高速経路が適用され、スレッド数（`TSUZURI_MAXPROCS`）によらず対応する逐次関数と全要素がビット単位で完全一致します。
+`Send<'a>` を満たす要素型に対し、入力形状のみから決まるチャンク境界（$2^{16}$ 要素単位）と `Parallel.for_each_chunk_with` によるゼロコピー共有借用で並列実行する関数群です。C 連続・スカラーブロードキャスト・最終軸連続のビューには `@cpu ["avx2", "avx512"]` のベクトル化高速経路が適用され、スレッド数（`TSUZURI_MAXPROCS`）によらず対応する逐次関数と全要素がビット単位で完全一致します。
 
 | 分類 | 関数 | 主な型・仕様 |
 | --- | --- | --- |

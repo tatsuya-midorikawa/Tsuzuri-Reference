@@ -2,13 +2,13 @@
 
 `PriorityQueue<'element, 'priority>` は、連続配列上の **4 分最小ヒープ（4-ary min-heap）** に基づく優先度付きキューです。.NET の `PriorityQueue<TElement, TPriority>` に準拠しつつ、Tsuzuri の所有権モデルと標準ライブラリ規約（操作対象を最後の引数に配置）に合わせて設計されています。
 
-二分ヒープに比べて 1 節点が最大 4 個の子（親 `(i - 1) >>> 2`、子 `(i <<< 2) + 1 ..= (i <<< 2) + 4`）を持つため、木の深さが約半分になりキャッシュ局所性と要素移動回数の面で有利です。最短路探索（Dijkstra 法・A* 探索）、イベント駆動スケジューラ、Top-K 抽出、Huffman 木構築などに適しています。
+二分ヒープに比べて 1 ノードが最大 4 個の子（親 `(i - 1) >>> 2`、子 `(i <<< 2) + 1 ..= (i <<< 2) + 4`）を持つため、木の深さが約半分になりキャッシュ局所性と要素移動回数の面で有利です。最短路探索（Dijkstra 法・A* 探索）、イベント駆動スケジューラ、Top-K 抽出、Huffman 木構築などに適しています。
 
 `PriorityQueue` は名前を参照したプログラムにのみ読み込まれるオプトイン標準モジュールであり、使用しないプログラムのコンパイル時間と出力 IR に影響しません。また `PriorityQueue` は予約モジュール名であり、同名のユーザーファイルは `E1011` となります。
 
 ## 要点
 
-- 型は `PriorityQueue<'element, 'priority>` で、要素型・優先度型にかかわらず常に非 `Copy` の不透明な標準レコードです（外部からの構築・フィールド参照・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008` となります。内部の `PriorityQueue.Entry` も不透明です）。
+- 型は `PriorityQueue<'element, 'priority>` で、要素型・優先度型にかかわらず常に非 `Copy` のオペークな標準レコードです（外部からの構築・フィールド参照・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008` となります。内部の `PriorityQueue.Entry` もオペークです）。
 - `Ord<'priority>` に従う**最小値優先（min-heap）**であり、優先度が最小の要素が先頭から取り出されます。`NaN` など自己等価性を満たさない優先度は `Vec.sort` および .NET と同じくすべての有限・無限値より先に整列し、ヒープ不変条件の破綻や無限ループを起こしません（`-0.0` と `+0.0` は等価です）。
 - すべての操作で、パイプライン `|>` 向けの所有渡し版と、ループ内や状態レコード内でムーブなしに使える排他参照（`ref mut`）版の双方を提供します。
 - 所有渡し版の全関数および `enqueue_mut`・`clear_mut` は、非 `Copy` 型やユーザー定義 `Drop` 型を含む任意の `'element`・`'priority` で動作します。一方、`dequeue_mut`・`dequeue_enqueue_mut`・`enqueue_dequeue_mut`・`ensure_capacity_mut` は現行の `Vec` 組み込みの制約により `(Copy<'element>, Copy<'priority>)` を要求し、単一 `Array.write` の hole sifting でバッファ容量を保持したまま再確保ゼロで動作します。
@@ -53,7 +53,7 @@ $"peek={peek_text} first={first} mut_order={Vec.to_array drained}"
 
 ### 一括構築（Floyd 法）と反復走査
 
-既存の `(element, priority)` の配列や `Seq` から初期化するときは `PriorityQueue.of_array` または `PriorityQueue.of_seq` を使用します。最後の内部節点 `(count - 2) >>> 2` から逆順に `sift_down` する Floyd のボトムアップ構築法により、要素数 $n$ に対して線形時間 $O(n)$ でヒープを構築します。
+既存の `(element, priority)` の配列や `Seq` から初期化するときは `PriorityQueue.of_array` または `PriorityQueue.of_seq` を使用します。最後の内部ノード `(count - 2) >>> 2` から逆順に `sift_down` する Floyd のボトムアップ構築法により、要素数 $n$ に対して線形時間 $O(n)$ でヒープを構築します。
 
 `PriorityQueue` を `for x in queue` に直接渡すことはできないため（`E1005`）、全要素を走査したい場合は `PriorityQueue.iter queue` で `Seq<(ref 'element * ref 'priority)>` を取得します。`iter` が列挙する順序は内部ヒープ配列の格納順であり、優先度昇順ではありません。
 
@@ -96,10 +96,10 @@ $"len={PriorityQueue.length queue} top={top}"
 
 ### `dequeue_enqueue` と `enqueue_dequeue`
 
-取り出しと投入を別々に呼ぶと `sift_down` と `sift_up` の 2 回の木走査が発生しますが、以下の複合操作は根節点の置き換えと 1 回の `sift_down`（`_mut` 版は単一代入の `sift_down_hole`）のみで完了します。
+取り出しと投入を別々に呼ぶと `sift_down` と `sift_up` の 2 回の木走査が発生しますが、以下の複合操作はルートノードの置き換えと 1 回の `sift_down`（`_mut` 版は単一代入の `sift_down_hole`）のみで完了します。
 
 - **`dequeue_enqueue` / `dequeue_enqueue_mut`**: 最小要素を取り出し、同時に新しい `(element, priority)` を投入します。キューが空のときは新要素を投入して `Maybe.None` を返します（このときのみ確保が発生し得ます）。非空のときは再確保を行いません。
-- **`enqueue_dequeue` / `enqueue_dequeue_mut`**: 概念的に `(element, priority)` を投入した直後に最小要素を取り出します。キューが空であるか、新要素の優先度が現在の最小優先度以下（同値を含む）であるときはヒープを一切変更せず $O(1)$ で `(element, priority)` をそのまま返します。新要素の優先度が現在の最小値より真に大きい場合にのみ、再確保なしで根節点を置換します。
+- **`enqueue_dequeue` / `enqueue_dequeue_mut`**: 概念的に `(element, priority)` を投入した直後に最小要素を取り出します。キューが空であるか、新要素の優先度が現在の最小優先度以下（同値を含む）であるときはヒープを一切変更せず $O(1)$ で `(element, priority)` をそのまま返します。新要素の優先度が現在の最小値より真に大きい場合にのみ、再確保なしでルートノードを置換します。
 
 たとえば入力列から上位 K 件（最大値 K 個）をストリーミング抽出する場合は、サイズ K の最小ヒープへ `enqueue_dequeue_mut` を適用することで再確保ゼロのまま処理できます。
 
@@ -228,7 +228,7 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 
 ## 所有権・借用・トラップと制約
 
-- **不透明性と予約名**: `PriorityQueue` および内部型 `PriorityQueue.Entry` は不透明レコードであり、直接構築・フィールドアクセス・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008`、`PriorityQueue` モジュールの再定義は `E1011` となります。
+- **オペーク性と予約名**: `PriorityQueue` および内部型 `PriorityQueue.Entry` はオペークレコードであり、直接構築・フィールドアクセス・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008`、`PriorityQueue` モジュールの再定義は `E1011` となります。
 - **ムーブと借用検査**: 所有渡し関数で消費したキュー変数の再利用は `E1012` です。`peek` や `iter` の参照が生存している間の変更・ムーブは `E1014`、キュー本体の寿命を超える返却は `E1013` となります。また `PriorityQueue<ref T, P>` のように参照を格納する場合、参照先のムーブは `E1014`、寿命の短い参照を `enqueue_mut` で外側のキューへ格納する操作は `E1013` として拒否されます。
 - **型クラス制約とインスタンス**: 優先度型に `Ord<'priority>` がない場合、または `Copy` 制約付き `_mut` 関数へ非 `Copy` 型を渡した場合は `E1005` となります。`PriorityQueue` 自体には `Eq`・`Ord`・`Hash`・`Display`・`Default` インスタンスは定義されていません。
 - **トラップ条件**: `with_capacity`・`ensure_capacity`・`ensure_capacity_mut` に負の容量を渡した場合およびメモリ確保失敗時にトラップします。

@@ -35,7 +35,7 @@ match wrong with
 
 格納データの要素型は判別共用体 `union TensorCodec.Dtype = Bool | I8 | I16 | I32 | I64 | U8 | U16 | U32 | U64 | F16 | F32 | F64 | Complex64 | Complex128`（`Eq`・`Display` 実装）で表されます。
 
-| Tsuzuri の型 | `Dtype` ケース | `dtype_name` | `.npy` 型記述子 | Safetensors 表記 |
+| Tsuzuri の型 | `Dtype` ケース | `dtype_name` | `.npy` 型ディスクリプタ | Safetensors 表記 |
 | --- | --- | --- | --- | --- |
 | `bool` | `Bool` | `"bool"` | `\|b1` | `"BOOL"` |
 | `i8` / `i16` / `i32` / `i64` | `I8` / `I16` / `I32` / `I64` | `"int8"`〜`"int64"` | `\|i1`, `<i2`, `<i4`, `<i8` | `"I8"`〜`"I64"` |
@@ -55,7 +55,7 @@ let t = Tensor.of_array [3] [1.0f32, 2.0f32, 3.0f32]
 describe (Tensor.view t)
 ```
 
-`TensorElement` のインスタンスは上表の 14 型のみに固定されており、**ユーザー定義型に対する新規インスタンス追加は禁止（封印）**されています。これはクラスメソッド `element_type` の戻り値型 `TensorCodec.ElementType<'a>` がモジュール外から構築できない不透明レコード（`E1022`）になっているためであり、[`TensorIO.view`](./tensor-io.md) がメモリマップ領域を直接 `'a` として参照する際のメモリ安全性（ポインタや不正ビットパターンを含み得る型の排除）を静的に保証しています。なお、クラスメソッド `element_type`・`to_le_bytes`・`of_le_bytes` は内部変換用であり、通常のアプリケーションコードでは `TensorCodec` の公開関数を使用します。
+`TensorElement` のインスタンスは上表の 14 型のみに固定されており、**ユーザー定義型に対する新規インスタンス追加は禁止（sealed）**されています。これはクラスメソッド `element_type` の戻り値型 `TensorCodec.ElementType<'a>` がモジュール外から構築できないオペークレコード（`E1022`）になっているためであり、[`TensorIO.view`](./tensor-io.md) がメモリマップ領域を直接 `'a` として参照する際のメモリ安全性（ポインタや不正ビットパターンを含み得る型の排除）を静的に保証しています。なお、クラスメソッド `element_type`・`to_le_bytes`・`of_le_bytes` は内部変換用であり、通常のアプリケーションコードでは `TensorCodec` の公開関数を使用します。
 
 ### 型消去表現 `TensorCodec.Raw`
 
@@ -120,7 +120,7 @@ do! IO.writeln $"{Tensor.to_array (Result.get first)} {Tensor.to_array (Result.g
 IO.writeln sizes
 ```
 
-暗号化アーカイブ・マルチディスク分割・範囲外オフセットやエントリ領域の重なり・エントリ名重複・DEFLATE の理論最大膨張率（1,032 倍）を超えるサイズ宣言（ZIP 爆弾）はすべて確保前に `InvalidArchive` で拒否され、ストリーム破損や CRC-32 不一致は `CorruptData`、DEFLATE 以外の圧縮方式は `UnsupportedCompression` となります。
+暗号化アーカイブ・マルチディスク分割・範囲外オフセットやエントリ領域の重なり・エントリ名重複・DEFLATE の理論最大膨張率（1,032 倍）を超えるサイズ宣言（ZIP ボム）はすべて確保前に `InvalidArchive` で拒否され、ストリーム破損や CRC-32 不一致は `CorruptData`、DEFLATE 以外の圧縮方式は `UnsupportedCompression` となります。
 
 ## Safetensors フォーマット
 

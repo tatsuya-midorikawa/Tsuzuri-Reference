@@ -1,15 +1,15 @@
 # BumpArena
 
-`BumpArena` は、連続メモリチャンクからアラインメント付きで $O(1)$ のポインタ加算確保を行い、`BumpArena.reset` によって確保済みチャンクを保持したまま $O(1)$ 時間で一括再利用できるスコープ付き線形バンプアロケータです。リクエスト処理、プロトコルバッチ処理、コンパイラパス、フレーム単位の計算など、多数の異種バイト列や平たいスライスを一時的に確保してまとめて再利用・破棄する場面で、個別のヒープ確保・解放コストを排除できます。
+`BumpArena` は、連続メモリチャンクからアラインメント付きで $O(1)$ のポインタ加算確保を行い、`BumpArena.reset` によって確保済みチャンクを保持したまま $O(1)$ 時間で一括再利用できるスコープ付き線形バンプアロケータです。リクエスト処理、プロトコルバッチ処理、コンパイラパス、フレーム単位の計算など、多数の異種バイト列やフラットスライスを一時的に確保してまとめて再利用・破棄する場面で、個別のヒープ確保・解放コストを排除できます。
 
 `BumpArena` は名前を参照したプログラムにのみ読み込まれるオプトインの予約標準モジュール（`std/BumpArena.tz`）です。型・関数は `BumpArena.empty()` や `BumpArena.copy_slice` のように修飾名で記述し、同名のユーザーモジュールは定義できません（`E1011`）。
 
 ## 要点
 
-- `BumpArena` は非 `Copy`・非 `Capture`・`Drop` 実装付きの不透明な標準レコードであり、直接構築・フィールド参照・分解・更新構文および内部プリミティブ `BumpArena.__*` の直接呼び出しは `E1022` で拒否されます。公開 ABI への露出（`E1008`）や `const` 初期化（`E1026`）も不可です。
+- `BumpArena` は非 `Copy`・非 `Capture`・`Drop` 実装付きのオペークな標準レコードであり、直接構築・フィールド参照・分解・更新構文および内部プリミティブ `BumpArena.__*` の直接呼び出しは `E1022` で拒否されます。公開 ABI での使用（エクスポート不可、`E1008`）や `const` 初期化（`E1026`）も不可です。
 - 確保関数（`alloc_bytes`・`copy_slice`・`init_slice`・`fill_slice`・`alloc`）は共有借用 `ref {r} BumpArena` を受け取り、返却するスライスまたは参照の寿命をリージョン `{r}` のみに束縛します。容量拡張時に既存チャンクを `realloc` 移動せず新規チャンクを連結するため、確保済みのポインタは `reset` または破棄まで不動です。
 - `BumpArena.reset` は排他借用 `ref mut BumpArena` を要求するため、アリーナから切り出したスライスや参照（それらを保持する借用ビューレコードを含む）が 1 つでも生存している間の `reset` やムーブはコンパイルエラー `E1014` で阻止されます。また、アリーナのスコープ外へスライスや参照を持ち出すと `E1013` となります。
-- 個別のデストラクタ走査を排して真の $O(1)$ `reset`・一括解放と `{r}` リージョン健全性を保証するため、`copy_slice`・`init_slice`・`fill_slice`・`alloc` の要素型は `Drop` 不要かつ借用を保持しない**平たい `Copy` 型**に限定されます（違反時は `E1005`）。
+- 個別のデストラクタ走査を排して真の $O(1)$ `reset`・一括解放と `{r}` リージョン健全性を保証するため、`copy_slice`・`init_slice`・`fill_slice`・`alloc` の要素型は `Drop` 不要かつ借用を保持しない**フラット `Copy` 型**に限定されます（違反時は `E1005`）。
 - `BumpArena.reset` は確保済みチャンク連結リストを解放せずカーソルを先頭へ巻き戻すため、ウォームアップ後または `with_capacity` 事前確保後のバッチ反復では追加の OS ヒープ確保 0 回で再利用できます。
 - 共有借用経由で内部カーソルを進めるため、`BumpArena` は `Send` 可・非 `Sync` です。また、共有借用を受け取る 7 関数は内部共有状態アクセス（`Effect::Rc`）を持つため `pure def` からは呼び出せません（`E1029`）。
 
@@ -97,14 +97,14 @@ fn escape _ =
     BumpArena.alloc_bytes 8 (ref pool)
 ```
 
-## 平たい `Copy` 要素型の制約（`E1005`）
+## フラット `Copy` 要素型の制約（`E1005`）
 
-`BumpArena` は要素ごとのデストラクタを呼び出さずに $O(1)$ で `reset`・`Drop` を行い、かつ返却スライスの寿命を `{r}` のみに束縛します。この健全性を守るため、`copy_slice`・`init_slice`・`fill_slice`・`alloc` の要素型 `'a` は、**`Copy` かつ `Drop` 不要かつ借用を保持しない平たい型**に限定されます。条件を満たさない型を指定すると `E1005`（`BumpArena elements must be flat Copy values without Drop or borrows`）が報告されます（ジェネリック関数経由の特殊化でも同様に検査されます）。
+`BumpArena` は要素ごとのデストラクタを呼び出さずに $O(1)$ で `reset`・`Drop` を行い、かつ返却スライスの寿命を `{r}` のみに束縛します。この健全性を守るため、`copy_slice`・`init_slice`・`fill_slice`・`alloc` の要素型 `'a` は、**`Copy` かつ `Drop` 不要かつ借用を保持しないフラット型**に限定されます。条件を満たさない型を指定すると `E1005`（`BumpArena elements must be flat Copy values without Drop or borrows`）が報告されます（ジェネリック関数経由の特殊化でも同様に検査されます）。
 
 | 分類 | 許可／拒否 | 具体例 |
 | --- | --- | --- |
 | プリミティブ・SIMD・単位型 | 許可 | `i8`〜`i128`、`ubyte`〜`i128u`、`f32`、`f64`、`bool`、`char`、`utf8char`、`unit`、`f64x2`・`f64x4` 等の SIMD ベクトル |
-| 平たい複合型 | 許可 | 平たい要素の固定長配列 `[i32; 3]`、タプル `(ubyte * i64)`、平たいレコード（空レコード含む）、非再帰な平たい共用体 |
+| フラット複合型 | 許可 | フラット要素の固定長配列 `[i32; 3]`、タプル `(ubyte * i64)`、フラットレコード（空レコード含む）、非再帰なフラット共用体 |
 | 非 `Copy` 型 | 拒否（`E1005`） | `string`、`utf8string`、`Vec<T>`、`Drop` 実装付きレコード |
 | ヒープ所有を持つ `Copy` 型 | 拒否（`E1005`） | 動的配列 `[T]`、連結リスト `[|T|]`、関数値（クロージャ） |
 | 借用を保持する `Copy` 型 | 拒否（`E1005`） | `ref T`、`ref [ubyte]`、リージョン付き借用ビューレコード |
@@ -150,7 +150,7 @@ Tsuzuri の標準ライブラリには用途の異なる 2 種類のアリーナ
 | 観点 | `BumpArena` | [`Arena<'a>`](./arena.md) |
 | --- | --- | --- |
 | 主な用途 | リクエスト・バッチ・フレーム単位の異種一時スライス確保と一括リセット | グラフ・双方向リスト・AST などの相互参照・循環構造 |
-| 格納できる要素型 | 同一アリーナ内に複数の**平たい `Copy` 型**を混在可能（`Drop`・借用不可） | 単一の型 `'a`（`string` や `Vec` 等の非 `Copy`・`Drop` 型も可） |
+| 格納できる要素型 | 同一アリーナ内に複数の**フラット `Copy` 型**を混在可能（`Drop`・借用不可） | 単一の型 `'a`（`string` や `Vec` 等の非 `Copy`・`Drop` 型も可） |
 | 参照・アクセス方式 | リージョン `{r}` に束縛された直接参照 `ref {r} ['a]`・`ref {r} 'a` | 世代付きハンドル `Arena.Handle<'a>` 経由（`contains`・`get`・`at`） |
 | 解放・再利用 | `BumpArena.reset` で $O(1)$ 一括巻き戻し（チャンク保持）、または `Drop` で全チャンク解放 | `Arena.remove` で個別 $O(1)$ スワップ削除とスロット再利用、または `Drop` で全要素解放 |
 | スレッド安全性 | `Send` 可・非 `Sync` | `'a: Send` なら `Send`、`'a: Sync` なら `Sync` |
@@ -192,10 +192,10 @@ Maybe.default_value 0 (Channel.recv ch)
 | 関数 | 型シグネチャ | 計算量 | 説明 |
 | --- | --- | --- | --- |
 | `BumpArena.alloc_bytes` | `{r} :: own i64 -> ref {r} BumpArena -> ref {r} [ubyte]` | 償却 $O(1)$ | `count` バイトの 0 初期化バイトスライスを確保する（負数はトラップ、`0` は空スライス） |
-| `BumpArena.copy_slice` | `{r} :: Copy<'a> => ref ['a] -> ref {r} BumpArena -> ref {r} ['a]` | $O(n)$ | 平たい `Copy` 要素スライス `source` を複製し、`arena` のみに寿命を束縛したスライスを返す |
-| `BumpArena.init_slice` | `{r} :: Copy<'a> => own i64 -> own (i64 -> 'a) -> ref {r} BumpArena -> ref {r} ['a]` | $O(n)$ | `count` 個の平たい `Copy` 要素を確保し、添字 `i` を `init i` で初期化する（負数はトラップ、`0` では `init` 未呼出） |
-| `BumpArena.fill_slice` | `{r} :: Copy<'a> => own i64 -> own 'a -> ref {r} BumpArena -> ref {r} ['a]` | $O(n)$ | 平たい `Copy` 値 `value` を `count` 個並べたスライスを確保する（負数はトラップ） |
-| `BumpArena.alloc` | `{r} :: Copy<'a> => own 'a -> ref {r} BumpArena -> ref {r} 'a` | 償却 $O(1)$ | 平たい `Copy` 値 1 個をアリーナへ配置し、共有参照を返す |
+| `BumpArena.copy_slice` | `{r} :: Copy<'a> => ref ['a] -> ref {r} BumpArena -> ref {r} ['a]` | $O(n)$ | フラット `Copy` 要素スライス `source` を複製し、`arena` のみに寿命を束縛したスライスを返す |
+| `BumpArena.init_slice` | `{r} :: Copy<'a> => own i64 -> own (i64 -> 'a) -> ref {r} BumpArena -> ref {r} ['a]` | $O(n)$ | `count` 個のフラット `Copy` 要素を確保し、添字 `i` を `init i` で初期化する（負数はトラップ、`0` では `init` 未呼出） |
+| `BumpArena.fill_slice` | `{r} :: Copy<'a> => own i64 -> own 'a -> ref {r} BumpArena -> ref {r} ['a]` | $O(n)$ | フラット `Copy` 値 `value` を `count` 個並べたスライスを確保する（負数はトラップ） |
+| `BumpArena.alloc` | `{r} :: Copy<'a> => own 'a -> ref {r} BumpArena -> ref {r} 'a` | 償却 $O(1)$ | フラット `Copy` 値 1 個をアリーナへ配置し、共有参照を返す |
 
 - `count == 0` の `alloc_bytes`・`init_slice`・`fill_slice` および空スライスに対する `copy_slice` は、空の `BumpArena` に対してデータチャンクを新たに確保しません。
 - `BumpArena` がスコープを抜けて `Drop` されると、連結された全チャンクと状態ヘッダが一括解放されます。
@@ -216,9 +216,9 @@ Maybe.default_value 0 (Channel.recv ch)
 
 なお、`BumpArena` はユーザー定義 `Drop` を実装しているため、`BumpArena` 操作を含む関数は保守的な停止性検査により `@terminates` の対象外となります（`E1031`）。
 
-### 不透明レコード・その他の制約
+### オペークレコード・その他の制約
 
-- **不透明性（`E1022`）**: `BumpArena { state: 0 }` の直接構築、`pool.state` のフィールド参照、パターン分解、レコード更新構文 `{ pool with ... }`、および内部プリミティブ `BumpArena.__*` の直接呼び出しはいずれも `E1022` です。
+- **オペーク性（`E1022`）**: `BumpArena { state: 0 }` の直接構築、`pool.state` のフィールド参照、パターン分解、レコード更新構文 `{ pool with ... }`、および内部プリミティブ `BumpArena.__*` の直接呼び出しはいずれも `E1022` です。
 - **ムーブ・捕捉・ABI・定数**: 非 `Copy` のためムーブ後の再利用は `E1012`、クロージャへの値捕捉は `E1005`、`export def` / `extern def` での使用は `E1008`、`const` 初期化は `E1026` となります。
 - **コード生成と移植性**: チャンク内の確保はインライン展開されたアラインメント付きポインタ加算の高速経路を通り、容量不足時のみコールドな低速経路（`@tz.bump.alloc_slow`）を呼び出します。外部権限（capabilities）は不要で、全 5 ネイティブホストおよび WebAssembly の `-O0`・`-O3` で決定論的に同一の動作をします。
 

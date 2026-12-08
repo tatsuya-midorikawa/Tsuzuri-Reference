@@ -7,7 +7,7 @@
 ## 要点
 
 - `Routine.go` は所有クロージャ `Owned.Function<unit, unit>` を新しい `tzroutine` 上で 1 回実行し、完了後にそのクロージャを破棄する。
-- `Routine.scope shared count f` は `Sync` を満たす共有借用 `shared` を `count` 個の子 `tzroutine` へ同時に貸し出し、全タスク完了後に各結果をインデックス順の配列として返す構造化並行 API である。
+- `Routine.scope shared count f` は `Sync` を満たす共有借用 `shared` を `count` 個の子 `tzroutine` へ同時に共有借用として渡し、全タスク完了後に各結果をインデックス順の配列として返す構造化並行 API である。
 - `Routine.yield ()` は現在の `tzroutine` の実行権をスケジューラへ協調的に譲渡し、実行待ちの他タスクへ処理機会を与える。
 - `Routine.count`・`Routine.max_procs`・`Routine.cpu_count` で稼働タスク数・並列プロセッサ数 `P`（環境変数 `TSUZURI_MAXPROCS`）・論理 CPU 数を取得できる。
 - `Routine.with_locked_thread` はコールバック実行中、現在の `tzroutine` を実行中の OS スレッドにピン留めする。スレッドアフィニティを要求する GUI や C ライブラリの呼び出しに用いる。
@@ -37,11 +37,11 @@ $"completed={Atomic.load (Arc.get (ref done))}"
 
 ### プリエンプションと `Routine.yield` が必要な場面
 
-通常のネイティブ実行バイナリでは長時間計算を行う `tzroutine` も約 10 ms 周期でプリエンプトされますが、シグナルベースの横取りを行わない構成（Windows、`--emit object` / `shared`、`--backend fast`、`tsuzuri test` / `bench`）における関数呼び出しを含まない密なループや、WebAssembly（`--wasm-feature jspi`）の単一スレッド協調スケジューラでは、待機操作を含まない長時間ループの途中に `Routine.yield ()` を挿入して他タスクへ制御を譲ります。なお、`Mutex.with_lock` の保持中に `Routine.yield ()` を呼ぶことも可能です。
+通常のネイティブ実行バイナリでは長時間計算を行う `tzroutine` も約 10 ms 周期でプリエンプトされますが、シグナルベースのプリエンプションを行わない構成（Windows、`--emit object` / `shared`、`--backend fast`、`tsuzuri test` / `bench`）における関数呼び出しを含まない密なループや、WebAssembly（`--wasm-feature jspi`）の単一スレッド協調スケジューラでは、待機操作を含まない長時間ループの途中に `Routine.yield ()` を挿入して他タスクへ制御を譲ります。なお、`Mutex.with_lock` の保持中に `Routine.yield ()` を呼ぶことも可能です。
 
 ## 構造化並行スコープ（`Routine.scope`）
 
-通常の `tzroutine { ... }` や `Routine.go` は呼び出し元より長く生存しうるため、スタック上の参照 `ref 's` を持ち込めません（`Arc` 等への格納が必要）。これに対し `Routine.scope shared count f` は、`count` 個の子 `tzroutine` すべての完了を呼び出し元で待機することが保証されているため、`Sync` を満たす任意の値への共有借用 `ref 's` をコピーなしで全子タスクへ安全に貸し出せます。
+通常の `tzroutine { ... }` や `Routine.go` は呼び出し元より長く生存しうるため、スタック上の参照 `ref 's` を持ち込めません（`Arc` 等への格納が必要）。これに対し `Routine.scope shared count f` は、`count` 個の子 `tzroutine` すべての完了を呼び出し元で待機することが保証されているため、`Sync` を満たす任意の値への共有借用 `ref 's` をコピーなしで全子タスクへ安全に渡せます。
 
 ```tsuzuri run=parts%3D1225%2C1250%2C1275%2C1300%20sum%3D5050
 def partial_sum :: ref [i64] -> i64 -> i64
@@ -124,7 +124,7 @@ $"pinned total={sum} procs_ok={procs_ok}"
 | 関数 | 型シグネチャ | 説明 |
 | --- | --- | --- |
 | `Routine.go` | `own Owned.Function<unit, unit> -> unit` | 所有クロージャを新しい `tzroutine` で 1 回実行し、終了後に破棄する |
-| `Routine.scope` | `(Sync<'s>, Send<'a>) => ref 's -> i64 -> (ref 's -> i64 -> 'a) -> ['a]` | 共有借用を `count` 個の子 `tzroutine` に貸し出し、全完了後に結果配列を返す（直接適用必須） |
+| `Routine.scope` | `(Sync<'s>, Send<'a>) => ref 's -> i64 -> (ref 's -> i64 -> 'a) -> ['a]` | 共有借用を `count` 個の子 `tzroutine` に渡し、全完了後に結果配列を返す（直接適用必須） |
 | `Routine.yield` | `unit -> unit` | 現在のタスクの実行権をスケジューラ（非 `tzroutine` スレッドでは OS）へ譲渡する |
 | `Routine.count` | `unit -> i64` | 現在生存している `tzroutine` 数に呼び出しスレッド分の `1` を加えた数を返す |
 | `Routine.max_procs` | `unit -> i64` | `tzroutine` を同時実行する最大 OS スレッド数 `P` を返す（`TSUZURI_MAXPROCS`、既定は論理 CPU 数・上限 256） |

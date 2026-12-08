@@ -2,7 +2,7 @@
 
 `File` は、ファイルの読み書き・削除・メタデータ取得、およびクロスプラットフォームな標準ストリームアクセスを提供する標準モジュールです。一括操作および `open`・`read`・`write`・`flush`・`close`・`with_open` は遅延アクション `IO<Result<'a, Os.Error>>` を返し、実行されるまでシステムコールを発行しません。一方、呼び出し元バッファへ直接読み書きする `File.read_into`・`File.write_slice` はヒープ確保ゼロの同期呼び出しとして `Result` を直接返し、`File.stdin`・`File.stdout`・`File.stderr` は標準ストリームの `File.Handle` を返します。失敗はトラップや例外ではなく [`Os.Error`](./os.md) の値として返されます。
 
-ファイルシステム操作（一括読み書き・メタデータ・`open`・`read`・`write`・`flush`・`close`・`with_open`）にはパッケージ権限 `fs` が必要です。標準ストリーム取得（`File.stdin`・`File.stdout`・`File.stderr`）にはパッケージ権限 `stdio` が必要です。`File.read_into` と `File.write_slice` は不透明な `File.Handle` に対してのみ作用するため独自の権限を要求せず、ハンドルの取得元権限（`File.open` 由来なら `fs`、標準ストリーム由来なら `stdio`）に従います。これにより `fs` 権限を持たない CLI フィルタでも `stdio` 権限のみでバイナリ標準入出力を行えます。権限の宣言と検査の詳細は [パッケージ管理](../../modules/packages.md) を参照してください。
+ファイルシステム操作（一括読み書き・メタデータ・`open`・`read`・`write`・`flush`・`close`・`with_open`）にはパッケージ権限 `fs` が必要です。標準ストリーム取得（`File.stdin`・`File.stdout`・`File.stderr`）にはパッケージ権限 `stdio` が必要です。`File.read_into` と `File.write_slice` はオペークな `File.Handle` に対してのみ作用するため独自の権限を要求せず、ハンドルの取得元権限（`File.open` 由来なら `fs`、標準ストリーム由来なら `stdio`）に従います。これにより `fs` 権限を持たない CLI フィルタでも `stdio` 権限のみでバイナリ標準入出力を行えます。権限の宣言と検査の詳細は [パッケージ管理](../../modules/packages.md) を参照してください。
 
 ## 要点
 
@@ -12,7 +12,7 @@
 - オープンしたハンドルの確実なクローズには `File.with_open` を使用します（`File.Handle` は `Drop` を実装しないため、`use` 束縛では自動クローズされません）。
 - `write_text` と `write_bytes` は既存ファイルを切り詰めてから書き込むため、原子的な置換ではありません。
 - 事前チェック用の `exists` 関数は提供されません（TOCTOU 競合を避けるため、目的の操作を実行して `Result` で分岐します）。
-- 既定の `wasm32` では到達時に `E2000` となり、`--wasm-host wasi` 指定時は WASI preview1 の preopen ディレクトリおよび標準記述子 0〜2 経由で動作します。
+- 既定の `wasm32` では到達時に `E2000` となり、`--wasm-host wasi` 指定時は WASI preview1 の preopen ディレクトリおよび標準ディスクリプタ 0〜2 経由で動作します。
 
 ## ファイル全体の一括読み書きと削除
 
@@ -108,7 +108,7 @@ def main :: unit -> i32 = \() ->
 
 ### `File.with_open` と `use` の違い
 
-`File.Handle` は世代番号付きの不透明な `Copy` 値です。標準ライブラリの型は `Drop` 型クラスを実装せず（また `Drop` 実装型は `IO` の `let!` 継続をまたいで保持できないため）、**`use h = ...` 構文で `File.Handle` を束縛することはできません**（`E1005`）。ハンドルを放置したままスコープを抜けても自動では閉じられず、プロセス終了時まで OS ディスクリプタが保持されます。
+`File.Handle` は世代番号付きのオペークな `Copy` 値です。標準ライブラリの型は `Drop` 型クラスを実装せず（また `Drop` 実装型は `IO` の `let!` 継続をまたいで保持できないため）、**`use h = ...` 構文で `File.Handle` を束縛することはできません**（`E1005`）。ハンドルを放置したままスコープを抜けても自動では閉じられず、プロセス終了時まで OS ディスクリプタが保持されます。
 
 スコープ終了時の確実なクローズには **`File.with_open`** を使用してください。`with_open` はファイルを開いてコールバックの `IO` アクションを実行し、コールバックの結果にかかわらず返却前に必ず `File.close` を実行します（クローズ自体が失敗した場合はその `Os.Error` が外側の `Error` として返されます）。
 
@@ -157,7 +157,7 @@ def main :: unit -> i32 = \() ->
 - `File.read handle count` は最大 `count` バイトを読み取ります。空配列 `[]` は EOF を表し、`count` 未満の非空配列は単発のシステムコールで得られた部分読み取り（EOF とは限らない）を表します。`count < 0` または `count > 2^30`（1 GiB 超）、および `Read` モード以外のハンドルは `InvalidInput` です。
 - `File.write handle data` は `data` の全バイトを書き切るまでシステムコールを繰り返します。ランタイム内にユーザー空間バッファを持たないため、`write` が `Ok ()` を返した時点でデータは OS カーネルへ渡っています。`Read` モードのハンドルへの書き込みは `InvalidInput` です。
 - `File.flush handle` はハンドルが有効なオープン状態であることを確認します（ランタイム側のバッファリングはありません）。
-- `File.close handle` はハンドルを閉じます。OS がクローズ失敗を返した場合でもハンドルは無効化され、閉じたハンドルに対する再度の `read`・`write`・`read_into`・`write_slice`・`flush`・`close` は他の新しいファイルと誤認されることなく確実に `InvalidInput` となります。標準ストリームハンドル（`File.stdin`・`File.stdout`・`File.stderr`）に対して呼んだ場合は記述子を閉じず `InvalidInput` を返します。
+- `File.close handle` はハンドルを閉じます。OS がクローズ失敗を返した場合でもハンドルは無効化され、閉じたハンドルに対する再度の `read`・`write`・`read_into`・`write_slice`・`flush`・`close` は他の新しいファイルと誤認されることなく確実に `InvalidInput` となります。標準ストリームハンドル（`File.stdin`・`File.stdout`・`File.stderr`）に対して呼んだ場合はディスクリプタを閉じず `InvalidInput` を返します。
 
 ### バッファ再利用読み書き（`read_into`・`write_slice`）
 
@@ -166,7 +166,7 @@ def main :: unit -> i32 = \() ->
 - **同期呼び出しである理由**: `IO<'a>` は再利用可能な `Copy` クロージャ `unit -> 'a` を内包するため、`Capture` 規則（`E1005`）により排他スライス `ref mut [ubyte..]` を捕捉できず、クロージャ構築に伴うヒープ確保も生じます。同期直接呼び出しとすることで排他借用の寿命を呼び出し区間内に完結させ、**ヒープ確保 0 回・中間 `memcpy` 0 回**および `@no_alloc` 適合を同時に満たします（`pure def` からの呼び出しは副作用検査により `E1029` で拒否されます）。
 - **`File.read_into handle buffer`**（`own Handle -> ref mut [ubyte..] -> Result<i64, Os.Error>`）: OS の `read`（POSIX）／Win32 `ReadFile`（Windows）／WASI `fd_read` で `buffer` の領域へ直接書き込み、読み取ったバイト数 `0 ..= buffer.length` を `Ok n` で返します。`buffer.length == 0` または $2^{30}$（1 GiB）超過、および読み取り不可ハンドルは `InvalidInput`（`code = 0`）を返すため、`Ok 0` は常に EOF を一意に表します。POSIX・WASI では `EINTR` を自動再試行し、Windows ではパイプ終端の `ERROR_BROKEN_PIPE` を EOF（`Ok 0`）として扱います。
 - **`File.write_slice handle slice`**（`own Handle -> ref [ubyte] -> Result<unit, Os.Error>`）: 借用スライス `slice` の全バイトをコピー・ヒープ確保なしで書き切ります（部分書き込み時はループで継続し、POSIX・WASI では `EINTR` を自動再試行します）。`slice.length == 0` は有効な書き込み可能ハンドルで `Ok ()` を返します（書き込み不可ハンドルは `InvalidInput`）。
-- **POSIX パイプ書込み時の `SIGPIPE` 抑止**: POSIX（macOS・Linux）で読み手が閉じたパイプ等へ書き込む際、ランタイムはプロセス全体の `SIGPIPE` 設定を変更せず、`pthread_sigmask` で書き込み区間のみスレッド局所に `SIGPIPE` をブロックして発生した保留シグナルを消費したうえでマスクを復元し、`EPIPE` に対応する `Result.Error`（`Os.Other`、`code` に `EPIPE`）を返します。既存の `File.write` も同一の書き込みループを共有します。
+- **POSIX パイプ書込み時の `SIGPIPE` 抑止**: POSIX（macOS・Linux）でリーダ側が閉じたパイプ等へ書き込む際、ランタイムはプロセス全体の `SIGPIPE` 設定を変更せず、`pthread_sigmask` で書き込み区間のみスレッド局所に `SIGPIPE` をブロックして発生した保留シグナルを消費したうえでマスクを復元し、`EPIPE` に対応する `Result.Error`（`Os.Other`、`code` に `EPIPE`）を返します。既存の `File.write` も同一の書き込みループを共有します。
 - **`tzroutine` との協調**: `read_into`・`write_slice` はブロッキング I/O フックで囲まれており、パイプや標準入力を待機する `tzroutine` は待機中にワーカー P を手放します。
 
 ```tsuzuri run=total%3D6%20eof%3Dtrue%20empty_err%3Dtrue%20text%3Dabcdef%0Aremoved
@@ -212,12 +212,12 @@ def main :: unit -> i32 = \() ->
 `File.stdin ()`・`File.stdout ()`・`File.stderr ()`（いずれも `own unit -> Handle`）は、プロセスの標準入力・標準出力・標準エラー出力をクロスプラットフォームなバイナリストリームハンドルとして返します。`"/dev/stdin"` のような POSIX 固有パスに依存せず、全 5 ホスト（`darwin-arm64`・`linux-x64`・`linux-arm64`・`win32-x64`・`win32-arm64`）および `--wasm-host wasi` で統一的に動作します。
 
 - **方向と予約ハンドル**: 内部的に負の予約識別子（`-1`・`-2`・`-3`）を用い、通常の `File.open` が発行するハンドルと衝突しません。`stdin` は読み取り専用、`stdout`・`stderr` は書き込み専用であり、逆方向の操作は `InvalidInput` になります。
-- **バイナリ無変換とホスト別の記述子検証**:
+- **バイナリ無変換とホスト別のディスクリプタ検証**:
   - **Windows ネイティブ**: CRT のテキストモード変換（`\r\n` 変換や `0x1A` Ctrl-Z での EOF 打ち切り）を避けるため、Win32 `GetStdHandle` と `ReadFile`・`WriteFile` を直接呼び出します。0 バイト書き込みおよび `flush` 時には `GetFileType` で標準ハンドルの有効性を検証します。
-  - **POSIX（macOS・Linux）**: 標準記述子 `0`・`1`・`2` を直接使用し、0 バイト書き込みおよび `flush` 時には `fcntl(F_GETFD)` で記述子の有効性を検証します。
-  - **WASI（`--wasm-host wasi`）**: 標準記述子 `0`・`1`・`2` を使用し、0 バイトの `write_slice`・`write` および `flush` 時には WASI の `fd_fdstat_get` で記述子の有効性を検証します。
-  - Windows GUI サブシステム等で標準ハンドルが不在（`NULL` / `INVALID_HANDLE_VALUE`）の場合や、POSIX・WASI で標準記述子 0〜2 が閉じている場合は、読み書き・フラッシュ時に `Os.Error` を返します。
-- **`File.close` に対する保護**: 標準ストリームハンドルはプロセス共有資源であるため、`File.close` へ渡された場合は OS の記述子・ハンドルを閉じずに `InvalidInput`（`code = 0`）を返します。直後も標準ストリームおよび `IO.writeln` 等はそのまま利用できます。
+  - **POSIX（macOS・Linux）**: 標準ディスクリプタ `0`・`1`・`2` を直接使用し、0 バイト書き込みおよび `flush` 時には `fcntl(F_GETFD)` でディスクリプタの有効性を検証します。
+  - **WASI（`--wasm-host wasi`）**: 標準ディスクリプタ `0`・`1`・`2` を使用し、0 バイトの `write_slice`・`write` および `flush` 時には WASI の `fd_fdstat_get` でディスクリプタの有効性を検証します。
+  - Windows GUI サブシステム等で標準ハンドルが不在（`NULL` / `INVALID_HANDLE_VALUE`）の場合や、POSIX・WASI で標準ディスクリプタ 0〜2 が閉じている場合は、読み書き・フラッシュ時に `Os.Error` を返します。
+- **`File.close` に対する保護**: 標準ストリームハンドルはプロセス共有資源であるため、`File.close` へ渡された場合は OS のディスクリプタ・ハンドルを閉じずに `InvalidInput`（`code = 0`）を返します。直後も標準ストリームおよび `IO.writeln` 等はそのまま利用できます。
 - **最小権限（`stdio`）**: `File.stdin`・`File.stdout`・`File.stderr` は `stdio` 権限に分類され、`File.read_into`・`File.write_slice` はハンドル取得元の権限に従うため、`fs` 権限なしでバイナリ標準入出力フィルタを構成できます（`File.read`・`File.write`・`File.flush`・`File.close` は `fs` 権限を要します）。
 
 ```tsuzuri run=hello%20stdout%0Aclose_guard%3Dtrue%20stdin_write_err%3Dtrue
