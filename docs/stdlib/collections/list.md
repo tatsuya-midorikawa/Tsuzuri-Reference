@@ -119,7 +119,7 @@ $"lengths={lengths} has_fig={has_fig}"
 | `List.rev` | `Copy<'a> => ref [\|'a\|] -> [\|'a\|]` | 要素順を反転した単一チャンクの新しいリストを返す（組み込み） |
 | `List.permute` | `Copy<'a> => own (i64 -> i64) -> ref [\|'a\|] -> [\|'a\|]` | 添字 `i` の要素を `f i` へ移したリストを返す（全単射でない場合はトラップ） |
 | `List.of_array` | `Copy<'a> => ref ['a] -> [\|'a\|]` | 配列から単一チャンクのリストを生成する |
-| `List.to_array` | `Copy<'a> => ref [\|'a\|] -> ['a]` | リストの全要素を連続メモリの所有配列へ複写する（組み込み） |
+| `List.to_array` | `Copy<'a> => ref [\|'a\|] -> ['a]` | リストの全要素を連続メモリの所有配列へコピーする（組み込み） |
 | `List.of_seq` | `own Seq<'a> -> [\|'a\|]` | `Seq` を消費してリストを生成する（非 `Copy` 要素対応） |
 | `List.to_seq` | `Copy<'a> => ref [\|'a\|] -> Seq<'a>` | 要素のコピーを順次列挙する `Seq` を返す |
 | `List.to_seqr` | `ref [\|'a\|] -> Seq<ref 'a>` | 要素への共有参照を順次列挙する `Seq` を返す |

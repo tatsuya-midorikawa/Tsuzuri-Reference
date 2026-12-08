@@ -102,7 +102,7 @@ $"stopped_early={stopped_early} ran_on_cancel={msg}"
 ## 内部構造と対応ターゲット
 
 - **深いツリーの反復キャンセル**: コンテキストツリーは反復アルゴリズムで子孫を走査してキャンセルするため、10 万段の深い階層であってもコールスタックを溢れさせずに安全にキャンセルできます。
-- **不透明所有ハンドル**: `Context` と `Context.AfterFunc` はともに非 `Copy` の不透明型（直接構築・分解は `E1022`）であり、`Send` かつ `Sync` を満たします（通常の関数値への捕捉は `E1005`）。
+- **オペーク所有ハンドル**: `Context` と `Context.AfterFunc` はともに非 `Copy` のオペーク型（直接構築・分解は `E1022`）であり、`Send` かつ `Sync` を満たします（通常の関数値への捕捉は `E1005`）。
 - **対応ターゲット**: `Context` は `tzroutine` スケジューラのタイマー・チャネル機構上で動作するため、ネイティブ 5 環境および `--wasm-feature jspi` を指定した `wasm32` で動作します（JSPI なしの WebAssembly では `E2000`）。また実行境界の終了時には未発火のデッドラインタイマーや未実行の `after_func` が自動的に停止・解放されます。
 
 ## 引数の順序
@@ -117,7 +117,7 @@ $"stopped_early={stopped_early} ran_on_cancel={msg}"
 
 | 型 | 定義 / 説明 |
 | --- | --- |
-| `Context` | キャンセルとデッドラインを保持する参照カウント付きハンドル（不透明型、`Drop` 実装） |
+| `Context` | キャンセルとデッドラインを保持する参照カウント付きハンドル（オペーク型、`Drop` 実装） |
 | `Context.Error` | `Canceled \| DeadlineExceeded`（`Eq`, `Display` 実装） |
 | `Context.AfterFunc` | `after_func` の登録ハンドル（`Drop` 時に未起動コールバックを自動解除） |
 

@@ -9,7 +9,7 @@
 ## 要点
 
 - ソケット入出力はすべて遅延アクション `IO<Result<'a, Os.Error>>` を返し、[`tzroutine`](../../concurrency/tzroutine.md) 内ではランタイムの netpoller により OS スレッドをブロックせず当該 tzroutine のみを待機させます（旧 `*_async` 関数群は廃止され `E1040` となります）。
-- `Net.TcpStream`・`Net.TcpListener`・`Net.UdpSocket` は世代管理された不透明な `Copy` ハンドルです。自動クローズされないため、`Net.with_connection` などのスコープ関数か明示的な `close*` を使用します。
+- `Net.TcpStream`・`Net.TcpListener`・`Net.UdpSocket` は世代管理されたオペークな `Copy` ハンドルです。自動クローズされないため、`Net.with_connection` などのスコープ関数か明示的な `close*` を使用します。
 - タイムアウトは `Maybe<i64>`（`None` は無期限、`Some ms` は `1..=2_147_483_647` ミリ秒）で呼び出し全体のデッドラインを指定します。
 - `read` と `recv_from` はメモリ枯渇を防ぐため必ず最大受信バイト数（上限 16 MiB）を指定します（「終端まで全量読む」関数はありません）。
 - `Net.resolve` は曖昧な数値表記（`127.1`・8 進・16 進・全角数字など）を OS リゾルバへ渡さず、`parse_ip` と同一の厳密な規則で検証します。
@@ -106,8 +106,8 @@ def main :: unit -> i32 = \() ->
 
 ## タイムアウト・ハンドル管理・エラー分類
 
-- **タイムアウト**: `Maybe.None` は無期限待機、`Maybe.Some ms` は `1..=2_147_483_647` ミリ秒の単調時計デッドラインです。`Some 0` や負数などを渡すとシステムコール発行前に `InvalidInput`（`code == 0`）となります。期限切れ時は `Net.error_kind` が `Net.TimedOut` となり、ソケット自体は引き続き有効に使用できます。
-- **ハンドルの寿命**: ハンドルは `Drop` を実装しないため、`close` / `close_listener` / `close_udp` または `with_*` で明示的に閉じます。閉じたハンドルは無効化され、OS 側で同じファイル記述子番号が別ソケットに再利用された後でも、古いハンドルの操作は確実に `InvalidInput` となります。
+- **タイムアウト**: `Maybe.None` は無期限待機、`Maybe.Some ms` は `1..=2_147_483_647` ミリ秒のモノトニッククロックのデッドラインです。`Some 0` や負数などを渡すとシステムコール発行前に `InvalidInput`（`code == 0`）となります。期限切れ時は `Net.error_kind` が `Net.TimedOut` となり、ソケット自体は引き続き有効に使用できます。
+- **ハンドルの寿命**: ハンドルは `Drop` を実装しないため、`close` / `close_listener` / `close_udp` または `with_*` で明示的に閉じます。閉じたハンドルは無効化され、OS 側で同じファイルディスクリプタ番号が別ソケットに再利用された後でも、古いハンドルの操作は確実に `InvalidInput` となります。
 - **`Net.error_kind`**: `Os.ErrorKind` に含まれないネットワーク固有の失敗原因を `Os.Error.code` から分類します。
 
 | 事象 | `Os.Error.kind` | `Net.error_kind` |

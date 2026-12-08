@@ -110,7 +110,7 @@ test "out-of-bounds access traps with kind 3" =
 | --- | --- | --- |
 | 直接呼び出し | `domain_not_called_directly` | `Domain.run` を関数値として変数に束縛したり高階関数へ渡したりせず、クロージャを伴って直接呼び出すこと |
 | クロージャ形式 | `domain_argument_not_closure` | 引数はその場に記述したラムダ式 `\() -> ...` または `pure def` 関数の名前であること（変数に入ったクロージャは不可） |
-| キャプチャの制限 | `domain_capture_not_plain` | ラムダがキャプチャする値（`ref` を1段剥がした中身を含む）がすべてプレーンデータであること |
+| キャプチャの制限 | `domain_capture_not_plain` | ラムダがキャプチャする値（`ref` を 1 段外した値を含む）がすべてプレーンデータであること |
 | 本体の純粋性 | `domain_body_not_plain` / `domain_body_not_pure` | 本体およびそこから到達するすべての呼び出し（入れ子の `Domain.run` を含む）が `pure def` と同じ純粋性規則を満たすこと |
 | 戻り値の制限 | `domain_result_not_plain` | 戻り値型 `'a` がプレーンデータであること |
 | ターゲット要件 | `domain_target_unsupported` | システムアロケータを用いるネイティブ（macOS / Linux / Windows）ビルドであること（`--emit llvm` は `--trap-mode return` の併用が必要） |

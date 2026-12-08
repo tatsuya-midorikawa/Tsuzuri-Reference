@@ -77,7 +77,7 @@ $"completed={Atomic.load (Arc.get (ref done))} within_bound={peak_val <= 2}"
   - `Semaphore.create capacity` に `capacity < 0` を渡した場合、または `acquire` / `try_acquire` / `release` に `weight < 0` もしくは `weight > capacity` を渡した場合は、`Semaphore weight is negative or larger than its capacity` でトラップします（総容量を超える獲得要求は永久に満たされないため、デッドロックではなく即座にエラーとします）。
   - 現在獲得されている重みの合計を超えて `Semaphore.release` を呼び出した場合は、`Semaphore released more than it acquired` でトラップします。
   - `weight == 0` の獲得・返却は常に待機せず成功します。
-- **ハンドルの所有権**: `Semaphore` は非 `Copy` の不透明ハンドル（直接構築・分解は `E1022`）であり、`Send` かつ `Sync` を満たします。再利用可能な関数値への捕捉は `E1005` となります。
+- **ハンドルの所有権**: `Semaphore` は非 `Copy` のオペークハンドル（直接構築・分解は `E1022`）であり、`Send` かつ `Sync` を満たします。再利用可能な関数値への捕捉は `E1005` となります。
 - **対応ターゲット**: ネイティブ 5 環境、および `--wasm-feature jspi` を指定した `wasm32` で完全動作します。既定の単一スレッド WebAssembly では残余容量がある間の獲得・返却は動作し、`acquire` が待機に入った時点でトラップします。
 
 ## 引数の順序
@@ -90,7 +90,7 @@ $"completed={Atomic.load (Arc.get (ref done))} within_bound={peak_val <= 2}"
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `Semaphore` | 型（不透明ハンドル、非 `Copy`, `Send`, `Sync`, `Drop`） | 参照カウント管理される重み付きセマフォハンドル |
+| `Semaphore` | 型（オペークハンドル、非 `Copy`, `Send`, `Sync`, `Drop`） | 参照カウント管理される重み付きセマフォハンドル |
 | `Semaphore.create` | `i64 -> Semaphore` | 指定した総容量（`0` 以上）を持つセマフォを生成する（負数はトラップ） |
 | `Semaphore.acquire` | `ref Semaphore -> i64 -> unit` | 指定した重みが空くまで待機して獲得する（負数または容量超過はトラップ） |
 | `Semaphore.try_acquire` | `ref Semaphore -> i64 -> bool` | 待機せず獲得を試み、獲得できれば `true`、不足なら `false` を返す |

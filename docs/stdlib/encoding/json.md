@@ -1,6 +1,6 @@
 # Json
 
-`Json` は、RFC 8259 に準拠した厳密な JSON パーサ・決定論的シリアライザ・整形出力、木構造を構築しないストリーミング `Json.Reader` / `Json.Writer`、バイト列をヒープ確保なしで読むプル型パーサ `Json.SliceReader`、および組み込み型クラス `Encode` / `Decode` による Tsuzuri の型との相互変換を提供する opt-in 標準モジュールです。
+`Json` は、RFC 8259 に準拠した厳密な JSON パーサ・決定論的シリアライザ・整形出力、ツリーを構築しないストリーミング `Json.Reader` / `Json.Writer`、バイト列をヒープ確保なしで読むプル型パーサ `Json.SliceReader`、および組み込み型クラス `Encode` / `Decode` による Tsuzuri の型との相互変換を提供する opt-in 標準モジュールです。
 
 ソースコード中に `Json`・`Encode`・`Decode` のいずれかの識別子が現れたときのみ読み込まれます。opt-in モジュールであるため、型や共用体ケースは常に `Json.Value`・`Json.Null`・`Json.Object`・`Json.Syntax` のようにモジュール名を前置して記述します（無修飾の `Null` などは解決されず `E1002` / `E1004` となります）。パッケージ権限は不要であり、ネイティブと WebAssembly の全ターゲットで同一のバイト列を生成します。
 
@@ -10,7 +10,7 @@
 - JSON の数値は元の字句を保持する `Json.Numeral` で表現されるため、$2^{53}$ を超える整数や高精度 10 進数も精度落ちなく往復します。
 - `deriving (Encode, Decode)` と `@json "name"` 属性により、レコード・共用体・匿名共用体 `(A | B)`・標準コレクションをボイラープレートなしで相互変換できます。
 - `Json.to_utf8string_pretty` / `Json.serialize_pretty` は `JSON.stringify(value, null, indent)` 互換のインデント出力を生成します。
-- `Json.Reader`（プル型パーサ）と `Json.Writer`（逐次出力器）を使うと、`Json.Value` の木を確保せずにストリーム処理できます。
+- `Json.Reader`（プル型パーサ）と `Json.Writer`（逐次ライタ／シリアライザ）を使うと、`Json.Value` ツリーを確保せずにストリーム処理できます。
 - `Json.SliceReader`（`Json.slice_reader`・`Json.next_token`・`Json.skip_value`）は、受信バッファなどの `ref [ubyte]` を `utf8string` へ複製せずに直接読み、状態を `ref mut` でインプレースに更新して、ヒープを一切確保しません。
 
 ## データモデル（`Json.Value` と `Json.Numeral`）
@@ -161,10 +161,10 @@ def main :: unit -> i32 = \() ->
 
 ## ストリーミング処理（`Json.Reader` と `Json.Writer`）
 
-巨大な JSON から一部のフィールドだけを抽出する場合や、`Json.Value` の木を構築せずに出力したい場合は、`Json.Reader` と `Json.Writer` を使用します。
+巨大な JSON から一部のフィールドだけを抽出する場合や、`Json.Value` ツリーを構築せずに出力したい場合は、`Json.Reader` と `Json.Writer` を使用します。
 
 - **プル型パーサ `Json.Reader`**: `Json.reader text` で初期化し、`Json.next text reader` で `(Json.Event * Json.Reader)` を 1 トークンずつ進めます。文字列と数値は入力スライス範囲を表す `Json.Lexeme { start, finish, escaped }` として返るため不要なアロケーションが発生しません。エスケープを含まないキーの照合は `Json.token_matches` でゼロアロケーションのまま比較でき、文字列化が必要な箇所だけ `Json.token_text` や `Json.token_numeral` を呼びます。
-- **逐次出力器 `Json.Writer`**: `Json.writer ()` で開始し、`open_object`・`write_key`・`write_*`・`close_object` などを連鎖させて最後に `Json.finish` で `utf8string` を取り出します。カンマやコロンは自動挿入され、対応しない閉じ括弧やキーなしオブジェクト値などの順序違反は `Syntax`、未完結での `finish` は `UnexpectedEnd`、129 段目の開始は `TooDeep` として検出されます。
+- **逐次ライタ（シリアライザ） `Json.Writer`**: `Json.writer ()` で開始し、`open_object`・`write_key`・`write_*`・`close_object` などを連鎖させて最後に `Json.finish` で `utf8string` を取り出します。カンマやコロンは自動挿入され、対応しない閉じ括弧やキーなしオブジェクト値などの順序違反は `Syntax`、未完結での `finish` は `UnexpectedEnd`、129 段目の開始は `TooDeep` として検出されます。
 
 ```tsuzuri run=ids=2%20sum=6%20|%20{"name":"app","flags":[true,null]}
 def main :: unit -> i32 = \() ->
@@ -216,7 +216,7 @@ def main :: unit -> i32 = \() ->
 
 HTTP のリクエスト本体やソケットの受信バッファのように `ref [ubyte]` をすでに取得済みの場合は、`utf8string` へ複製せずに `Json.SliceReader` で直接読めます。
 
-- `Json.slice_reader input` で開始し（64 MiB 超は `TooLarge`）、`Json.next_token input (ref mut reader)` が次の `Json.Event` を返し、状態をインプレースで更新します。状態は位置・入れ子の段数・128 段分の object／配列の別（2 個の `i64u` のビット列）だけを持つ不透明な Copy の値で、ヒープを一切確保しません。`let saved = reader` で保存しておけば、後でその位置から再開できます。
+- `Json.slice_reader input` で開始し（64 MiB 超は `TooLarge`）、`Json.next_token input (ref mut reader)` が次の `Json.Event` を返し、状態をインプレースで更新します。状態は位置・入れ子の段数・128 段分の object／配列の別（2 個の `i64u` のビット列）だけを持つオペークな `Copy` 値で、ヒープを一切確保しません。`let saved = reader` で保存しておけば、後でその位置から再開できます。
 - トークンは `Json.Reader` と同じ `Json.Event` / `Json.Lexeme` です。エスケープを含まない文字列（`escaped == false`）と数値は、`ref input[token.start ..< token.finish]` で入力をそのまま借用できます。
 - `Json.token_equals expected input token` はエスケープを解いた文字列トークンを UTF-8 の期待値と複製せずに比較し（真になるのは入力の `start - 1` から `finish` までが正しい文字列リテラルのときだけで、数値トークンや閉じ引用符の手前で切れた範囲は偽です。エスケープの有無はトークンの `escaped` ではなく入力から判定します）、`Json.unescape_into input token (ref mut buffer)` はエスケープを解いた UTF-8 を `Vec<ubyte>` の末尾に追加します（容量が足りれば確保なし。UTF-8 で表せない孤立サロゲートのエスケープは `LoneSurrogate`）。
 - `Json.skip_value input (ref mut reader)` は次の値を、配列・オブジェクトなら対応する閉じ括弧まで、確保なしでスキップします（未知のフィールドの値を破棄する用途）。値以外が続く位置（キー、閉じ括弧、入力の終わり）では、そのトークンを 1 つ読みます。
@@ -288,7 +288,7 @@ Decode<'a> { decode :: ref Json.Value -> Result<'a, Json.Error> }
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Json.parse` | `ref utf8string -> Result<Json.Value, Json.Error>` | RFC 8259 JSON テキストを解析（最大 64 MiB・128 段） |
-| `Json.to_utf8string` | `ref Json.Value -> utf8string` | 空白なしの決定論的 JSON テキストへ直列化 |
+| `Json.to_utf8string` | `ref Json.Value -> utf8string` | 空白なしの決定論的 JSON テキストへシリアライズ |
 | `Json.to_utf8string_pretty` | `own i64 -> ref Json.Value -> utf8string` | 1 段あたり `indent`（最大 10）空白で整形出力 |
 | `Json.numeral` | `ref utf8string -> Maybe<Json.Numeral>` | JSON 数値文法を満たす字句を検証・複製して `Numeral` を構築 |
 | `Json.to_i64` | `ref Json.Numeral -> Result<i64, Json.Error>` | 整数字句を `i64` へ変換 |
@@ -308,7 +308,7 @@ Decode<'a> { decode :: ref Json.Value -> Result<'a, Json.Error> }
 | `Json.token_text` | `ref utf8string -> ref Json.Lexeme -> Result<string, Json.Error>` | `KeyToken` / `TextToken` のエスケープを展開して `string` を取得 |
 | `Json.token_matches` | `ref string -> ref utf8string -> ref Json.Lexeme -> bool` | 文字列トークンが指定文字列と一致するか判定（非エスケープ時は確保なし） |
 | `Json.token_numeral` | `ref utf8string -> ref Json.Lexeme -> Result<Json.Numeral, Json.Error>` | `NumberToken` から `Numeral` を取得 |
-| `Json.writer` | `own unit -> Json.Writer` | 空の逐次 JSON 出力器を作成 |
+| `Json.writer` | `own unit -> Json.Writer` | 空の逐次 JSON ライタを作成 |
 | `Json.open_object` | `own Json.Writer -> Result<Json.Writer, Json.Error>` | オブジェクト `{` を開始 |
 | `Json.close_object` | `own Json.Writer -> Result<Json.Writer, Json.Error>` | 内側のオブジェクト `}` を終了 |
 | `Json.open_array` | `own Json.Writer -> Result<Json.Writer, Json.Error>` | 配列 `[` を開始 |

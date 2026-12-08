@@ -16,7 +16,7 @@ union ErrorKind = NotFound | PermissionDenied | AlreadyExists | InvalidInput | I
 record Error { kind: ErrorKind, code: i32 }
 ```
 
-`Error` レコードは不透明ではないため、`error.kind` や `error.code` を直接読み取れるほか、テスト用などに `Os.Error { kind: Os.NotFound, code: 2i32 }` を直接構築することも可能です。`ErrorKind` へのケース追加は既存の網羅的 `match` を壊すため、メジャーエディションの境界以外では追加されません。
+`Error` レコードはオペークではないため、`error.kind` や `error.code` を直接読み取れるほか、テスト用などに `Os.Error { kind: Os.NotFound, code: 2i32 }` を直接構築することも可能です。`ErrorKind` へのケース追加は既存の網羅的 `match` を壊すため、メジャーエディションの境界以外では追加されません。
 
 ```tsuzuri run=not%20found%20(os%20error%202)%0Ainvalid%20encoding%0A6%0Ainvalid%20encoding%0Ainvalid%20encoding%0A8%0Aa,b%0Aalready%20exists%20(os%20error%2017)
 def main :: unit -> i32 = \() ->

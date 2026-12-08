@@ -7,7 +7,7 @@
 ## 要点
 
 - `save_*` および `load_*` は [`File`](../sys/file.md) のバイナリ読み書きと `TensorCodec` を組み合わせた遅延 `IO` アクションを返します。`save_npy` が出力するファイルは NumPy の `np.save` とバイト単位で同一であり、`np.load` からそのまま読み込めます。
-- `open_mmap_npy` や `open_mmap_safetensors` はファイルを OS の仮想アドレス空間へ読み取り専用でマッピングし、`TensorIO.view` によってデータ複製なしの `Tensor.View` を貸し出します（OS は実際にアクセスされたページのみをオンデマンドに読み込みます）。
+- `open_mmap_npy` や `open_mmap_safetensors` はファイルを OS の仮想アドレス空間へ読み取り専用でマッピングし、`TensorIO.view` によってデータ複製なしの `Tensor.View` を借用できます（OS は実際にアクセスされたページのみをオンデマンドに読み込みます）。
 - `MappedTensor` は `Drop` 実装を持つ非 `Copy` 所有ハンドルであり、スコープ終了時に 1 回だけマッピングを解除します。`TensorIO.view` が返すビューはリージョンによって `MappedTensor` の生存期間に紐づけられるため、アンマップ後のダングリング参照はコンパイル時に `E1013` / `E1014` で静的に阻止されます。
 - 失敗はすべて `union TensorIO.Error = Io of Os.Error | Codec of TensorCodec.Error | Unmappable of string`（`Display` 実装）として返されます。
 - WebAssembly 環境にはファイルマッピング機構がないため、`--wasm-host wasi` では通常の `save_*` / `load_*` が動作し、`open_mmap_*` は `Io` エラーを返します（ホスト import なしの既定 `wasm32` では `File` と同様に `E2000` となります）。

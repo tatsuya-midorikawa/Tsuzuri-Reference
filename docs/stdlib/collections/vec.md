@@ -72,7 +72,7 @@ $"cap5={cap5} ensured={ensured} exact={exact} trimmed={Vec.capacity v}"
 
 ### スライス・要素の借用ビューと一括追記
 
-`Vec` の初期化済みの要素 `[0, length)` は、複製せずにスライスとして貸せます。`Vec.as_slice (ref v)` は共有スライス `ref ['a]` を、`Vec.as_mut_slice (ref mut v)` は排他スライス `ref mut ['a..]` を返し、[Array](./array.md) の関数（`Array.sum`、`Array.sort_in_place`、`Array.write`、`Array.fill` など）や [SIMD](../numeric/simd.md) の `Simd.load`・`Simd.store` へそのまま渡せます。`as_mut_slice` は長さも容量も変えません。`Vec.at_mut index (ref mut v)` は 1 要素への排他参照 `ref mut 'a` を返し（範囲外は `Vec.at` と同じくトラップ）、`deref` で書き換えるほか、入れ子の `Vec` をその場で伸ばせます。
+`Vec` の初期化済みの要素 `[0, length)` は、複製せずにスライスとして借用できます。`Vec.as_slice (ref v)` は共有スライス `ref ['a]` を、`Vec.as_mut_slice (ref mut v)` は排他スライス `ref mut ['a..]` を返し、[Array](./array.md) の関数（`Array.sum`、`Array.sort_in_place`、`Array.write`、`Array.fill` など）や [SIMD](../numeric/simd.md) の `Simd.load`・`Simd.store` へそのまま渡せます。`as_mut_slice` は長さも容量も変えません。`Vec.at_mut index (ref mut v)` は 1 要素への排他参照 `ref mut 'a` を返し（範囲外は `Vec.at` と同じくトラップ）、`deref` で書き換えるほか、入れ子の `Vec` をその場で伸ばせます。
 
 `Vec.extend_slice items (ref mut v)` は、スライス `items: ref ['a]`（`Copy<'a>`）の要素を `v` の末尾へその場で複製します。容量は `add_range` と同じ規則で増え、clone の要らない要素（数値と、それだけからなるレコード・タプルなど）は容量の確保の後の `memcpy` 1 回で複製されます。`add_range` と `insert_range` も一時配列を作らずにスライスから直接複製します。容量が足りていて、要素の複製が確保を伴わない（clone の要らない要素の）ときは、ヒープを 1 回も確保しません。配列などを含む `Copy` 要素は、要素ごとの複製（clone）が新しいバッファを確保します。
 
@@ -101,7 +101,7 @@ Vec.extend_slice (Vec.as_slice (ref v)) (ref mut v) // E1014: 自身のスライ
 s.length
 ```
 
-要素が借用を持つとき（`Vec<ref i64>` など）、`extend_slice`・`add_range`・`insert_range` はスライスの要素が持つ借用を `v` の持ち主へ残し、スライス自体の借用は呼び出しで終わります。`at_mut` の参照を通した書き込みも `v` への格納として追跡されるので、局所変数への参照をこれらで外側の `Vec` へ入れて関数やブロックを抜けるコードは `E1013` です。
+要素が借用を持つとき（`Vec<ref i64>` など）、`extend_slice`・`add_range`・`insert_range` はスライスの要素が持つ借用を `v` のオーナー（所有者）へ残し、スライス自体の借用は呼び出しで終わります。`at_mut` の参照を通した書き込みも `v` への格納として追跡されるので、局所変数への参照をこれらで外側の `Vec` へ入れて関数やブロックを抜けるコードは `E1013` です。
 
 ### 自身の範囲の追記（`extend_from_within`）
 
@@ -127,7 +127,7 @@ $"doubled={Vec.to_array v} bytes={Vec.to_array out} capacity={capacity}"
 - 範囲は要素の内側に限られます（`0 <= start`・`0 <= count`・`start + count <= length`）。範囲外なら、どの要素も容量も変えずにトラップします（`index out of bounds`）。検査は和を作らず符号なしの比較で行うので、負の値や `i64` の最大値付近の値が折り返しで範囲内に見えることはありません。`count` が `0` なら（`start == length` も含め）何もしません。
 - 複製元 `[start, start + count)` と複製先 `[length, length + count)` は重複しません。複製元が末尾を越える LZ77 の一致（長さが距離より長い）は、上の例のように最大で距離の個数ずつ繰り返して呼びます。
 - 容量は `add_range`・`extend_slice` と同じ規則で拡張されます。複製は容量の拡張後のバッファから読むので、再確保で移動する前の（解放された）バッファを読むことはありません。clone の要らない要素は `memcpy` 1 回で、容量が十分ならヒープを 1 回も確保しません。
-- 要素が借用を持つとき（`Vec<ref i64>` など）、複製は同じ参照を追加するだけなので、`v` の持ち主が持つ借用の集合は変わりません。
+- 要素が借用を持つとき（`Vec<ref i64>` など）、複製は同じ参照を追加するだけなので、`v` のオーナーが持つ借用の集合は変わりません。
 
 ### 削除操作と `pop`
 
@@ -166,7 +166,7 @@ $"found={found} missing={missing} inserted={Vec.to_array nums}"
 | 範囲削除 | `Vec.remove_range index count v` | `list.RemoveRange(index, count)` |
 | 範囲探索 | `Vec.index_of_range item index count v` | `list.IndexOf(item, index, count)` |
 | 範囲ソート | `Vec.sort_range_with index count cmp v` | `list.Sort(index, count, comparer)` |
-| 配列への複写 | `Vec.copy_to_range src_idx dst dst_idx count v` | `list.CopyTo(index, array, arrayIndex, count)` |
+| 配列へのコピー | `Vec.copy_to_range src_idx dst dst_idx count v` | `list.CopyTo(index, array, arrayIndex, count)` |
 | スライスの追記 | `Vec.extend_slice items (ref mut v)` | `list.AddRange(span)`（`CollectionExtensions`） |
 | 要素の排他参照 | `Vec.at_mut index (ref mut v)` | `ref CollectionsMarshal.AsSpan(list)[index]` |
 | 自身の範囲の追記 | `Vec.extend_from_within start count (ref mut v)` | `list.AddRange(list.GetRange(index, count))` |
@@ -206,8 +206,8 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.at` | `i64 -> ref Vec<'a> -> ref 'a` | 指定位置の要素への共有参照を返す（範囲外はトラップ、組み込み） |
 | `Vec.get` | `Copy<'a> => i64 -> ref Vec<'a> -> Maybe<'a>` | 指定位置の要素を `Some` で返す（範囲外は `None`、組み込み） |
 | `Vec.iter` | `ref Vec<'a> -> Seq<ref 'a>` | 要素への共有参照を昇順に列挙する `Seq` を返す |
-| `Vec.as_slice` | `ref Vec<'a> -> ref ['a]` | 初期化済みの要素を共有スライスとして複製なしで貸す |
-| `Vec.as_mut_slice` | `ref mut Vec<'a> -> ref mut ['a..]` | 初期化済みの要素を排他スライスとして複製なしで貸す（長さ・容量は不変） |
+| `Vec.as_slice` | `ref Vec<'a> -> ref ['a]` | 初期化済みの要素を共有スライスとして複製なしで借用する |
+| `Vec.as_mut_slice` | `ref mut Vec<'a> -> ref mut ['a..]` | 初期化済みの要素を排他スライスとして複製なしで借用する（長さ・容量は不変） |
 | `Vec.at_mut` | `own i64 -> ref mut Vec<'a> -> ref mut 'a` | 指定位置の要素への排他参照を返す（範囲外はトラップ） |
 
 ### 容量制御
@@ -230,8 +230,8 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.push_owned` | `'a -> Vec<'a> -> Vec<'a>` | 全エディション共通で所有 `Vec` を消費し末尾追加後の `Vec` を返す |
 | `Vec.add` | `own 'a -> own Vec<'a> -> Vec<'a>` | 末尾に1要素を追加した `Vec` を返す（`push_owned` と同一契約） |
 | `Vec.add_range` | `Copy<'a> => ref ['a] -> own Vec<'a> -> Vec<'a>` | 配列の全要素を一時配列なしで複製して末尾へ追加する |
-| `Vec.extend_slice` | `Copy<'a> => ref ['a] -> ref mut Vec<'a> -> unit` | スライスの全要素を排他借用した `Vec` の末尾へその場で複製する（平たい要素は `memcpy` 1 回） |
-| `Vec.extend_from_within` | `Copy<'a> => own i64 -> own i64 -> ref mut Vec<'a> -> unit` | 同じ `Vec` の `start` から `count` 個を末尾へその場で複製する（範囲外はトラップ、平たい要素は `memcpy` 1 回） |
+| `Vec.extend_slice` | `Copy<'a> => ref ['a] -> ref mut Vec<'a> -> unit` | スライスの全要素を排他借用した `Vec` の末尾へその場で複製する（フラット要素は `memcpy` 1 回） |
+| `Vec.extend_from_within` | `Copy<'a> => own i64 -> own i64 -> ref mut Vec<'a> -> unit` | 同じ `Vec` の `start` から `count` 個を末尾へその場で複製する（範囲外はトラップ、フラット要素は `memcpy` 1 回） |
 | `Vec.add_range_seq` | `own Seq<'a> -> own Vec<'a> -> Vec<'a>` | `Seq` の全要素を末尾へ追加する（非 `Copy` 対応） |
 | `Vec.append` | `own Vec<'a> -> own Vec<'a> -> Vec<'a>` | 第1引数の `Vec` の全要素を第2引数の `Vec` の末尾へムーブ連結する |
 | `Vec.insert` | `own i64 -> own 'a -> own Vec<'a> -> Vec<'a>` | 指定位置（`0 ..= length`）に1要素を挿入する |
@@ -265,7 +265,7 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.binary_search_withr` | `ref 'a -> own (ref 'a -> ref 'a -> i64) -> ref Vec<'a> -> i64` | 共有参照の比較関数を用いた二分探索 |
 | `Vec.binary_search_range` | `Copy<'a> => own i64 -> own i64 -> own 'a -> own ('a -> 'a -> i64) -> ref Vec<'a> -> i64` | `index` から `count` 個の範囲に対する比較関数付き二分探索 |
 
-### 線形探索・述語判定・走査・範囲複写
+### 線形探索・述語判定・走査・範囲コピー
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -302,9 +302,9 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.convert_allr` | `own (ref 'a -> 'b) -> ref Vec<'a> -> Vec<'b>` | 各要素の共有参照を変換した新しい `Vec` を返す |
 | `Vec.get_range` | `Copy<'a> => own i64 -> own i64 -> ref Vec<'a> -> Vec<'a>` | `index` から `count` 個の部分範囲を複製した `Vec` を返す |
 | `Vec.slice` | `Copy<'a> => own i64 -> own i64 -> ref Vec<'a> -> Vec<'a>` | `Vec.get_range` と同一 |
-| `Vec.copy_to` | `Copy<'a> => ref mut ['a..] -> ref Vec<'a> -> unit` | 排他スライスの先頭へ全要素を複写する（容量不足はトラップ） |
-| `Vec.copy_to_at` | `Copy<'a> => ref mut ['a..] -> own i64 -> ref Vec<'a> -> unit` | 排他スライスの指定位置から全要素を複写する |
-| `Vec.copy_to_range` | `Copy<'a> => own i64 -> ref mut ['a..] -> own i64 -> own i64 -> ref Vec<'a> -> unit` | `Vec` の `src_idx` から `count` 個を排他スライスの `dst_idx` へ複写する |
+| `Vec.copy_to` | `Copy<'a> => ref mut ['a..] -> ref Vec<'a> -> unit` | 排他スライスの先頭へ全要素をコピーする（容量不足はトラップ） |
+| `Vec.copy_to_at` | `Copy<'a> => ref mut ['a..] -> own i64 -> ref Vec<'a> -> unit` | 排他スライスの指定位置から全要素をコピーする |
+| `Vec.copy_to_range` | `Copy<'a> => own i64 -> ref mut ['a..] -> own i64 -> own i64 -> ref Vec<'a> -> unit` | `Vec` の `src_idx` から `count` 個を排他スライスの `dst_idx` へコピーする |
 
 ## 計算量
 

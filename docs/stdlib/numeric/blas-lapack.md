@@ -10,7 +10,7 @@
 - **ライブラリは利用者がリンクする**: ツールチェーンはライブラリを同梱しません。リンクしないまま関数に到達するプログラムは、リンクエラー `E2002` で失敗します。
 - **ネイティブ専用**: WebAssembly では、到達した呼び出しが `E1008`（`abi_native_only`）になります。
 - **依存は呼んだプログラムだけ**: `Blas`・`Lapack` の関数に到達しないプログラムは、モジュール名を書いていても、生成コードとリンクに外部ライブラリの依存を持ちません。
-- **丸めはライブラリのもの**: FMA、和の順序、スレッド数がライブラリと機械で変わるため、`Linalg` の結果とも、実行ごとにも、ビットが一致するとは限りません。
+- **丸めはライブラリのもの**: FMA、和の順序、スレッド数がライブラリやマシン環境によって変わるため、`Linalg` の結果とも、実行ごとにも、ビットが一致するとは限りません。
 - **失敗は `Result`**: 形・階数・特異行列などの失敗は、トラップではなく `Result<_, Blas.Error>`・`Result<_, Lapack.Error>` で返ります。
 
 ## ライブラリのリンク
@@ -70,9 +70,9 @@ match Lapack.solve (ref va) (ref vb) with
 | `Blas.matmul_complex` | `ref Tensor.View<Complex<f64>> -> ref Tensor.View<Complex<f64>> -> Result<Tensor<Complex<f64>>, Blas.Error>` | `cblas_zgemm` |
 | `Blas.matmul_complex_f32` | `ref Tensor.View<Complex<f32>> -> ref Tensor.View<Complex<f32>> -> Result<Tensor<Complex<f32>>, Blas.Error>` | `cblas_cgemm` |
 
-### 被演算子の形
+### オペランドの形状
 
-被演算子は、ベクトル（1 軸）か行列（2 軸）です。結果の形は、`Linalg.matmul` のベクトルと行列の場合と同じです。
+オペランドは、ベクトル（1 軸）か行列（2 軸）です。結果の形状は、`Linalg.matmul` のベクトルと行列の場合と同じです。
 
 | 左 | 右 | 結果 |
 | --- | --- | --- |
@@ -85,16 +85,16 @@ match Lapack.solve (ref va) (ref vb) with
 - 内側の長さが合わないと `Blas.Error.ShapeMismatch (left, right)` です。
 - 要素のない積（どれかの長さが 0）は、ライブラリを呼ばずに 0 のテンソルを返します。
 
-### コピーなしで渡る窓
+### コピーなしで渡るビュー
 
-次の窓は、要素を写さずにライブラリへ渡ります。行列積の入力のコピーは発生しません（結果の `Tensor` は新しく確保します）。
+次のビューは、要素をコピーせずにライブラリへ渡ります。行列積の入力のコピーは発生しません（結果の `Tensor` は新しく確保します）。
 
 - 所有する `Tensor` の `Tensor.view`
 - その転置 `Tensor.transpose`（BLAS の転置フラグを使います）
 - それらの、先頭の列からの列の範囲（`Tensor.narrow 1 0 count`。BLAS の先頭次元 `lda` を使います）
 - 等間隔のベクトル（左なら行、右なら列として、間隔を `lda` に使います）
 
-条件は「窓がバッファの先頭の要素から始まり、行優先の行列（列が隣り合い、行の間隔が列数以上）か、その転置である」ことです。それ以外の窓（先頭がバッファの途中にある、ストライドが負か 0、列方向に飛ぶ）は、先に行優先の行列へ複写してから渡します。どちらの経路でも結果は同じです。
+条件は「ビューがバッファの先頭要素から始まり、行優先の行列（列が連続し、行ストライドが列数以上）か、その転置である」ことです。それ以外のビュー（先頭がバッファの途中にある、ストライドが負か 0、列方向に非連続）は、先に行優先の行列へコピーしてから渡します。どちらの経路でも結果は同じです。
 
 ## `Lapack` の関数（全 5 関数）
 
@@ -107,10 +107,10 @@ match Lapack.solve (ref va) (ref vb) with
 | `Lapack.eigh` | `ref Tensor.View<f64> -> Result<(Tensor<f64> * Tensor<f64>), Lapack.Error>` | `dsyevd`（分割統治法） |
 
 - **`solve`**: `coefficients` は `[n, n]` の行列です。右辺が `[n]` なら結果も `[n]`、`[n, k]` なら結果も `[n, k]` です。特異行列は `Lapack.Error.SingularMatrix` です。
-- **`cholesky`**: 対称正定値行列 $A$ に対して、$A = L L^{\mathsf T}$ を満たす下三角行列 $L$（対角より上は 0）を返します。被演算子の下三角だけを読みます。正定値でない行列は `Lapack.Error.NotPositiveDefinite` です。
+- **`cholesky`**: 対称正定値行列 $A$ に対して、$A = L L^{\mathsf T}$ を満たす下三角行列 $L$（対角より上は 0）を返します。オペランドの下三角だけを読みます。正定値でない行列は `Lapack.Error.NotPositiveDefinite` です。
 - **`svd`**: `[m, n]` の行列 $A = U \operatorname{diag}(S) V^{\mathsf T}$ の `(U, S, Vt)` を返します。$k = \min(m, n)$ として、`U` は `[m, k]`、`S` は降順の `[k]`、`Vt` は `[k, n]` です。**`svd_full`** は、正方の直交行列 `U [m, m]` と `Vt [n, n]` を返します。
-- **`eigh`**: 対称行列の `(W, V)` を返します。`W [n]` は昇順の固有値、`V [n, n]` は列が正規直交の固有ベクトルで、$A V = V \operatorname{diag}(W)$ を満たします。被演算子の下三角だけを読みます。
-- 行列は 2 軸で、バッチはありません。LAPACK は列優先の配列を上書きするので、被演算子は必ず複写されます（計算量 $O(n^3)$ に対して $O(n^2)$ の複写です）。
+- **`eigh`**: 対称行列の `(W, V)` を返します。`W [n]` は昇順の固有値、`V [n, n]` は列が正規直交の固有ベクトルで、$A V = V \operatorname{diag}(W)$ を満たします。オペランドの下三角だけを読みます。
+- 行列は 2 軸で、バッチはありません。LAPACK は列優先の配列を上書きするので、オペランドは必ずコピーされます（計算量 $O(n^3)$ に対して $O(n^2)$ のコピーです）。
 - 特異ベクトルと固有ベクトルの符号はライブラリのもので、`Linalg.svd`・`Linalg.eigh` と違うことがあります。
 
 ```tsuzuri
@@ -127,8 +127,8 @@ match Lapack.eigh (ref va) with
 
 | ケース | モジュール | 条件 |
 | --- | --- | --- |
-| `ShapeMismatch ([i64] * [i64])` | `Blas`・`Lapack` | 被演算子の形が合わない |
-| `InvalidRank i64` | `Blas`・`Lapack` | 被演算子の軸の数が、関数の取る数でない |
+| `ShapeMismatch ([i64] * [i64])` | `Blas`・`Lapack` | オペランドの形状が合わない |
+| `InvalidRank i64` | `Blas`・`Lapack` | オペランドの軸数が、関数の想定する軸数と一致しない |
 | `DimensionTooLarge i64` | `Blas`・`Lapack` | 軸の長さ（`Lapack` では作業領域の大きさも）が 2147483647 を超える |
 | `NotSquare [i64]` | `Lapack` | 正方行列が必要な関数に、正方でない行列を渡した |
 | `SingularMatrix` | `Lapack` | `solve` の係数行列が特異 |

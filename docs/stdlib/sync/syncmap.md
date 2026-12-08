@@ -77,7 +77,7 @@ $"host_len={host_len} entries={SyncMap.length map_ref} char_sum={Atomic.load (re
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `SyncMap<'k, 'v>` | 型（不透明レコード、非 `Copy`） | `RwMutex<HashMap<'k, 'v>>` による並行ハッシュマップ |
+| `SyncMap<'k, 'v>` | 型（オペークレコード、非 `Copy`） | `RwMutex<HashMap<'k, 'v>>` による並行ハッシュマップ |
 | `SyncMap.create` | `(Send<'k>, Send<'v>) => own unit -> SyncMap<'k, 'v>` | 空の `SyncMap` を生成する |
 | `SyncMap.load` | `(Hash<'k>, Eq<'k>, Copy<'v>, Send<'v>) => ref SyncMap<'k, 'v> -> ref 'k -> Maybe<'v>` | キーに対応する値をコピーして `Some` で返す（未登録なら `None`） |
 | `SyncMap.with_value` | `(Hash<'k>, Eq<'k>, Send<'b>) => ref SyncMap<'k, 'v> -> ref 'k -> own (ref 'v -> 'b) -> Maybe<'b>` | 読み取りロック下で値への共有借用をコールバックへ渡し、結果を `Some` で返す |

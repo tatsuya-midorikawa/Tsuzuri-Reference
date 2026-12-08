@@ -7,11 +7,11 @@
 ## 要点
 
 - 型は `[T]`（別名 `Array<T>`）です。コンパイル時定数長のインライン固定長配列 `[T; N]` とは別の型であり、`Array` という識別子は予約されています（再定義は `E1001`）。
-- F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新（同じ配列の中の複写 `copy_within` を含む）・高精度浮動小数点集計・キャッシュの先読みのヒントを備えています（`std/Array.tz` 公開156関数およびコンパイラ組み込み関数）。
+- F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新（同じ配列内のコピー `copy_within` を含む）・高精度浮動小数点集計・キャッシュプリフェッチのヒントを備えています（`std/Array.tz` 公開156関数およびコンパイラ組み込み関数）。
 - すべての関数で**操作対象の配列が最後の引数**に統一されているため、`xs |> Array.filter p |> Array.map f` や `Array.sort >> Array.rev` のように自在に合成できます。
 - Edition 2028 では、半開区間スライス `ref xs[a..<b]`、閉区間スライス `ref xs[a..=b]`（および `ref xs[a..b]`）、開境界 `<..` / `<..<`、末尾相対インデックス `^k`（`^0` が末尾要素）をサポートします。
 - Edition 2027 以降では、`map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` のコールバックは要素の読み取りビューを受け取るため、非 `Copy` 型の要素もそのまま処理できます。
-- ゼロ初期化・同一バイト初期化の配列生成は `@tz.calloc`・`@llvm.memset` へ直接下降し、非再帰・非エスケープかつ定数長でヘッダ込み 1 KiB 以下の配列生成はスタック `alloca` へ自動昇格されます。また同期高階操作へ直接渡された非エスケープラムダは直接展開・捕捉環境スタック化されます。
+- ゼロ初期化・同一バイト初期化の配列生成は `@tz.calloc`・`@llvm.memset` へ直接ローワリングされ、非再帰・非エスケープかつ定数長でヘッダ込み 1 KiB 以下の配列生成はスタック `alloca` へ自動昇格されます。また同期高階操作へ直接渡された非エスケープラムダは直接展開・捕捉環境スタック化されます。
 - 境界外アクセス、空配列に対する先頭・最小値取得、2配列間の長さ不一致などは例外ではなく即座にトラップします。失敗を値として扱う場合は `try_` 接頭辞付きの関数（`Maybe` を返す）を使用します。
 
 ## 標準コレクションの選択指針
@@ -56,13 +56,13 @@ $"sum={Array.sum triple + Array.sum generated}"
 
 束縛名・レコードフィールド・参照外しなどの場所表現を持つ `[T; N]` は、`ref [T]` を受け取る関数へ `Array.sum triple` のように直接渡して共有スライスへ暗黙変換できます（`ref triple` と書くと `ref [T; N]` 型になるため `ref` は付けません）。なお `[T; N]` に対して直接の `for x in triple`、排他スライス取得、パターン分解を行うことはできません（添字ループ `for i in 0 ..< triple.length` を使用します）。
 
-### 配列生成の最適化（`@calloc`／`@llvm.memset` 下降とスタック `alloca` 自動昇格）
+### 配列生成の最適化（`@calloc`／`@llvm.memset` ローワリングとスタック `alloca` 自動昇格）
 
 配列生成では、観測可能な値・評価順序・トラップ・`Drop` 順序を一切変えずに以下の 2 種類の最適化が適用されます。
 
-- **ゼロ初期化・同一バイト初期化配列の `@calloc` / `@llvm.memset` 直接下降**:
+- **ゼロ初期化・同一バイト初期化配列の `@calloc` / `@llvm.memset` 直接ローワリング**:
   - `Array.zero_create n` や `new [T](n, \_ -> 定数)` のように、初期化関数が捕捉・副作用・添字参照を持たない定数式である場合（`Default.default ()` を含む）、要素ごとのスカラー格納ループは生成されません。
-  - 全ビット `0` で表現される定数（整数 `0`、`bool` の `false`、2 進浮動小数点の `+0.0`、`unit`、空配列／空リスト、`Drop` フラグを持たない平たいレコード・タプル・固定長配列、`Rational` を除く `Default.default ()`）はランタイムの `@tz.calloc` へ直接下降します。ネイティブの `system`・`counting`・`small`（512 バイト超）アロケータでは C ライブラリの `calloc` により OS の遅延ゼロページを活用するため、大きな作業配列を確保して一部のみ書き込む際のページフォルトと物理メモリ消費を大幅に削減します（`small` の 512 バイト以下スラブ、`host` / `--freestanding`、`--trap-mode return`、WebAssembly、および `extern "calloc"` 共存時は `@tz.alloc`＋`@llvm.memset` を使用します）。
+  - 全ビット `0` で表現される定数（整数 `0`、`bool` の `false`、2 進浮動小数点の `+0.0`、`unit`、空配列／空リスト、`Drop` フラグを持たないフラットレコード・タプル・固定長配列、`Rational` を除く `Default.default ()`）はランタイムの `@tz.calloc` へ直接ローワリングされます。ネイティブの `system`・`counting`・`small`（512 バイト超）アロケータでは C ライブラリの `calloc` により OS の遅延ゼロページを活用するため、大きな作業配列を確保して一部のみ書き込む際のページフォルトと物理メモリ消費を大幅に削減します（`small` の 512 バイト以下スラブ、`host` / `--freestanding`、`--trap-mode return`、WebAssembly、および `extern "calloc"` 共存時は `@tz.alloc`＋`@llvm.memset` を使用します）。
   - `-0.0`（符号ビットが `1`）、`r64`／`r128`（分母 `1`）、ユーザー定義 `Drop` 付きレコード、および添字を参照するラムダは対象外であり、負のゼロの符号ビットや初期値契約が厳密に保たれます。
   - 整数・`bool` の非ゼロ均一バイト定数（`0xFFubyte`、`true`、`-1i8` など）は `@tz.alloc` 後に単一の `@llvm.memset` で初期化されます。負長・サイズオーバーフロー時のトラップ契約と `length == 0` 時の最小確保契約は従来どおりです。
 - **非エスケープ小定数長配列のスタック `alloca` 自動昇格**:
@@ -120,11 +120,11 @@ $"lookup={lookup 1000 table} twice={histogram.counts[7]} seen={histogram.seen}"
 
 この例の `lookup` と `add_all` の添字はすべて証明され、境界検査は生成されません（`assert` の検査は残ります）。
 
-データで決まる量だけ位置が進むループでは、`pos >= 0 && pos <= xs.length - k` が成り立つ範囲で、`pos` が次に変わるまで、添字 `xs[pos + d]`（`0 <= d < k`）とスライス `ref xs[pos + d1 ..< pos + d2]`（`0 <= d1 <= d2 <= k`。`..=` の終端は 1 足して数えます）も証明されます。`pos` は可変で貸さない `i64` のローカルで、`let mut pos` でも構いません。
+データで決まる量だけ位置が進むループでは、`pos >= 0 && pos <= xs.length - k` が成り立つスラックウィンドウ内で、`pos` が次に変わるまで、添字 `xs[pos + d]`（`0 <= d < k`）とスライス `ref xs[pos + d1 ..< pos + d2]`（`0 <= d1 <= d2 <= k`。`..=` の終端は 1 足して数えます）も証明されます。`pos` は可変で借用されない `i64` のローカル変数で、`let mut pos` でも構いません。
 
-- 条件は `pos <= xs.length - k`（余裕 `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその鏡像で、`if` の then 枝・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。条件の中で `pos` を代入する条件（`... && { pos = pos + 1; true }` など）は、`pos` について何も証明しません（各項は評価した時点の `pos` を比べるためです）。
-- `pos = pos + c`（`pos += c`。`c` は `0` 以上のリテラル）は余裕を `c` 減らし、ほかの代入・`ref mut pos` の貸し出し・ループの始まり（内側のループを含みます）で事実は終わります。`if` の各枝と `match` の各腕は条件の時点の余裕から始まるので、タグで分岐して枝ごとに違う量だけ進むループでも、各枝の読み出しが証明されます。
-- `let mut i = 0` から `i = i + c` だけで進むカウンターは、どの `i = i + c` も `c` 以上の余裕を示す条件の中にあれば `i >= 0` を書かなくてよく、`while i < xs.length do ... xs[i] ...; i = i + 1` の `xs[i]` も証明されます。
+- 条件は `pos <= xs.length - k`（スラック `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその左右反転形で、`if` の `then` ブランチ・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。条件の中で `pos` を代入する条件（`... && { pos = pos + 1; true }` など）は、`pos` について何も証明しません（各項は評価した時点の `pos` を比べるためです）。
+- `pos = pos + c`（`pos += c`。`c` は `0` 以上のリテラル）はスラックを `c` 減らし、ほかの代入・`ref mut pos` の排他借用（ミュータブルボロー）・ループの始まり（内側のループを含みます）で事実は終わります。`if` の各ブランチと `match` の各アームは条件評価時点のスラックから始まるので、タグで分岐してブランチごとに違う量だけ進むループでも、各ブランチの読み出しが証明されます。
+- `let mut i = 0` から `i = i + c` だけで進むカウンターは、どの `i = i + c` も `c` 以上のスラックを示す条件の中にあれば `i >= 0` を書かなくてよく、`while i < xs.length do ... xs[i] ...; i = i + 1` の `xs[i]` も証明されます。
 - `pos >= 0` のない `pos <= xs.length - k` は、負の `pos` を許すので何も証明しません。整数の `+` は折り返すので、`pos + k <= xs.length` の形からも証明しません（`pos <= xs.length - k` と書きます）。
 
 ```tsuzuri run=total%3D28
@@ -199,16 +199,16 @@ $"target={target} sorted={words}"
 
 元の配列を変更せず更新後の新しい配列を得るには、`Array.update_at`・`Array.update`・`Array.swap`・`Array.insert_at`・`Array.remove_at` を使用します。`update_at`・`update`・`swap` は所有配列を受け取り、呼び出し後に元の局所変数が使われないことをコンパイラが確認できた場合は内部バッファをコピーなしで再利用します。
 
-### 同じ配列の中の複写 `copy_within` とまとめての書き込み
+### 同じ配列内のコピー `copy_within` と一括書き込み
 
-`Array.copy_within source_index target_index count slice`（`Copy<'a> => i64 -> i64 -> i64 -> ref mut ['a..] -> unit`）は、同じ排他スライスの中で、`source_index` からの `count` 要素を `target_index` からの位置へ複写します。`Array.blit` は複写元を共有借用で、複写先を排他スライスで受け取るので、同じ配列を両方に渡すと `E1014` になります。同じ配列の中で写すときは `copy_within` を使います。
+`Array.copy_within source_index target_index count slice`（`Copy<'a> => i64 -> i64 -> i64 -> ref mut ['a..] -> unit`）は、同じ排他スライスの中で、`source_index` からの `count` 要素を `target_index` からの位置へコピーします。`Array.blit` はコピー元を共有借用で、コピー先を排他スライスで受け取るので、同じ配列を両方に渡すと `E1014` になります。同じ配列内でコピーするときは `copy_within` を使います。
 
-- 2 つの範囲は重なってもかまいません。結果は、複写元の範囲を先にすべて読んでから書き込んだものと同じです（C の `memmove`、Rust の `copy_within`、.NET の 1 つの配列での `Array.Copy` と同じ意味）。
-- 添字の順は `Array.blit` と同じ（複写元、複写先、個数）で、排他スライスが最後です。
+- 2 つの範囲は重なってもかまいません。結果は、コピー元の範囲を先にすべて読んでから書き込んだものと同じです（C の `memmove`、Rust の `copy_within`、.NET の 1 つの配列での `Array.Copy` と同じ意味）。
+- 添字の順は `Array.blit` と同じ（コピー元、コピー先、個数）で、排他スライスが最後です。
 - `count >= 0`、両方の添字が 0 以上、`source_index <= length - count`、`target_index <= length - count` のどれかが偽なら、要素を書き換える前に範囲外（`index out of bounds`）でトラップします。`Array.blit`・`Array.fill` の範囲の違反は、従来どおり `assert` のトラップ（`assertion failed`）です。
-- 書き込みながら複写元を繰り返す LZ77 の一致の展開（重なった範囲を前から 1 要素ずつ写した結果）は `memmove` と意味が異なるので、`copy_within` では行いません。
+- 書き込みながらコピー元を繰り返す LZ77 の一致の展開（重なった範囲を前から 1 要素ずつコピーした結果）は `memmove` と意味が異なるので、`copy_within` では行いません。
 
-要素型が何も所有せず借用も持たない `Copy` 型（整数・浮動小数点数・`bool`・文字と、それらだけからなるレコード・タプル・固定長配列など）では、`Array.blit`・`Array.copy_within`・`Array.fill` は範囲を 1 回だけ検査し、要素ごとの呼び出しや境界検査なしにまとめて書き込みます。`blit` は LLVM の `llvm.memcpy`、`copy_within` は `llvm.memmove`、`fill` は 1 バイトの要素とビットがすべて 0 の数値（浮動小数点数はビットで判定するので `-0.0` は含みません）を `llvm.memset` で、それ以外の値を格納のループで書き込みます。最適化の水準（`-O0` を含む）に依らずこの経路を通り、WebAssembly では bulk-memory の `memory.copy`・`memory.fill` になります。配列・関数・借用などを含む要素型は、要素を 1 つずつ複製して書き込み、置き換えた要素を破棄します（`copy_within` は複写元を書き換える前に読む向きで進みます）。結果と計算量 $O(n)$ はどちらでも同じです。この経路の内部の組み込み `Array.__blit`・`Array.__fill`・`Array.__copy_within` は、std の `Array` モジュールの外からは呼べません（`E1022`）。
+要素型が何も所有せず借用も持たない `Copy` 型（整数・浮動小数点数・`bool`・文字と、それらだけからなるレコード・タプル・固定長配列など）では、`Array.blit`・`Array.copy_within`・`Array.fill` は範囲を 1 回だけ検査し、要素ごとの呼び出しや境界検査なしにまとめて書き込みます。`blit` は LLVM の `llvm.memcpy`、`copy_within` は `llvm.memmove`、`fill` は 1 バイトの要素とビットがすべて 0 の数値（浮動小数点数はビットで判定するので `-0.0` は含みません）を `llvm.memset` で、それ以外の値を格納のループで書き込みます。最適化レベル（`-O0` を含む）に依らずこの経路を通り、WebAssembly では bulk-memory の `memory.copy`・`memory.fill` になります。配列・関数・借用などを含む要素型は、要素を 1 つずつ複製して書き込み、置き換えた要素を破棄します（`copy_within` はコピー元を書き換える前に読む向きで進みます）。結果と計算量 $O(n)$ はどちらでも同じです。この経路の内部の組み込み `Array.__blit`・`Array.__fill`・`Array.__copy_within` は、std の `Array` モジュールの外からは呼べません（`E1022`）。
 
 ```tsuzuri run=right%3D%5B1%2C%201%2C%202%2C%203%2C%205%5D%20left%3D%5B2%2C%203%2C%204%2C%204%2C%205%5D%20rows%3D%5B%5B1%5D%2C%20%5B1%5D%2C%20%5B2%2C%202%5D%5D
 let mut right = [1, 2, 3, 4, 5]
@@ -220,9 +220,9 @@ Array.copy_within 0 1 2 rows
 $"right={right} left={left} rows={rows}"
 ```
 
-### 複写と比較のまとめての処理（`memcpy`・`memcmp`）
+### コピーと比較の一括処理（`memcpy`・`memcmp`）
 
-要素型が何も所有せず借用も持たない `Copy` 型（整数・浮動小数点数・`bool`・文字と、それらだけからなるレコード・タプル・固定長配列など）では、共有スライスの値の `deref`（`Array.copy`・`Array.sub`・`Array.take`・`Array.skip`・`Array.tail`・`Array.split_at` などの本体）・`Array.append`・`Array.concat`・`Vec.clone` は、要素ごとのループではなく LLVM の `llvm.memcpy` でまとめて複写します。最適化の水準（`-O0` を含む）に依らずこの経路を通り、WebAssembly では bulk-memory の `memory.copy` になります。配列・関数などを含む要素型は、要素を 1 つずつ複製します。
+要素型が何も所有せず借用も持たない `Copy` 型（整数・浮動小数点数・`bool`・文字と、それらだけからなるレコード・タプル・固定長配列など）では、共有スライスの値の `deref`（`Array.copy`・`Array.sub`・`Array.take`・`Array.skip`・`Array.tail`・`Array.split_at` などの本体）・`Array.append`・`Array.concat`・`Vec.clone` は、要素ごとのループではなく LLVM の `llvm.memcpy` でまとめてコピーします。最適化レベル（`-O0` を含む）に依らずこの経路を通り、WebAssembly では bulk-memory の `memory.copy` になります。配列・関数などを含む要素型は、要素を 1 つずつ複製します。
 
 配列どうしの比較（演算子と `Array.equal`）は、ネイティブのターゲットでは、`==`・`!=` は要素型が整数・`char`・`utf8char` のとき、`<`・`<=`・`>`・`>=` は要素型が `i8u`（`ubyte`）のとき、共通の長さの部分を C ライブラリの `memcmp` で比較します。浮動小数点数（`NaN != NaN`、`0.0 == -0.0`）・`bool`・タプル・レコード・共用体の要素、符号付きや 2 バイト以上の整数の大小比較（バイトの順が値の順と一致しません）、および WebAssembly は、要素ごとに比較します。`Array.equal left right` は `Eq.eq left right` と同じ比較なので、`while` を含まず `@terminates` の関数からも呼べます。
 
@@ -236,15 +236,15 @@ let floats = [0.0, 0.0 / 0.0]
 $"tail={tail} joined={joined.length} order={bytes < tail} signed={[1i8] < [-1i8]} zero={[-0.0] == [0.0]} nan={floats == floats}"
 ```
 
-### キャッシュの先読みのヒント `prefetch_read`・`prefetch_write`
+### キャッシュプリフェッチのヒント `prefetch_read`・`prefetch_write`
 
 `Array.prefetch_read index values`（`i64 -> ref ['a] -> unit`）と `Array.prefetch_write index slice`（`i64 -> ref mut ['a..] -> unit`）は、添字の要素を含むキャッシュラインを、後の読み取り・書き込みに備えて先に読み込むよう CPU に伝えるコンパイラ組み込み関数です。ハッシュ表のバケットや探索の次の位置のように、先に分かっている添字をランダムに参照する処理で、メモリの待ち時間を隠すために使います。
 
-- 観測できる効果はありません。結果・トラップ・確保は先読みの有無で変わらず、計算量は $O(1)$ です。
+- 観測できる効果はありません。結果・トラップ・確保はプリフェッチの有無で変わらず、計算量は $O(1)$ です。
 - 範囲外の添字（負の値、`length` 以上、空の配列）はトラップせず、何もしません。範囲内のときだけ要素のアドレスを作ります。
-- ネイティブの全ターゲットでは、最適化の水準に依らず LLVM の `llvm.prefetch`（局所性 3、データキャッシュ。C の `__builtin_prefetch` の既定と同じ）になり、AArch64 では `prfm pldl1keep`（読み取り）・`prfm pstl1keep`（書き込み）、x86-64 では `prefetcht0` になります。WebAssembly と `--backend fast` には先読みの命令がないので、引数を評価するだけです。
+- ネイティブの全ターゲットでは、最適化レベルに依らず LLVM の `llvm.prefetch`（局所性 3、データキャッシュ。C の `__builtin_prefetch` の既定と同じ）になり、AArch64 では `prfm pldl1keep`（読み取り）・`prfm pstl1keep`（書き込み）、x86-64 では `prefetcht0` になります。WebAssembly と `--backend fast` にはプリフェッチ命令がないので、引数を評価するだけです。
 - 効果を持たないので、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` の関数から呼べます。`pure def` からは `prefetch_read` を呼べます（`pure def` は排他参照を受け取れないので、`prefetch_write` は呼べません）。
-- 局所性（キャッシュの階層）を選ぶ形と、任意のアドレスの先読みはありません。効果は CPU・データの大きさ・ループの内容に依存し、ハードウェアの先読みや命令の並べ替えで待ち時間が隠れている処理では速くなりません。計測してから使います。
+- 局所性（キャッシュの階層）を選ぶ形と、任意のアドレスへのプリフェッチはありません。効果は CPU・データの大きさ・ループの内容に依存し、ハードウェアプリフェッチや命令の並べ替えで待ち時間が隠れている処理では速くなりません。計測してから使います。
 
 ```tsuzuri run=total%3D4950%20counts%3D%5B0%2C%200%2C%200%2C%201%5D
 let table = Array.init 100 (\i -> i)
@@ -323,7 +323,7 @@ $"updated={items} folded={folded}"
 - **安定ソートと NaN の順序**: `Array.sort`・`sort_descending`・`sort_by`・`sort_by_descending`・`sort_with`・`sort_in_place`・`sort_in_place_by`・`sort_in_place_with` はすべて安定ソート（同値要素の入力順を保持）です。`sort_by` / `sort_by_descending` / `sort_in_place_by` はすべてのキー型で自己非等値キー（NaN）を末尾へ集めます。`sort` / `sort_descending` / `sort_with` / `sort_in_place_with` は要素型が `f32`・`f64` の場合に NaN を末尾へ配置します（`sort_in_place` は追加メモリ確保なしの SymMerge であり NaN の特別処理を行いません）。
 - **ハッシュ系集計での NaN**: `distinct`・`distinct_by`・`except`・`count_by`・`group_by` は NaN でトラップせず、同一ハッシュ値を持つ1つの代表キーとしてグループ化します。
 - **整数集計と SIMD ディスパッチ**: 整数型の `Array.sum` / `sum_by` は言語の `+` 演算子と同じくオーバーフロー時に2の補数でラップアラウンドします（トラップしません）。ネイティブの実行ファイル・オブジェクト出力では、8種類の整数型（`i8`〜`i64`、`i8u`〜`i64u`）に対する `Array.sum`・`Array.min`・`Array.max` が実行時 CPU 機能（SSE4.2 / AVX2 等）に応じた SIMD カーネルを自動選択し、スカラー版と完全に同一の結果を返します。
-- **高精度浮動小数点演算**: コンパイラは `Array.sum` に fast-math 再結合を適用しません。丸め誤差を抑えたい場面向けに、ペア加算木 `Array.sum_pairwise`、Kahan-Babuška-Neumaier 補償加算 `Array.sum_kahan`、通常丸め内積 `Array.dot`、融合積和内積 `Array.dot_fma` が提供されています。
+- **高精度浮動小数点演算**: コンパイラは `Array.sum` に fast-math 再結合を適用しません。丸め誤差を抑えたい場面向けに、ペアワイズ加算 `Array.sum_pairwise`、Kahan-Babuška-Neumaier 補償加算 `Array.sum_kahan`、通常丸め内積 `Array.dot`、融合積和内積 `Array.dot_fma` が提供されています。
 - **乱数操作の3形態**: `random_*_by` は `[0.0, 1.0)` を返す関数 `unit -> f64`（範囲外はトラップ）、`random_*_with` は純粋な乱数状態 [`Random.Pcg`](../sys/random.md)、接尾辞なしの `random_*` は OS エントロピーで初期化する `IO<Result<..., Os.Error>>` を返します（WASM 既定ターゲットでは接尾辞なし版は `E2000` となるため `--wasm-host wasi` または `_with` / `_by` を使用します）。
 
 ## 公開関数一覧
@@ -346,8 +346,8 @@ $"updated={items} folded={folded}"
 | `Array.try_last` | `Copy<'a> => ref ['a] -> Maybe<'a>` | 末尾要素を `Some` で返し、空配列なら `None` を返す |
 | `Array.exactly_one` | `Copy<'a> => ref ['a] -> 'a` | 長さが `1` のときその要素を返す（それ以外はトラップ） |
 | `Array.try_exactly_one` | `Copy<'a> => ref ['a] -> Maybe<'a>` | 長さが `1` なら `Some`、それ以外は `None` を返す |
-| `Array.prefetch_read` | `i64 -> ref ['a] -> unit` | 指定位置の要素を読み取り用にキャッシュへ先読みするヒント（範囲外は何もしない。組み込み） |
-| `Array.prefetch_write` | `i64 -> ref mut ['a..] -> unit` | 指定位置の要素を書き込み用にキャッシュへ先読みするヒント（範囲外は何もしない。組み込み） |
+| `Array.prefetch_read` | `i64 -> ref ['a] -> unit` | 指定位置の要素を読み取り用にキャッシュへプリフェッチするヒント（範囲外は何もしない。組み込み） |
+| `Array.prefetch_write` | `i64 -> ref mut ['a..] -> unit` | 指定位置の要素を書き込み用にキャッシュへプリフェッチするヒント（範囲外は何もしない。組み込み） |
 
 ### 生成・コレクション間変換
 
@@ -520,8 +520,8 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 | `Array.set` | `own i64 -> own 'a -> ref mut ['a..] -> unit` | 排他スライスの指定位置を上書きする（`Array.write` と同一） |
 | `Array.write` | `i64 -> 'a -> ref mut ['a..] -> unit` | 排他スライスの指定位置を上書きする（組み込み） |
 | `Array.fill` | `Copy<'a> => own i64 -> own i64 -> own 'a -> ref mut ['a..] -> unit` | 排他スライスの `start` から `count` 個を同値で埋める |
-| `Array.blit` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref ['a] -> ref mut ['a..] -> unit` | `source` の部分範囲を排他スライスへ複写する |
-| `Array.copy_within` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref mut ['a..] -> unit` | 排他スライスの部分範囲を同じスライスの中へ複写する（範囲は重なってよい。`memmove` と同じ意味） |
+| `Array.blit` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref ['a] -> ref mut ['a..] -> unit` | `source` の部分範囲を排他スライスへコピーする |
+| `Array.copy_within` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref mut ['a..] -> unit` | 排他スライスの部分範囲を同じスライス内へコピーする（範囲は重なってよい。`memmove` と同じ意味） |
 | `Array.swap_in` | `i64 -> i64 -> ref mut ['a..] -> unit` | 排他スライス内の2位置をその場で入れ替える（組み込み） |
 | `Array.split_at_mut` | `i64 -> ref mut ['a..] -> (ref mut ['a..] * ref mut ['a..])` | 排他スライスを指定位置で2つに分割する（組み込み） |
 | `Array.random_shuffle_in_place_by` | `own (unit -> f64) -> ref mut ['a..] -> unit` | 乱数関数で排他スライスをその場で Fisher-Yates シャッフルする |

@@ -78,7 +78,7 @@ $"rejected_code={rejected_code} wait_ok={wait_ok}"
 
 - **稼働中の `set_limit` 変更禁止**: グループ内で 1 つでもタスクが実行中の状態で `ErrGroup.set_limit` を呼び出すとアサーション違反としてトラップします。上限の設定は必ず `go` / `try_go` でタスクを投入する前に行うか、`ErrGroup.wait` で全タスクが完了した後に行ってください。なお `set_limit 0` を設定した状態で `ErrGroup.go` を呼ぶと空きスロットが生じるまで待機します（`try_go` は常に `Result.Error` を返します）。
 - **エラー選択の順序**: `ErrGroup.wait` が返すエラーは入力順ではなく、実行時に最初に `Result.Error` を返して完了したタスクのエラーです。入力インデックス順の結果配列が必要な場合は [`Routine.scope`](./routine.md) で `Result<'a, 'e>` の配列を受け取ります。
-- **不透明所有型**: `ErrGroup<'e>` は非 `Copy` の不透明型（直接構築・分解は `E1022`）であり、再利用可能な通常の関数値への捕捉は `E1005` となります。
+- **オペーク所有型**: `ErrGroup<'e>` は非 `Copy` のオペーク型（直接構築・分解は `E1022`）であり、再利用可能な通常の関数値への捕捉は `E1005` となります。
 - **対応ターゲット**: ネイティブ 5 環境、および `--wasm-feature jspi` を指定した `wasm32` で動作します（JSPI なしの WebAssembly では `E2000`）。
 
 ## 引数の順序
@@ -91,7 +91,7 @@ $"rejected_code={rejected_code} wait_ok={wait_ok}"
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `ErrGroup<'e>` | 型（不透明レコード、非 `Copy`, `Send`, `Sync`） | エラー伝播・キャンセル・並列度制限を備えたタスクグループハンドル |
+| `ErrGroup<'e>` | 型（オペークレコード、非 `Copy`, `Send`, `Sync`） | エラー伝播・キャンセル・並列度制限を備えたタスクグループハンドル |
 | `ErrGroup.create` | `Send<'e> => own unit -> ErrGroup<'e>` | `Context.background ()` を親とする新しいグループを生成する |
 | `ErrGroup.with_context` | `Send<'e> => ref Context -> ErrGroup<'e>` | 指定した親コンテキストから派生したコンテキストを持つグループを生成する |
 | `ErrGroup.context` | `ref ErrGroup<'e> -> Context` | グループのコンテキストを指す新しいハンドルを取得する |

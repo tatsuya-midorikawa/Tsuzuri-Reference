@@ -44,7 +44,7 @@ class Monoid<'m> {
 | `Monoids.All` | `value: bool` | なし | `true` | `left.value && right.value` |
 | `Monoids.Any` | `value: bool` | なし | `false` | `left.value \|\| right.value` |
 
-整数のラップアラウンド加算・乗算は法 $2^w$ の剰余環をなし厳密に結合的であるため、桁あふれが生じる入力であっても逐次と並列で完全に同じビット列が得られます。
+整数のラップアラウンド加算・乗算は法 $2^w$ の剰余環をなし厳密に結合的であるため、オーバーフローが生じる入力であっても逐次と並列で完全に同じビット列が得られます。
 
 ```tsuzuri run=15%20true
 let nums = [

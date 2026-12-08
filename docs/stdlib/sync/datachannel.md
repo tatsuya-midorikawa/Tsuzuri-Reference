@@ -126,10 +126,10 @@ match DataChannel.bounded 3 with
 
 | 名前 | 種別 / 型シグネチャ | 説明 |
 | --- | --- | --- |
-| `DataChannel.Sender<'a>` | 型（不透明ハンドル、`Send`, `Sync`, `Drop`） | 有界データチャネルの送信端。最後の `Sender` の破棄でチャネルを閉じる |
-| `DataChannel.Receiver<'a>` | 型（不透明ハンドル、`Send`, `Sync`, `Drop`） | 有界データチャネルの受信端。破棄後は送信側へ `Result.Error` を返す |
+| `DataChannel.Sender<'a>` | 型（オペークハンドル、`Send`, `Sync`, `Drop`） | 有界データチャネルの送信端。最後の `Sender` の破棄でチャネルを閉じる |
+| `DataChannel.Receiver<'a>` | 型（オペークハンドル、`Send`, `Sync`, `Drop`） | 有界データチャネルの受信端。破棄後は送信側へ `Result.Error` を返す |
 | `DataChannel.bounded` | `Send<'a> => i64 -> (DataChannel.Sender<'a> * DataChannel.Receiver<'a>)` | 容量 `1` 以上の有界チャネルを生成し、送受信端の組を返す（`0` 以下はトラップ） |
-| `DataChannel.send` | `ref DataChannel.Sender<'a> -> 'a -> Result<unit, 'a>` | 要素を送信する（満杯時は待機、受信端が全滅していれば `Error` で要素を返却） |
+| `DataChannel.send` | `ref DataChannel.Sender<'a> -> 'a -> Result<unit, 'a>` | 要素を送信する（満杯時は待機、すべての受信端が破棄されていれば `Error` で要素を返却） |
 | `DataChannel.recv` | `ref DataChannel.Receiver<'a> -> Maybe<'a>` | 要素を受信する（空なら待機、全送信端が破棄され排出済みなら `None`） |
 | `DataChannel.clone_sender` | `ref DataChannel.Sender<'a> -> DataChannel.Sender<'a>` | 同じチャネルに対する独立した送信端ハンドルを複製する |
 

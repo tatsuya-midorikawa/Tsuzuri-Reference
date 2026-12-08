@@ -1,6 +1,6 @@
 # Time
 
-`Time` は、単調増加時計（モノトニック時計）・システム壁時計（UNIX 時刻）・スリープの `IO` アクションと、`tzroutine` スケジューラと連携するタイマー・時間単位組み込み関数を提供する標準モジュールです。
+`Time` は、単調増加クロック（モノトニッククロック）・システムウォールクロック（UNIX 時刻）・スリープの `IO` アクションと、`tzroutine` スケジューラと連携するタイマー・時間単位組み込み関数を提供する標準モジュールです。
 
 時計の読み取りやタイマー・スリープにはパッケージ権限 `time` が必要であり、いずれも `os` 効果を持つため `pure def` からは呼び出せません。手動で停止・リセットできるタイマーハンドルについては [`Timer` と `Ticker`](../sync/timer.md) も併せて参照してください。
 
@@ -12,10 +12,10 @@
 - `tzroutine` の内部では `Time.sleep` と `Time.sleep_ms` のどちらも OS スレッドをブロックせず、呼び出した tzroutine のみを待機させます。
 - `main`・`export`・`test`・`bench` の終了境界では、未発火のタイマーを待たずに停止・解放します。
 
-## モノトニック時計とシステム時計による計測
+## モノトニッククロックとシステムクロックによる計測
 
 - **`Time.monotonic_ns ()`**: 任意の未規定な起点から単調増加するナノ秒を返します。NTP 補正やシステム時刻の手動変更で逆行しないため、処理時間やタイムアウトの計測には必ず 2 回の読み取り値の差（`after - before`）を使用します。`IO` アクションは構築時ではなく `let!` で実行した瞬間の時刻を読むため、計測対象の前後それぞれで `let!` を実行します。
-- **`Time.unix_ns ()`**: `1970-01-01T00:00:00Z`（UNIX エポック）からの経過ナノ秒を返します。システム時計の変更により値が前後しうる壁時計であり、`i64` の表現範囲を超える時刻では `Os.ErrorKind.Other` エラーとなります（[`File.Metadata`](./file.md) の `modified_ns` が範囲外を飽和丸めするのとは異なります）。
+- **`Time.unix_ns ()`**: `1970-01-01T00:00:00Z`（UNIX エポック）からの経過ナノ秒を返します。システムクロックの変更により値が前後しうるウォールクロックであり、`i64` の表現範囲を超える時刻では `Os.ErrorKind.Other` エラーとなります（[`File.Metadata`](./file.md) の `modified_ns` が範囲外を飽和丸めするのとは異なります）。
 - **`Time.sleep_ms ms`**: 指定ミリ秒以上待機します。`0` は待機せず即座に `Ok ()` を返し、負の値は `InvalidInput` エラーを返します。
 
 ```tsuzuri run=true%0Aslept-zero%0Atrue%0Ainvalid%20input
@@ -56,8 +56,8 @@ def main :: unit -> i32 = \() ->
 ### スリープ・タイムアウト・周期実行・遅延呼び出し
 
 - **`Time.sleep d`**: 少なくとも `d` ナノ秒待機します（`d <= 0` のときは `Routine.yield` と同様に 1 回実行権を譲ります）。
-- **`Time.after d`**: `d` ナノ秒後に発火時点の単調時計ナノ秒を 1 回だけ送信する容量 1 の `Channel<i64>` を返します。[`select`](../../concurrency/select.md) のアームに指定することでタイムアウトを簡潔に記述できます（`select` のアームには一時式を直接書けないため、一度 `let` 変数に束縛してから渡します）。
-- **`Time.tick d`**: `d` ナノ秒周期で単調時計ナノ秒を送る容量 1 の `Channel<i64>` を返します（受信側が前回の値を受け取っていなければその周期の送信は破棄されます。返されたチャンネルの全ハンドルがドロップされると自動的に停止します。`d <= 0` はトラップします）。
+- **`Time.after d`**: `d` ナノ秒後に発火時点のモノトニッククロックのナノ秒を 1 回だけ送信する容量 1 の `Channel<i64>` を返します。[`select`](../../concurrency/select.md) のアームに指定することでタイムアウトを簡潔に記述できます（`select` のアームには一時式を直接書けないため、一度 `let` 変数に束縛してから渡します）。
+- **`Time.tick d`**: `d` ナノ秒周期でモノトニッククロックのナノ秒を送る容量 1 の `Channel<i64>` を返します（受信側が前回の値を受け取っていなければその周期の送信は破棄されます。返されたチャンネルの全ハンドルがドロップされると自動的に停止します。`d <= 0` はトラップします）。
 - **`Time.after_func d f`**: `d` ナノ秒後に `Owned.Function<unit, unit>` を新しい tzroutine 上で 1 回実行する [`Timer`](../sync/timer.md) を返します。コールバックはワーカースレッド上で実行されるため、UI 更新などメインスレッド上で行う遅延処理には [`MainThread.after`](../sync/mainthread.md) を使用します。
 
 `Time.after`・`Time.tick` を参照すると自動的に `Channel` モジュールが、`Time.after_func` を参照すると自動的に `Timer` モジュールがロードされます。
@@ -90,7 +90,7 @@ def main :: unit -> i32 = \() ->
 
 ## 対応環境
 
-- **ネイティブ（Linux・macOS・Windows）**: Linux は `clock_gettime`、macOS は `clock_gettime` / `mach_absolute_time`、Windows は `QueryPerformanceCounter`（単調時計）と `GetSystemTimePreciseAsFileTime`（壁時計）で動作します。なお `Time.sleep` やタイマー群は tzroutine スケジューラを使用するため、`--trap-mode return` とは併用できません（`E2000`）。
+- **ネイティブ（Linux・macOS・Windows）**: Linux は `clock_gettime`、macOS は `clock_gettime` / `mach_absolute_time`、Windows は `QueryPerformanceCounter`（モノトニッククロック）と `GetSystemTimePreciseAsFileTime`（ウォールクロック）で動作します。なお `Time.sleep` やタイマー群は tzroutine スケジューラを使用するため、`--trap-mode return` とは併用できません（`E2000`）。
 - **WebAssembly / WASI**:
   - `monotonic_ns`・`unix_ns`・`sleep_ms` は既定の `wasm32` では `E2000` となり、`--wasm-host wasi` 指定時に WASI の時計・ポーリング API へコンパイルされます。
   - `Time.after`・`Time.tick`・`Time.after_func`（および tzroutine 内の `Time.sleep`）は `wasm32` では `--wasm-feature jspi` が必要です（[WebAssembly](../../compiler/webassembly.md)）。
@@ -105,7 +105,7 @@ def main :: unit -> i32 = \() ->
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Time.monotonic_ns` | `own unit -> IO<Result<i64, Os.Error>>` | 逆行しない単調増加時計のナノ秒を取得（差分計測用） |
+| `Time.monotonic_ns` | `own unit -> IO<Result<i64, Os.Error>>` | 逆行しない単調増加クロックのナノ秒を取得（差分計測用） |
 | `Time.unix_ns` | `own unit -> IO<Result<i64, Os.Error>>` | `1970-01-01T00:00:00Z` からの経過ナノ秒を取得（範囲外は `Other`） |
 | `Time.sleep_ms` | `own i64 -> IO<Result<unit, Os.Error>>` | 指定ミリ秒以上待機（`0` は即復帰、負値は `InvalidInput`） |
 

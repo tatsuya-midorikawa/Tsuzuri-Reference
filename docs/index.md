@@ -61,7 +61,7 @@
 - [型システムの概要・unit・型エイリアス](./types/overview.md) — 静的型の分類、`unit` 型、透過的な型エイリアス `type` の定義規則
 - [プリミティブ型](./types/primitive-types.md) — 固定幅符号付き/符号なし整数、IEEE 754 2 進/10 進浮動小数点（`f16`〜`f128`, `d32`〜`d128`）、`bool`、文字型
 - [型キャストと数値変換](./types/casts.md) — 暗黙の型変換の排除、`as` 演算子による明示的キャストの丸め・飽和・ビット変換仕様
-- [型推論と型つき穴](./types/type-inference.md) — Hindley–Milner ベースの局所型推論、リテラルの既定型決定、未完成箇所を調べる型つき穴 `?`
+- [型推論と型付きホール](./types/type-inference.md) — Hindley–Milner ベースの局所型推論、リテラルの既定型決定、未完成箇所を調べる型付きホール `?`
 - [タプル型](./types/tuples.md) — `(A * B * ...)` の構築、パターン分解、比較・ハッシュの導出規則
 - [レコード型](./types/records.md) — 名前付きフィールド構造体、レコード更新構文、アライメント最適化、フィールド単位の可変更新
 - [判別共用体（union）](./types/unions.md) — 代数的データ型、ケースコンストラクタ、再帰型、タグ・ニッチ最適化によるメモリ表現
@@ -137,10 +137,10 @@
 - [Math](./stdlib/numeric/math.md) — IEEE 754 浮動小数点の初等超越関数、丸め、FMA、NaN / 無限大判定と数学定数
 - [BigInt](./stdlib/numeric/bigint.md) — 任意精度整数 `bigint` の四則演算・累乗・ビット操作・基数変換
 - [Complex](./stdlib/numeric/complex.md) — 複素数型 `Complex<'a>` の四則演算・極座標変換・複素初等関数
-- [Slice](./stdlib/numeric/slice.md) — 多次元ブラケット添字・範囲・末尾相対位置を表すスライス記述子
+- [Slice](./stdlib/numeric/slice.md) — 多次元ブラケット添字・範囲・末尾相対位置を表すスライスディスクリプタ
 - [Matrix](./stdlib/numeric/matrix.md) — 行優先連続バッファを持つ 2 次元行列 `Matrix<'a>` の生成・変換・決定的行列積
 - [MatrixView](./stdlib/numeric/matrix-view.md) — コピーなしで部分行列・行・列・転置を参照または排他更新するビュー
-- [Tensor](./stdlib/numeric/tensor.md) — 任意次元配列 `Tensor<'a>` のブロードキャスト演算・還元統計・軸操作・ビュー・インプレースカーネル
+- [Tensor](./stdlib/numeric/tensor.md) — 任意次元配列 `Tensor<'a>` のブロードキャスト演算・リダクション統計・軸操作・ビュー・インプレースカーネル
 - [Linalg](./stdlib/numeric/linalg.md) — 移植可能な線形代数・`einsum` 縮約・行列分解・連立方程式求解・特異値分解・最小二乗法・固有値計算
 - [RandomTensor](./stdlib/numeric/random-tensor.md) — 16 種の確率分布によるテンソル生成、ディリクレ分布・多変量正規分布、軸シャッフル・重み付き抽出
 - [Fft](./stdlib/numeric/fft.md) — 任意長の高速フーリエ変換（複素・実数・N 次元）、事前計算プラン `Fft.Plan<'a>`、マルチコア並列変換
@@ -177,7 +177,7 @@
 - [ErrGroup](./stdlib/sync/errgroup.md) — 複数の `tzroutine` を束ね、最初のエラー発生時にコンテキストを取り消して待機するグループ
 - [Job](./stdlib/sync/job.md) — 新しい `tzroutine` で 1 個の計算を起動し、その単一の結果を 1 回だけ受け取るハンドル
 - [Timer と Ticker](./stdlib/sync/timer.md) — 指定時間後の単発通知タイマーと一定周期のティッカーチャネル
-- [Parallel](./stdlib/sync/parallel.md) — 配列チャンク分割、`Monoid` 還元、共有状態・ワーカー局所状態付き初期化（`init_with` / `init_with_worker`）によるマルチコアデータ並列 API
+- [Parallel](./stdlib/sync/parallel.md) — 配列チャンク分割、`Monoid` リダクション、共有状態・ワーカー局所状態付き初期化（`init_with` / `init_with_worker`）によるマルチコアデータ並列 API
 
 ### 入出力・OS・システム・ネットワーク (`docs/stdlib/sys/`)
 
@@ -205,7 +205,7 @@
 
 - [Test](./stdlib/testing/test.md) — `test` 宣言の実行モデル、失敗報告、整数折り返し検出、LCOV カバレッジ計測
 - [Gen](./stdlib/testing/gen.md) — 乱数データ生成と最小反例への自動縮小（シュリンク）を備えるプロパティベーステスト
-- [Bench](./stdlib/testing/bench.md) — 反復回数の自動較正と最適化障壁 `Bench.consume` を備えたマイクロベンチマーク API
+- [Bench](./stdlib/testing/bench.md) — 反復回数の自動較正と最適化バリア `Bench.consume` を備えたマイクロベンチマーク API
 - [Alloc](./stdlib/testing/alloc.md) — counting アロケータと連動して区間内のヒープ確保回数・バイト数を検証する API
 
 ## 第9部: コンパイラとツールチェーン

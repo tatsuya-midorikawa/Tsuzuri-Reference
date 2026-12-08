@@ -13,7 +13,7 @@
 - 単項の `init`・`map` に加え、2 入力要素単位演算 `Gpu.map2`（等長または長さ 1 のスカラーブロードキャスト）、256 レーン完全二分木による多段縮約 `Gpu.reduce`、および 16×16 共有メモリタイル 2 次元行列積 `Gpu.matmul` と、それぞれの緩和精度版 `*_relaxed` を提供します。
 - 厳密 API（`Gpu.init`・`Gpu.map`・`Gpu.map2`・`Gpu.reduce`・`Gpu.matmul`）は、言語の整数折り返しや IEEE 754 丸め・符号付きゼロ・非正規化数をビット単位で再現できるカーネルのみを GPU 上で実行します（WebGPU は `i32` / `i32u`、Vulkan はそれに加えて `shaderInt64` 対応時の `i64` / `i64u`、および `VK_KHR_shader_float_controls` 申告と実行時適合プローブの双方を通過したデバイスでの `f32`）。
 - 浮動小数点の積和融合・再結合・非正規化数フラッシュ・2.5 ULP 除算を許容して GPU 実行したい場合は、名前で明示的に分離された緩和 API（`Gpu.init_relaxed`・`Gpu.map_relaxed`・`Gpu.map2_relaxed`・`Gpu.reduce_relaxed`・`Gpu.matmul_relaxed`、および `--emit wgsl-relaxed` / `--emit spirv-relaxed`）を選択します。
-- macOS では、`Gpu.surface`・`Gpu.present`・`Gpu.resize` が Vulkan か WebGPU のデバイスで画素の buffer を CAMetalLayer に提示します（[ウィンドウに表示する](#ウィンドウに表示するmacos)）。GPU のライブラリは、`.app` の `Contents/Frameworks` に同梱したものも探します（[`.app` に同梱する](#app-に同梱するmacos)）。
+- macOS では、`Gpu.surface`・`Gpu.present`・`Gpu.resize` が Vulkan か WebGPU のデバイスでピクセルバッファを CAMetalLayer に提示します（[ウィンドウに表示する](#ウィンドウに表示するmacos)）。GPU のライブラリは、`.app` の `Contents/Frameworks` に同梱したものも探します（[`.app` に同梱する](#app-に同梱するmacos)）。
 - `Gpu.Auto` は論理デバイスを事前オープンせず、呼び出しごとに演算量と転送要素数のコストモデルから「CPU 参照」と「統合 GPU 上の Vulkan」のどちらで実行するかを動的に選択します（`matmul` / `matmul_relaxed` では $O(M K N)$ 演算と $O(M K + K N + M N)$ 転送を分離見積りするため、大規模行列積は自動的に Vulkan へオフロードされます。実際に選ばれたバックエンドは `Gpu.last_backend ()` で確認できます）。
 
 ## 引数の順序
@@ -88,7 +88,7 @@ record Surface        // 不透明・非 Copy レコード（macOS の CAMetalLa
 | `Gpu.to_array` | `Gpu.Buffer<'a> -> ['a]` | なし | バッファを消費してホスト配列 `['a]` を取り出す |
 | `Gpu.surface` | `ref Gpu.Device -> i64 -> i64 -> ref ObjC.Object -> Result<Gpu.Surface, Gpu.Error>` | `CpuReference`・`Auto`・未対応・上限超過は `Error Unavailable`。CAMetalLayer でない layer、1 未満の大きさでトラップ | CAMetalLayer に `width`×`height` 画素の surface を作る（macOS） |
 | `Gpu.resize` | `i64 -> i64 -> ref mut Gpu.Surface -> Result<unit, Gpu.Error>` | 上限超過・今は作れない layer は `Error Unavailable`。1 未満の大きさでトラップ | スワップチェーンを新しい大きさで作り直す |
-| `Gpu.present` | `ref Gpu.Buffer<i32u> -> ref mut Gpu.Surface -> Result<unit, Gpu.Error>` | 今は提示できない surface は `Error Unavailable`。画素の数の違い・デバイスの喪失でトラップ | `0xAARRGGBB` の画素を drawable に写して提示する（FIFO） |
+| `Gpu.present` | `ref Gpu.Buffer<i32u> -> ref mut Gpu.Surface -> Result<unit, Gpu.Error>` | 今は提示できない surface は `Error Unavailable`。ピクセル数の不一致・デバイスの喪失でトラップ | `0xAARRGGBB` のピクセルを drawable にコピーして提示する（FIFO） |
 
 ```tsuzuri run=relaxed_sum%3D3.5%20roundtrip%3D%5B7%2C%208%2C%209%5D%20mm%3D%5B19%2C%2022%2C%2043%2C%2050%5D%20red%3D36
 let dev = Result.get (Gpu.request Gpu.CpuReference)
@@ -118,7 +118,7 @@ $"relaxed_sum={rsum} roundtrip={Gpu.to_array copy_buf} mm={mm} red={red}"
 
 ## ウィンドウに表示する（macOS）
 
-`Gpu.surface`・`Gpu.present`・`Gpu.resize` は、`Gpu.Buffer<i32u>` の画素を CAMetalLayer に提示します。描画のパイプラインやシェーダーの API ではなく、計算した画素の buffer を写すだけです。デバイスは `Gpu.Vulkan`（MoltenVK）か `Gpu.WebGpu`（wgpu-native）で、`CpuReference`・`Auto` のデバイスでは `Gpu.surface` が `Result.Error Gpu.Unavailable` になります（CPU には切り替えません）。
+`Gpu.surface`・`Gpu.present`・`Gpu.resize` は、`Gpu.Buffer<i32u>` のピクセルを CAMetalLayer に提示します。描画パイプラインやシェーダーの API ではなく、計算したピクセルバッファをコピーして表示するだけです。デバイスは `Gpu.Vulkan`（MoltenVK）か `Gpu.WebGpu`（wgpu-native）で、`CpuReference`・`Auto` のデバイスでは `Gpu.surface` が `Result.Error Gpu.Unavailable` になります（CPU には切り替えません）。
 
 ```tsuzuri
 @c_layout
@@ -161,18 +161,18 @@ def main :: unit -> i32 = \() ->
 ```
 
 - **画素**: 1 要素が 1 画素の `0xAARRGGBB`（メモリの並びは B・G・R・A。`BGRA8Unorm`）で、並びは左上から行ごとです。要素の数が `width * height` でなければトラップします。sRGB の非線形の色空間で、値を変換せずに提示します（ガンマの変換をしません）。両方のバックエンドで同じ並び・向きです。
-- **待ち**: 提示の方式は FIFO です。`Gpu.present` は drawable が空くまで（最大でおよそ 1 フレーム）待ち、画素の写しが終わってから提示します。
-- **提示できないとき**: surface が古くなった、失われた、時間切れ、または layer の大きさと合わない（suboptimal）ときは `Result.Error Gpu.Unavailable` です。`Gpu.resize` で新しい大きさにしてから、提示し直します。MoltenVK は、layer の `bounds` と `contentsScale` から求めた大きさが surface と違うと suboptimal を返します（その画素は提示されます）。ビューの大きさが変わったら、layer と surface の両方の大きさを合わせてください。デバイスの喪失はトラップします。
+- **待機動作**: 提示の方式は FIFO です。`Gpu.present` は drawable が空くまで（最大でおよそ 1 フレーム）待機し、ピクセルのコピーが終わってから提示します。
+- **提示できないとき**: surface が古くなった、失われた、タイムアウト、または layer のサイズと合わない（suboptimal）ときは `Result.Error Gpu.Unavailable` です。`Gpu.resize` で新しい大きさにしてから、提示し直します。MoltenVK は、layer の `bounds` と `contentsScale` から求めた大きさが surface と違うと suboptimal を返します（その画素は提示されます）。ビューの大きさが変わったら、layer と surface の両方の大きさを合わせてください。デバイスの喪失はトラップします。
 - **契約**: `layer` が CAMetalLayer でない（実行時に確かめます）、大きさが 1 未満のときはトラップします。どちらの辺も 65,536 画素を超える大きさと、デバイスの上限を超える大きさは `Result.Error Gpu.Unavailable` です。surface は、生きている間 `layer` の参照を 1 つ持ちます。
 - **破棄**: `Gpu.Surface` を破棄すると、ランタイムの surface を解放し、layer の参照を返します。この `Drop` は予約モジュール名 `GpuSurface` の std モジュールにあり、ソースに `Gpu.surface`・`Gpu.resize`・`Gpu.present` か型の名前 `Surface`（修飾の有無を問わない）が現れたプログラムだけが読み込みます（`Gpu` は常に読み込むモジュールなので、ほかのプログラムに破棄を持たせないためです）。
 - **スレッド**: `Gpu.Surface` は所有の値で、tzroutine へ移せますが（Send）、共有はできません（Sync でなく、共有の借用もほかのスレッドへ渡せません）。layer を作ってビューに付けるのは AppKit のコードで、メインスレッドで行います（[MainThread](../sync/mainthread.md)）。
-- **費用**: 1 回の提示で `width * height * 4` byte をホストから GPU へ写します。`Gpu.Buffer` はホストのメモリにあるので、Gpu で計算した画素は、計算の読み戻しと提示の書き込みで 2 回境界を越えます。性能は測っていません。
+- **コスト**: 1 回の提示で `width * height * 4` byte をホストから GPU へコピーします。`Gpu.Buffer` はホストのメモリにあるので、Gpu で計算した画素は、計算の読み戻しと提示の書き込みで 2 回境界を越えます。性能は測っていません。
 - **target**: `tsuzuri check` はどの target でも受け入れます。`build`・`run` は macOS（`aarch64-apple-darwin`）だけで、ほかの native の target は `E2002` `platform_unsupported_api`、WebAssembly は `E2000` `wasm_gpu_surface_unsupported` です。layer を作る Objective-C のコードは、それより先に `E1008` になります。
-- **確かめた範囲**: Apple M1 Max の MoltenVK 1.4.2 と Homebrew の wgpu-native 29.0.1.1（版 0 を返すので `TSUZURI_WEBGPU_LIBRARY` で名指し）で、ウィンドウに入れない CAMetalLayer への提示と画素の読み戻しを確かめました。ウィンドウに付けた layer、ほかの GPU と OS では確かめていません。
+- **確かめた範囲**: Apple M1 Max の MoltenVK 1.4.2 と Homebrew の wgpu-native 29.0.1.1（バージョン 0 を返すため `TSUZURI_WEBGPU_LIBRARY` で明示指定）で、ウィンドウに入れない CAMetalLayer への提示と画素の読み戻しを確かめました。ウィンドウに付けた layer、ほかの GPU と OS では確かめていません。
 
 ## `.app` に同梱する（macOS）
 
-ランタイムは、GPU のライブラリを `dlopen` で探します。環境変数（`TSUZURI_VULKAN_LIBRARY`・`TSUZURI_WEBGPU_LIBRARY`）がなければ、実行ファイルの実のパス（シンボリックリンクを解決したもの）が `<名前>.app/Contents/MacOS/<ファイル>` のときに限り、まずその `.app` の `Contents/Frameworks` を探し、次に Homebrew の場所（`/opt/homebrew/lib`・`/usr/local/lib`）を探します。
+ランタイムは、GPU のライブラリを `dlopen` で探します。環境変数（`TSUZURI_VULKAN_LIBRARY`・`TSUZURI_WEBGPU_LIBRARY`）がなければ、実行ファイルの実パス（シンボリックリンクを解決したもの）が `<名前>.app/Contents/MacOS/<ファイル>` のときに限り、まずその `.app` の `Contents/Frameworks` を探し、次に Homebrew の場所（`/opt/homebrew/lib`・`/usr/local/lib`）を探します。
 
 | バックエンド | `Contents/Frameworks` で探す名前（この順） |
 | --- | --- |
@@ -181,7 +181,7 @@ def main :: unit -> i32 = \() ->
 
 - 作業ディレクトリ、相対パス、`.app` の外の `../Frameworks` は探しません。環境変数は今までどおり最優先で、空の値はそのバックエンドを無効にします。
 - **MoltenVK だけを同梱する**のを勧めます。`libMoltenVK.dylib` は単独で動き、ICD の manifest が要りません。Vulkan のローダー（`libvulkan.1.dylib`）を同梱するときは、ドライバの manifest も要ります（確かめていません）。ローダーが読み込めてドライバが見つからないと、同梱した MoltenVK には戻らず `Unavailable` になります。
-- Homebrew の wgpu-native はバージョン 0 を返すので、同梱しても受け入れません。公式のリリース（版 29）を同梱してください。
+- Homebrew の wgpu-native はバージョン 0 を返すので、同梱しても受け入れません。公式のリリース（バージョン 29）を同梱してください。
 - Hardened Runtime の実行ファイルは、同じ Team ID で署名したライブラリだけを読み込みます。ad-hoc の署名には Team ID がないので拒まれます。Developer ID で、内側から署名してください（[macOS アプリケーションバンドル](../../compiler/macos-app-bundle.md) の `[macos] embed`、[プラットフォーム](../../compiler/platforms.md)）。ライブラリの検証を外す entitlement は勧めません。
 - `TSUZURI_GPU_DEBUG=1` のとき、`Contents/Frameworks` にファイルがあるのに読み込めない理由（`dlerror()`。署名の Team ID の違いなど）を標準エラーに出します。
 

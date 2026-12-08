@@ -57,7 +57,7 @@ match Fft.fft (Tensor.view x) with
 | `Fft.Direction` | プランの変換方向共用体（`Eq` 実装）。`Direct`（指数符号 $-$ の順変換）または `Inverse`（指数符号 $+$ の逆変換） |
 | `Fft.Options` | 1 次元変換設定 `{ axis: i64, n: Maybe<i64>, norm: Fft.Norm }`。負の `axis` は末尾軸からの相対指定、`n = None` は入力軸長をそのまま使用 |
 | `Fft.NdOptions` | N 次元変換設定 `{ axes: Maybe<[i64]>, shape: Maybe<[i64]>, norm: Fft.Norm }`。`axes = None` は全軸（`shape` が $k$ 要素の場合は末尾 $k$ 軸）を対象とする |
-| `Fft.Plan<'a>` | 特定の変換長 `n` と方向に対する回転因子・置換表・Bluestein フィルタを事前計算した不変・不透明レコード。内部可変状態を持たないため複数スレッドから同時に共有借用可能 |
+| `Fft.Plan<'a>` | 特定の変換長 `n` と方向に対する回転因子・置換表・Bluestein フィルタを事前計算した不変・オペークレコード。内部可変状態を持たないため複数スレッドから同時に共有借用可能 |
 | `Fft.Error` | `EmptyAxis axis` \| `InvalidAxis (axis, rank)` \| `RepeatedAxis axis` \| `InvalidLength n` \| `LengthMismatch (expected, found)`（`Eq`・`Display` 実装） |
 
 `Options.n`（または `NdOptions.shape` の各要素）が入力軸長より大きい場合は末尾がゼロパディングされ、小さい場合は先頭 `n` 要素のみに切り詰められます。既定値コンストラクタとして `Fft.options ()` は `{ axis: -1, n: Maybe.None, norm: Fft.Norm.Backward }`、`Fft.nd_options ()` は `{ axes: Maybe.None, shape: Maybe.None, norm: Fft.Norm.Backward }` を返します。

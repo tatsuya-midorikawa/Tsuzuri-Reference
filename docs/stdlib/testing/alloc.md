@@ -50,7 +50,7 @@ test "非エスケープの 1 KiB 以下定数長配列はスタックへ自動�
 
 ### 2. `Alloc.measure` による結果と統計の同時取得
 
-外部の所有値を消費しない計算であれば、`Alloc.measure` で `(Alloc.Stats * 'a)` のタプルとして簡潔に受け取れます。戻り値 `'a` はタプルに格納されて返るため、戻り値のスコープ終了に伴う `frees` は `measure` の計測窓の外側になります。
+外部の所有値を消費しない計算であれば、`Alloc.measure` で `(Alloc.Stats * 'a)` のタプルとして簡潔に受け取れます。戻り値 `'a` はタプルに格納されて返るため、戻り値のスコープ終了に伴う `frees` は `measure` の計測ウィンドウの外側になります。
 
 ```tsuzuri project=alloc_measure file=AllocMeasure.tz
 test "Vec.with_capacity で事前確保すれば push で再確保が起きない" =
@@ -66,8 +66,8 @@ test "Vec.with_capacity で事前確保すれば push で再確保が起きな�
 
 > **計測時の注意**:
 > - 計測区間内に `$"..."` 文字列補間や `Debug.print` を挿入すると、その文字列バッファ確保もカウンタに加算されます。アサーションや文字列フォーマットは `Alloc.since` の後に置いてください。また、同じ関数内の後続箇所でローカル配列を借用していると「最後の使用におけるムーブ最適化」が抑止されて複製確保が入ることがあります。
-> - **小配列のスタック自動昇格（1 KiB 閾値）との関係**: 非再帰関数内で完結し外部へエスケープしないコンパイル時定数長配列（`new [T](N, ...)`・`Array.zero_create N`・`Array.create N v`・`Array.init N f`）は、ヘッダ（16 バイト）を含む合計サイズが 1 KiB 以下（かつ関数内の追加スタックバッファ予算 4 KiB 以内）のとき関数フレームのスタック `alloca` へ自動昇格します（[Array](../collections/array.md)）。そのため、`Alloc.snapshot` と `Alloc.since` で直接挟んだ局所の小配列生成では `allocs == 0` となります。ヒープ確保そのものを観測したい場合は、1 KiB を超える要素数（例: `new [i64](256, \i -> i)`＝2,048 バイト）を用いるか、`Alloc.measure` の戻り値として外部へ返却してください。
-> - **ゼロ初期化配列の `@calloc` 経路**: `Array.zero_create` や `new [T](n, \_ -> 0)` がランタイムの `@tz.calloc` へ下降してヒープ確保する場合でも、計数アロケータは通常の `@tz.alloc` と同じく `allocs +1`・`bytes +要求サイズ` として集計します。
+> - **小配列のスタック自動昇格（1 KiB 閾値）との関係**: 非再帰関数内で完結し外部へエスケープしないコンパイル時定数長配列（`new [T](N, ...)`・`Array.zero_create N`・`Array.create N v`・`Array.init N f`）は、ヘッダ（16 バイト）を含む合計サイズが 1 KiB 以下（かつ関数内の追加スタックバッファ予算 4 KiB 以内）のとき関数フレームのスタック `alloca` へ自動昇格します（[Array](../collections/array.md)）。そのため、`Alloc.snapshot` と `Alloc.since` で直接挟んだローカルの小配列生成では `allocs == 0` となります。ヒープ確保そのものを観測したい場合は、1 KiB を超える要素数（例: `new [i64](256, \i -> i)`＝2,048 バイト）を用いるか、`Alloc.measure` の戻り値として外部へ返却してください。
+> - **ゼロ初期化配列の `@calloc` 経路**: `Array.zero_create` や `new [T](n, \_ -> 0)` がランタイムの `@tz.calloc` へローワリングされてヒープ確保する場合でも、計数アロケータは通常の `@tz.alloc` と同じく `allocs +1`・`bytes +要求サイズ` として集計します。
 
 ## カウンタの定義と集計規則
 
@@ -96,7 +96,7 @@ record Stats { allocs: i64, reallocs: i64, frees: i64, bytes: i64 }
 | --- | --- |
 | `tsuzuri test`（ネイティブ / WASM、`--coverage`、`-g` 含む） | 選択されたテストが `Alloc` に到達する場合、自動的に `counting` アロケータをリンク |
 | `tsuzuri build` / `tsuzuri run` | `Alloc` に到達する場合は `--allocator counting` の明示が必須（未指定時は `E1018`、`host` / `small` 指定時は `E2000`） |
-| `tsuzuri bench`（時間計測実行器） | 到達すると `E1018`（ベンチマークの確保数計測には [`tsuzuri bench --allocs`](./bench.md) を使用） |
+| `tsuzuri bench`（時間計測ランナー） | 到達すると `E1018`（ベンチマークの確保数計測には [`tsuzuri bench --allocs`](./bench.md) を使用） |
 | `tsuzuri check` / `tsuzuri doc` | 型検査のみ実施（到達検査はコード生成時に行われる） |
 
 ## 引数の順序

@@ -168,7 +168,7 @@ $"merged={sum}"
 
 ## 所有権・借用・ターゲット制約
 
-- **ハンドルの所有権**: `Channel<'a>`・`SendOnly<'a>`・`ReceiveOnly<'a>` はいずれも非 `Copy` の不透明所有型（フィールド参照や直接構築は `E1022`）であり、`Send` かつ `Sync` を満たします。`Drop` を持つため再利用可能な通常の関数値には捕捉できませんが（`E1005`）、`share` したハンドルを `tzroutine` や `Owned.function` へムーブできます。
+- **ハンドルの所有権**: `Channel<'a>`・`SendOnly<'a>`・`ReceiveOnly<'a>` はいずれも非 `Copy` のオペーク所有型（フィールド参照や直接構築は `E1022`）であり、`Send` かつ `Sync` を満たします。`Drop` を持つため再利用可能な通常の関数値には捕捉できませんが（`E1005`）、`share` したハンドルを `tzroutine` や `Owned.function` へムーブできます。
 - **要素の借用禁止**: 送信された要素は呼び出し元のスコープを抜けた後に別タスクで受信されるため、参照や借用環境を持つクロージャを送信することは `E1013` で拒否されます。また、トレイトオブジェクトを送る場合は `dyn (Display, Send)` のように `+ Send` 境界が必要です。要素型が借用を含みうる関数型などの場合、`Channel.send` / `try_send` の部分適用や関数値化も `E1013` となります。
 - **旧 API からの移行診断**: 以前の `Channel.bounded`・`Channel.clone_sender`・`Channel.Sender`・`Channel.Receiver` は `DataChannel` モジュールへ改名されており、使用時は `E1040` とともに `tsuzuri fix` による自動書き換え候補が提示されます。
 - **対応ターゲット**:
@@ -187,7 +187,7 @@ $"merged={sum}"
 
 | 型 | 定義 / 説明 |
 | --- | --- |
-| `Channel<'a>` | 双方向チャネルハンドル（不透明型、`Drop` で参照カウント減算） |
+| `Channel<'a>` | 双方向チャネルハンドル（オペーク型、`Drop` で参照カウント減算） |
 | `SendOnly<'a>` | 送信専用チャネルハンドル（`Channel.send_only` で生成） |
 | `ReceiveOnly<'a>` | 受信専用チャネルハンドル（`Channel.receive_only` で生成） |
 | `Channel.SendError<'a>` | `Full of 'a \| Closed of 'a`（`try_send` 失敗時に未送信要素を保持して返却） |
