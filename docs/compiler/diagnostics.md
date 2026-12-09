@@ -169,7 +169,7 @@ flowchart TD
 | `E2005` | プログラムまたはベンチマークの実行時異常終了。ゼロ除算・境界外アクセス・`assert`・契約違反（`contract_requires` / `contract_ensures`）・スタック枯渇・メモリ確保失敗などのトラップ、`def main` の非ゼロ終了コード、REPL やベンチマークの制限時間超過 |
 | `E2006` | `tsuzuri test` の単体・プロパティテスト失敗（`tests_failed`）、または `tsuzuri test --doc` のドキュメントコード例失敗（`doc_test_failed`） |
 | `E2007` | パッケージ依存の取得・ロック検証エラー。`Tsuzuri.lock` の欠落・不整合・チェックサム不一致、未取得パッケージ、`git` コマンド失敗・バージョン不足、危険なパスやシンボリックリンクを含むリポジトリ、レジストリインデックスの不整合、`publish` 時のローカル内容とコミットの不一致 |
-| `E2008` | `tsuzuri fix` の自動修正中止（適用により診断が増加する `fix_verification_failed`、実行中の競合変更、書き込み失敗）および `tsuzuri fix --edition` によるエディション移行失敗（`--from` 不一致、逆方向移行など） |
+| `E2008` | `tsuzuri fix` の自動修正中止（適用により診断が増加する `fix_verification_failed`、実行中の競合変更、書き込み失敗など） |
 | `E2009` | 知識グラフ（`tsuzuri kg`）の参照・管理エラー。未生成（`kg_missing`）、ソース更新による陳腐化（`kg_stale`）、破損・ハッシュ不一致（`kg_broken`）、マーカー不在またはソース混在ディレクトリ（`kg_not_ours`）、型エラーにより未完成のグラフ（`kg_incomplete`） |
 | `E2010` | `tsuzuri mcp` サーバーの致命的エラー（プロジェクトルートがディレクトリでない、標準入出力の切断・失敗、ワーカースレッド起動失敗） |
 | `E2011` | `tsuzuri test --doc` におけるドキュメントコメント内 ```` ```tsuzuri ```` コードフェンスの属性記法エラー（未知・重複属性、不正な URL エンコード、インデントされたフェンス、閉じ忘れ、空ブロック） |
@@ -184,14 +184,14 @@ flowchart TD
 | `W1004` | 同一字句スコープ内でのローカル変数シャドーイング（コンパイラ内部検査モード専用で、通常の CLI 実行では発行されない） |
 | `W1005` | 他パッケージや標準ライブラリで `/// @deprecated ...` が付与された `def`・`record`・`union` の使用（同一パッケージ内の参照では発行されない）。案内文が同一シグネチャの代替関数を明示している場合は `likely` 修正案が付与される |
 | `W1006` | `--warn implicit-copy` 指定時に検出される、配列・リスト・`dyn` 値の暗黙ディープコピー。`ref` で借用するか `Array.copy` / `List.copy` で明示する |
-| `W1007` | `--warn canonical` 指定時に Edition 2026 ソースで検出される旧表記（`E0004` と同じ 6 種）。正準形への書き換え修正案が付与される |
+| `W1007` | 旧互換検査モードにおける非正準表記の報告（通常の CLI 実行では `E0004` として拒否される） |
 | `W1008` | 具体化インスタンスが 1 つもないジェネリック関数上の効果属性（`effect_attribute_unchecked_generic`）、または実行時本体のみ検査される `const def` 上の効果属性（`effect_attribute_on_const_def`） |
 | `W1009` | 常に真となる自明な契約条件（`contract_always_true`）、`@ensures` で未使用の結果束縛名（`\_ -> ...` で解消）、または `--contracts test` で自動テスト生成をスキップした関数 |
 | `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。契約を確認したうえで `@trusted` を宣言する |
 | `W1011` | `--warn unwrap` 指定時に、ルートパッケージのコードの `Maybe.get`・`Result.get`・`Result.get_error`（強制アンラップ）の使用を報告（`unchecked_unwrap`） |
-| `W1012` | Edition 2026 ソースにおけるラムダ引数・`for ... in`・計算式束縛での反駁可能パターンやガードの使用（Edition 2027 以降ではエラー `E1021`） |
-| `W1013` | Edition 2026 / 2027 のルートパッケージにおける終端付きの無修飾 `..` スライス（`legacy_bare_slice_range`、`..<` への `certain` 修正案付き）、またはマニフェストなし・`--edition` 未指定の Edition 2028 入力における終端付きの無修飾 `..` スライス（`bare_slice_range_meaning_changed`）。半開区間 `..<` または閉区間 `..=` を明記することで解消 |
-| `W1014` | スライス境界・`^` オフセット（`negative_literal_range_bound`）、または組み込みコレクション・文字列添字やウィンドウ位置成分（`negative_literal_index`）に直接記述された非ゼロの負の整数リテラル。末尾からの位置指定には Edition 2028 の `^0`（末尾要素）・`^1` 等を使用する |
+| `W1012` | 旧互換検査モードにおけるラムダ引数・`for ... in`・計算式束縛での反駁可能パターンやガードの報告（通常の CLI 実行ではエラー `E1021`） |
+| `W1013` | 旧互換検査モードにおける終端付きの無修飾 `..` スライス警告（現行単一仕様では閉区間として確定） |
+| `W1014` | スライス境界・`^` オフセット（`negative_literal_range_bound`）、または組み込みコレクション・文字列添字やウィンドウ位置成分（`negative_literal_index`）に直接記述された非ゼロの負の整数リテラル。末尾からの位置指定には `^0`（末尾要素）・`^1` 等を使用する |
 | `W2001` | ビルドキャッシュの無効化通知、知識グラフの更新スキップ、PGO プロファイル不一致、`run --overflow-report --json` における整数折り返し報告（`integer_overflow_wrapped`）などのツール警告 |
 | `W2002` | `tsuzuri bindgen` が ABI 非互換などの理由で変換をスキップした C ヘッダー宣言・マクロ、Win32 のメタデータの宣言、Objective-C の宣言の通知（出力ファイルの `// skipped` 行と対応。`--objc` ではその宣言のヘッダーの位置に出る） |
 

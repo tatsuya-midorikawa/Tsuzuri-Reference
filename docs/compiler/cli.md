@@ -10,7 +10,7 @@
 - 公式配布アーカイブを利用する際、macOS と Linux では `bin/` 全体ではなく `bin/tsuzuri` へのシンボリックリンクのみを `PATH` に配置します。ツールチェーンの解決状況は `tsuzuri toolchain info` で確認できます。
 - 日常の開発サイクルは `tsuzuri check`（高速な静的検査）、`tsuzuri run`（ビルドと実行）、`tsuzuri test`（単体・プロパティ・ドキュメントテスト）、`tsuzuri [build]`（成果物の出力）を中心に回ります。
 - パッケージ依存のネットワーク取得は `tsuzuri fetch` のみが行います。その他のサブコマンドは `Tsuzuri.lock` とローカルのパッケージストアだけを参照し、オフラインで決定的に動作します（例外は Apple のツールがネットワークを使う 2 つで、`tsuzuri notarize` の `notarytool`・`stapler` と、`[macos] timestamp = true` の `--emit app` の `codesign --timestamp` です。`timestamp = false` と省略では `codesign --timestamp=none` を渡すので、タイムスタンプサーバーには問い合わせません）。
-- `tsuzuri fix` は診断が持つ自動修正案の適用に加え、`--edition 2028 --from 2027` などによる安全なエディション移行を提供します。
+- `tsuzuri fix` は診断が持つ自動修正案を再型検査による検証付きで適用します。
 - 終了コードは成功が `0`、コンパイルエラー・実行時トラップ・検査不合格が `1`、コマンドライン引数の指定誤りが `2` です。
 
 ## コマンド実行の全体像
@@ -49,9 +49,9 @@ flowchart TD
 | `tsuzuri test` | `test` 宣言または `///` 内のドキュメント例（`--doc`）を別プロセスで検証 |
 | `tsuzuri bench` | `bench` 宣言を別プロセス・`-O3` で反復較正し実行時間や確保数を計測 |
 | `tsuzuri fmt` | `.tz`・`.tt`・`.tc` ファイルを意味を変えずに整形（`--check` で差分検査） |
-| `tsuzuri fix` | 診断の自動修正案を検証付きで適用、または `--edition` でエディションを移行 |
+| `tsuzuri fix` | 診断の自動修正案を検証付きで適用 |
 | `tsuzuri doc` | `///` ドキュメントコメントから公開 API の Markdown リファレンスを生成 |
-| `tsuzuri new` | 空ディレクトリに Edition 2028 の新規プロジェクトと AI エージェント向け案内を生成 |
+| `tsuzuri new` | 空ディレクトリに新規プロジェクトと AI エージェント向け案内を生成 |
 | `tsuzuri fetch` | `Tsuzuri.toml` の `git` 依存と `registry` 依存を取得し `Tsuzuri.lock` を更新 |
 | `tsuzuri publish` | パッケージを検証し、レジストリインデックスに追加する JSON エントリを出力 |
 | `tsuzuri api-diff` | 2 つのバージョンの公開 API を比較し破壊的変更・非破壊的変更を報告 |
@@ -110,7 +110,7 @@ Windows では `Get-FileHash -Algorithm SHA256` で `.sha256` と照合したの
 `tsuzuri toolchain info` は、コンパイラのバージョン、配布物ルート（ソースビルドでは `distribution: none`）、および各ツールが環境変数（`env`）・同梱バイナリ（`bundled`）・`PATH`（`path`）のどれで解決されたかを標準出力に表示し、終了コード `0` で終了します。
 
 ```text
-tsuzuri 0.1.0
+tsuzuri 2026.12.10
 distribution: none
 TSUZURI_CLANG: path /opt/homebrew/opt/llvm/bin/clang (Homebrew clang version 21.1.8)
 TSUZURI_WASM_LD: path /opt/homebrew/opt/lld/bin/wasm-ld (LLD 21.1.8)
@@ -151,13 +151,12 @@ tsuzuri new demo --namespace Acme::Demo
 
 既定では `Tsuzuri.toml`、`Main.tz`、`.gitignore` に加え、AI エージェントが言語仕様とプロジェクト構造を即座に把握するための `AGENTS.md` と `llms.txt`（英語）を生成します。`--no-agent-files` を指定すると後半の 2 ファイルを省略します。
 
-生成される `Tsuzuri.toml` の既定エディションは最新の `"2028"` です（`--edition 2026|2027|2028` で明示指定も可能）。`--namespace` を省略した場合はディレクトリ名から PascalCase の名前空間を導出します。
+`--namespace` を省略した場合はディレクトリ名から PascalCase の名前空間を導出します。
 
 ```toml
 [package]
 name = "demo"
 version = "0.1.0"
-edition = "2028"
 namespace = "Acme::Demo"
 ```
 
@@ -292,13 +291,11 @@ tsuzuri fmt demo
 tsuzuri fmt --check demo
 ```
 
-入力ディレクトリ（ファイル指定時はその親ディレクトリ）に `Tsuzuri.toml` があればその `edition` に従って字句解析を行い、マニフェストがなければ最新エディション（Edition 2028）として扱います。
+単一の言語仕様に基づいて字句・構文解析と整形を一貫して行います。
 
 ### `tsuzuri fix`
 
-`tsuzuri fix` には、診断に付与された自動修正案を適用するモードと、エディション間の移行を行うモードの 2 つがあります。
-
-#### 診断の自動修正モード
+`tsuzuri fix` は、診断に付与された自動修正案を検証付きで適用します。
 
 ```sh
 tsuzuri fix app/ --dry-run
@@ -307,21 +304,6 @@ tsuzuri fix app/ --applicability likely --json
 ```
 
 プロジェクト全体を解析し、指定した確度（既定は意味を変えない機械的修正 `certain` のみ。`--applicability likely` で推奨修正も含め、`--applicability maybe` は `--dry-run` 併用時のみプレビュー可能）の修正案を最大 5 ラウンドまで反復適用します。各ラウンド後にメモリ上で再検査を行い、エラーが増加する場合や無エラーのプロジェクトで警告が増加する場合は、どのファイルも書き換えずに `E2008`（`fix_verification_failed`）で安全に停止します。書き換え対象はルートパッケージ自身のソースファイルのみで、依存パッケージや `Tsuzuri.toml` は変更しません。
-
-#### エディション移行モード（`--edition`）
-
-```sh
-tsuzuri fix --edition 2027 --from 2026 --dry-run app/
-tsuzuri fix --edition 2028 --from 2027 app/
-tsuzuri fix --edition 2028 --from 2026 app/
-```
-
-既存のプログラムの意味と公開契約を維持したまま、指定したエディションへソースコードと `Tsuzuri.toml` の `edition` フィールドを一括移行します。
-
-- **Edition 2026 → 2027 / 2028**: 非正準表記（短い数値接尾辞、`&x` / `*r` / `&T`、バックスラッシュなしラムダ等）を正準形へ書き換えたうえで、旧版で所有権を受け取っていた無印の関数引数に `own` を補い、所有コールバック版の `Array` / `List` 関数や消費型の `Vec.push` を `_owned` 入口へ明示化します。
-- **Edition 2026 / 2027 → 2028**: Edition 2028 では終端付きの無修飾 `..` スライス（`ref xs[a..b]`・`ref xs[..b]`）が終端を含む閉区間に変わるため、旧版で半開区間を意味していた無修飾の `..` スライス（`W1013`）をすべて明示的な半開区間 `..<`（`ref xs[a..<b]`・`ref xs[..<b]`）へ書き換えます（2027 → 2028 の移行では引数規約はすでに共通のため `own` の追加は行いません）。
-
-移行後のコード全体を対象エディションで再検査し、エラーが 0 件であることを確認してからアトミックにファイルを置換し、最後に `Tsuzuri.toml` を更新します。
 
 ### `tsuzuri doc`
 
@@ -465,7 +447,7 @@ AI エージェントやツール向けに、コンパイラ本体と完全に�
 ```sh
 tsuzuri guide
 tsuzuri guide --level 1
-tsuzuri guide --topic ownership --edition 2028
+tsuzuri guide --topic ownership
 tsuzuri guide --list
 tsuzuri guide std
 tsuzuri guide std Array
@@ -473,7 +455,7 @@ tsuzuri guide --agents .
 tsuzuri guide --llms-txt .
 ```
 
-`--level 0`（既定、約 6,000 文字以内）は構文・数値・所有権・頻出の落とし穴・開発ワークフローを凝縮したカードを出力し、`--level 1` は全 4 章（`language`・`ownership`・`pitfalls`・`workflow`）を出力します。`guide std [MODULE]` は標準ライブラリの関数一覧をエディションの引数規約に合わせて出力し、`--agents` と `--llms-txt` は既存プロジェクトの `Tsuzuri.toml` から `AGENTS.md`・`llms.txt` 相当のテキストを標準出力へ生成します（ファイルは書き換えません）。
+`--level 0`（既定、約 6,000 文字以内）は構文・数値・所有権・頻出の落とし穴・開発ワークフローを凝縮したカードを出力し、`--level 1` は全 4 章（`language`・`ownership`・`pitfalls`・`workflow`）を出力します。`guide std [MODULE]` は標準ライブラリの公開関数シグネチャ一覧を出力し、`--agents` と `--llms-txt` は既存プロジェクトの `Tsuzuri.toml` から `AGENTS.md`・`llms.txt` 相当のテキストを標準出力へ生成します（ファイルは書き換えません）。
 
 ### `tsuzuri kg`
 

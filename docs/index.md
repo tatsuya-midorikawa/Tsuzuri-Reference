@@ -1,6 +1,6 @@
 # Tsuzuri 言語リファレンス 総合目次
 
-本書は、静的型付け・所有権モデル・関数型構文・LLVM バックエンドを備えたプログラミング言語 **Tsuzuri 0.1.0**（最新・既定エディション: **Edition 2028**）の公式言語リファレンスです。言語の設計思想から字句・構文規則、型システム、所有権と借用、モジュール管理、軽量並行処理（`tzroutine`）、全標準ライブラリモジュール、およびコンパイラ・ツールチェーン仕様までを全 9 部構成で網羅しています。
+本書は、静的型付け・所有権モデル・関数型構文・LLVM バックエンドを備えたプログラミング言語 **Tsuzuri 2026.12.10** の公式言語リファレンスです。言語の設計思想から字句・構文規則、型システム、所有権と借用、モジュール管理、軽量並行処理（`tzroutine`）、全標準ライブラリモジュール、およびコンパイラ・ツールチェーン仕様までを全 9 部構成で網羅しています。
 
 ## 学習順序ガイド
 
@@ -8,7 +8,7 @@
 
 1. **導入と全体像の把握**: [Tsuzuri とは](./overview/introduction.md) で言語の特徴を掴み、[CLI とサブコマンド](./compiler/cli.md) の手順でプロジェクトを作成・実行します。
 2. **基本構文と関数型スタイル**: [束縛と値](./expressions/bindings-and-values.md)、[関数定義とカリー化](./expressions/functions.md)、[パターンマッチング](./expressions/pattern-matching.md)、[レコード型](./types/records.md)、[判別共用体（union）](./types/unions.md) を読み、式指向のデータモデリングを学びます。
-3. **所有権と借用規約（Edition 2028）**: [所有権とムーブ](./ownership/ownership-and-move.md) と [借用と参照](./ownership/borrowing.md) で、GC なしでメモリ安全性を保証する規則と Edition 2027 以降の共有借用既定引数・スライス構文を理解します。
+3. **所有権と借用規約**: [所有権とムーブ](./ownership/ownership-and-move.md) と [借用と参照](./ownership/borrowing.md) で、GC なしでメモリ安全性を保証する規則と共有借用既定引数・スライス構文を理解します。
 4. **実用アプリケーション構築**: [パッケージ管理](./modules/packages.md)、[標準ライブラリの設計規約と引数順序](./stdlib/conventions.md)、[IO](./stdlib/sys/io.md)、[tzroutine による軽量並行処理](./concurrency/tzroutine.md) へ進みます。
 
 ## 目的別クイックナビゲーション
@@ -17,7 +17,7 @@
 | --- | --- |
 | コンパイラの導入・サブコマンドの使い方を知りたい | [CLI とサブコマンド](./compiler/cli.md)・[コンパイラオプションと環境変数](./compiler/options.md) |
 | エラーコード（`E1012` 等）や警告の意味を調べたい | [診断メッセージとエラーコード](./compiler/diagnostics.md) |
-| Edition 2028 のスライス・末尾相対添字 `^k`・移行手順を知りたい | [安定性と互換性ポリシー](./compiler/stability.md)・[Slice](./stdlib/numeric/slice.md)・[Array](./stdlib/collections/array.md) |
+| スライス範囲演算子・末尾相対添字 `^k`・安定性ポリシーを知りたい | [安定性と互換性ポリシー](./compiler/stability.md)・[Slice](./stdlib/numeric/slice.md)・[Array](./stdlib/collections/array.md) |
 | 所有権エラーや借用の競合・ライフタイムを解決したい | [所有権とムーブ](./ownership/ownership-and-move.md)・[借用と参照](./ownership/borrowing.md)・[ライフタイムとリージョン](./ownership/lifetimes.md) |
 | パイプライン `\|>` に合わせた標準ライブラリの引数順を確認したい | [標準ライブラリの設計規約と引数順序](./stdlib/conventions.md) |
 | C / C++ / C# / Python や WebAssembly（JS / TS）と連携したい | [ネイティブ連携と C ABI](./compiler/native-interop.md)・[WebAssembly 出力](./compiler/webassembly.md) |

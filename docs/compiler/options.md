@@ -18,7 +18,7 @@
 | フラグ | 既定値 | 対象コマンドと動作 |
 | --- | --- | --- |
 | `-h`, `--help` | — | コマンド一覧・オプション・環境変数・対応ターゲットトリプルを標準出力に表示して終了（終了コード `0`） |
-| `--version` | — | コンパイラのバージョン（`tsuzuri 0.1.0`）を標準出力に表示して終了 |
+| `--version` | — | コンパイラのバージョン（`tsuzuri 2026.12.10`）を標準出力に表示して終了 |
 | `--` | — | これ以降の引数をすべてオプションではなくファイル・ディレクトリパスとして解釈 |
 | `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル（`--winmd`・`--objc` では必須の出力ディレクトリ）、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
 | `--target native\|wasm32\|wasm64\|TRIPLE` | `native` | コード生成ターゲット。`build`・`test`（全ターゲット）、`run`（ネイティブのみ）、`bench`（ホスト同一ターゲットのみ）で有効。`TRIPLE` には対応 5 環境の 9 種のネイティブトリプルを指定可能（[対応プラットフォームとクロスコンパイル](./platforms.md) 参照） |
@@ -44,17 +44,15 @@
 | `--cet-compat on\|off` | 対応する Windows x64 MSVC リンカーでは `on`（ほかは付けない） | Windows x64 MSVC の実行ファイル・共有ライブラリ（`build`・`run`・`test`・`bench`）のハードウェア CET シャドウスタック互換フラグ（`/CETCOMPAT`）。適用できないターゲット・出力形式で `on` を明示すると `E2000`（`windows_hardening_unavailable`）。独自のスタック切り替えを行う C のオブジェクトを `--link` するときは `off` |
 | `--cf-guard off\|tables\|checks` | Windows MSVC の実行ファイル・共有ライブラリ・オブジェクト・LLVM IR では `tables`（ほかは付けない） | Windows MSVC ターゲット（`build`・`run`・`test`・`bench`）の Control Flow Guard。`tables` はアドレスを取られた関数の表とリンク時の `/guard:cf` を付け、`checks` は生成コードの関数値・COM vtable の間接呼び出しの前にも検査を入れる。適用できないターゲット・出力形式で `tables`／`checks` を明示すると `E2000`（`windows_hardening_unavailable`） |
 
-### 診断・警告・エディション・デバッグ・契約検証
+### 診断・警告・デバッグ・契約検証
 
 | フラグ | 既定値 | 対象コマンドと動作 |
 | --- | --- | --- |
 | `--json` | オフ | 診断メッセージを標準エラーへ 1 行 1 オブジェクトの JSON Lines で出力（`test`・`bench`・`api-diff`・`audit`・`prove`・`find`・`explain`・`guide`・`fix`・`kg`・`watch` では各コマンドの構造化出力も有効化） |
 | `--deny-warnings` | オフ | `check`・`build`・`run`・`test`・`bench`・`doc`・`script`・`audit` で警告が 1 件でもあれば終了コード `1` で停止 |
 | `--warn implicit-copy` | オフ | 配列・リスト・非 Copy `dyn` 値の暗黙ディープコピー箇所に警告 `W1006` を報告 |
-| `--warn canonical` | オフ | Edition 2026 ソースにおいて Edition 2027 以降で廃止された非正準表記に書き換え修正案付きの警告 `W1007` を報告 |
 | `--warn untrusted-extern` | オフ | ルートパッケージで宣言・使用されている `@trusted` 未付与の `extern` 関数に警告 `W1010` を報告 |
 | `--warn unwrap` | オフ | ルートパッケージ内の `Maybe.get`・`Result.get`・`Result.get_error` の使用箇所に警告 `W1011` を報告 |
-| `--edition 2026\|2027\|2028` | 最新版 `2028` | `Tsuzuri.toml` を持たない入力を `check`・`build`・`run`・`test`・`script` で読む際のエディション指定（マニフェストがあるプロジェクトでは `E2000`）。`new`・`guide`・`fix` でも使用 |
 | `--report parallel` | オフ | `check` 専用。`Parallel` への置換提案とコールバック純粋性判定を標準出力へ報告（`--contracts prove` とは併用不可） |
 | `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | `@requires`・`@ensures` 契約の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可） |
 | `--prove-timeout SECONDS` | `10` | `prove` および `--contracts prove` における 1 検証あたりのソルバー制限時間（1〜3,600 秒） |
@@ -117,7 +115,6 @@
 | `guide` | `--agents [DIR]`, `--llms-txt [DIR]` | `DIR` のマニフェストから `AGENTS.md` / `llms.txt` 相当の本文を標準出力へ生成 |
 | `fix` | `--applicability certain\|likely\|maybe` | 自動適用する修正案の確度閾値（既定 `certain`、`maybe` は `--dry-run` 必須） |
 | `fix` | `--dry-run` | ファイルを書き換えず統一差分（unified diff）または計画のみを出力 |
-| `fix` | `--from YEAR` | `--edition YEAR` によるエディション移行時の移行元エディションを指定 |
 | `bindgen` | `--include-dir DIR` | Clang のヘッダー探索パスを追加（繰り返し可） |
 | `bindgen` | `--winmd FILE` | C ヘッダーの代わりに Win32 のメタデータ（`.winmd`）から生成する（`--api` と `-o DIR` が必須） |
 | `bindgen` | `--objc` | C ヘッダーの代わりに macOS SDK の framework のヘッダーから Objective-C の宣言を生成する（macOS のホストだけ。`--framework`・`--api`・`-o DIR` が必須、`-F DIR` で framework の探索ディレクトリを追加）。[Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成) |
