@@ -8,7 +8,7 @@
 - **関数型更新と部分ムーブ**: `{ r with x = 10 }` は更新式を左から右へ先行評価してから新しいレコードを構築し、部分ムーブ後でもムーブ済みフィールドをすべて `with` で上書きすれば再構築できます。
 - **フィールド代入と排他借用（Edition 2027+）**: 可変所有者や `ref mut` 引数を起点として、`r.x = 10` の直接代入や、互いに素なフィールドの同時排他借用 `ref mut r.x`・`ref mut r.xs[1..]` が可能です。
 - **参照フィールドとリージョン推論**: 共有参照フィールドや、名前付きリージョン `{r s}` による複数借用の独立追跡・排他借用フィールド（`ref mut {r} T`）を記述できます。
-- **メモリ最適化と `@c_layout`**: 通常レコードはパディング削減のためフィールドをアライメント降順で格納し（上限 64 KiB、`E1010`）、C 構造体と厳密一致させる場合は `@c_layout` / `@c_layout(pack = N)` を指定します。
+- **メモリ最適化と `@c_layout`・`@packed`・`@soa`**: 通常レコードはパディング削減のためフィールドをアライメント降順で格納し（上限 64 KiB、`E1010`）、C 構造体と一致させる場合は `@c_layout`、単一の符号なし整数スカラーにビット幅単位で詰める場合は `@packed(U)`、列指向（Structure-of-Arrays）随伴コンテナ `<Name>Soa` を自動導出する場合は `@soa` を指定します。
 - **自動導出と `@json`**: `deriving (Eq, Ord, Display, Hash, Default, Arbitrary, Encode, Decode)` およびフィールド属性 `@json "name"` に対応します。
 
 ## レコードの宣言・リテラル構築・フィールドアクセス
@@ -210,6 +210,51 @@ let u = User { id: 7, name: "Ann" }
 let raw = Json.serialize (ref u) |> Result.get
 let decoded: User = Json.deserialize (ref raw) |> Result.get
 $"{String.from_utf8 (ref raw)} {decoded == u}"
+```
+
+## 整数基底ビットパックレコード（`@packed`）
+
+DFA 遷移表エントリ・ハフマン復号表・プロトコルヘッダなど、複数の小ビット幅フィールドを 1 つの符号なし整数レジスタ・パディングゼロの配列要素に格納したい場合は、レコード宣言の前に **`@packed(U)`**（`U` は `i8u`・`i16u`・`i32u`・`i64u`・`i128u` のいずれか）を指定します。
+
+- **スカラー実行時表現**: 実行時表現・サイズ・アライメント・レジスタ ABI は基底整数型 `U` と完全に同一であり、`[TransEntry]` や `[TransEntry; N]` も隙間ゼロの密な `U` 配列になります。自動的に `Copy`・`Send`・`Sync` を満たします（型パラメータ・リージョンパラメータ・`@c_layout` との併用は `E0002`、`Drop` 実装は `E1016`）。
+- **フィールド記法とビット幅**: 各フィールドは符号なし整数（`i8u`..`i128u`）、2 の補数符号付き整数（`i8`..`i128`）、または `bool` に限定されます（参照・浮動小数点・文字列等は `E1003`）。ビット幅は ① `field: IntType @bits(W)`、② 短縮記法 `field: W`（型 `U`・幅 `W` ビット）、③ 無注釈 `field: IntType` / `field: bool`（型の全ビット幅 / 1 bit）で記述します。幅 `0`・型のビット幅超過・合計ビット幅の `U` 超過は `E1010` で拒否されます。
+- **LSB 起点の決定的ビット配置と相互変換**: 先頭フィールドから最下位ビット（bit 0）起点で算術的に詰められ、エンディアンに依存せず全ホスト・WebAssembly・`const def` で 1 bit 単位まで一致します（合計幅が `U` 未満の場合、上位の未使用ビットは常に `0` に保たれます）。構築・`{ e with ... }`・可変フィールド代入 `e.f = v` は対象ビット範囲のみを更新し、符号付きフィールドの読み出しは `W` ビット 2 の補数を符号拡張します（個別フィールドへの排他借用 `ref mut e.f` は `E1005`）。基底整数との変換 `e as U`（ゼロ命令）および `raw as PackedRecord`（未使用上位ビットのゼロマスク）を提供し、FFI 境界では `as U` を介して受け渡します。
+
+```tsuzuri run=400%3A-3%3Atrue
+@packed(i16u)
+record Entry {
+    state: 10,
+    delta: i8 @bits(5),
+    mut active: bool,
+} deriving (Eq, Hash, Default)
+
+let mut e = Entry { state: 400, delta: -3i8, active: false }
+e.active = true
+let roundtrip = ((e as i16u) as Entry) == e
+$"{e.state as i64}:{e.delta as i64}:{roundtrip && e.active}"
+```
+
+## 列指向（Structure-of-Arrays）随伴コンテナ（`@soa`）
+
+1 個以上のフィールドを持つレコード宣言の前に **`@soa`** を付与すると、通常のレコード型 `Name` を保ったまま、同一モジュール・同一可視性・同一型パラメータの不透明な列指向（SoA）随伴コンテナ **`<Name>Soa`**（および `Default<<Name>Soa>` インスタンス）が自動導出されます。
+
+- **単一容量検査と確定的 `Drop` 解放**: `<Name>Soa.push_mut`（`own Name -> ref mut NameSoa -> i64`）はホットパスで `length < capacity` を **1 回のみ** 比較し、満杯時のみ `cold noinline` 補助関数で全フィールド列を同期成長させて追加要素のインデックスを返します。`string`・配列・入れ子 `Vec`・利用者定義 `Drop` 型をフィールドに含む場合も、初期化済みの `0 ..< length` 要素のみがスコープ脱出・早期 `return`・`clear_mut`・`set_mut` 時に確定的に自動解放されます（0 フィールド・リージョンパラメータ・借用参照フィールド・`@packed` / `@c_layout` 併用は `E0002`）。
+- **主要操作（D-59 主語末尾規約準拠）**: `empty`・`with_capacity`・`length`・`capacity`・`is_empty`・`reserve_mut`・`push_mut`・`get`（`Copy` 制約下）・`set_mut`・`pop_mut`・`clear_mut` を提供します。
+- **ゼロコピー列スライス射影と境界検査統合**: 各フィールド `<f>: Tf` に対して共有スライス `<Name>Soa.<f> :: ref {r} <Name>Soa -> ref {r} [Tf]` および排他スライス `<Name>Soa.<f>_mut :: ref mut {r} <Name>Soa -> ref mut {r} [Tf..]`（予約名衝突回避用の `col_<f>` / `col_<f>_mut` を併設）を導出します。全列スライスが `<Name>Soa.length` と同一の長さフィールドを共有するため、`Simd.load` / `Simd.store` への直接引き渡しと、1 回の境界ガードによる全列アクセスの境界検査除去が成立します。
+
+```tsuzuri run=30%3Aalpha-beta
+@soa
+record Item {
+    weight: i64,
+    label: string,
+}
+
+let mut items = ItemSoa.with_capacity 4
+let _ = ItemSoa.push_mut (Item { weight: 10, label: "alpha" }) (ref mut items)
+let _ = ItemSoa.push_mut (Item { weight: 20, label: "beta" }) (ref mut items)
+let total = Array.sum (ItemSoa.weight (ref items))
+let labels = ItemSoa.label (ref items)
+$"{total}:{labels[0]}-{labels[1]}"
 ```
 
 ## モジュールと同名のレコード・名前空間修飾規則

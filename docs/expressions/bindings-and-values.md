@@ -6,7 +6,7 @@ Tsuzuri は式指向の静的型付け言語であり、ブロックや制御構
 
 - 変数束縛は既定で不変（`let`）であり、再代入が必要なローカル変数にのみ `let mut` を明示します。
 - 再代入には `=`、等値比較には `==` を用います。既存の可変プレース群に対するタプル一括代入 `(p1, p2, ...) = expr`（一時変数なしの交換 `(a, b) = (b, a)` や `_` 破棄を含む）もサポートされており、代入式の評価値はいずれも `unit`（`()`）です。
-- `let` の左辺にはタプルやレコードなどの反駁不可能な分解パターンを記述できます（反駁可能なパターンは `E1021`）。
+- `let` の左辺にはタプルやレコードなどの反駁不可能な分解パターンを記述できます（反駁可能なパターンは `E1021`）。一方、ブロック内では不一致時に `return`・`break`・`continue` 等で確定的に脱出する発散ガード束縛 **`let <pattern> = <expr> else <diverging_expr>`** により、`Maybe`・`Result`・共用体の要素をネストなしでフラットに取り出せます。
 - 同一スコープ内でのシャドーイング（同名での再束縛）が可能であり、異なる型への束縛し直しも許されます。
 - `const` は明示的な具体型注釈を伴うコンパイル時定数です。ループや分岐・再帰・局所 `Vec` 構築・文字列走査・`Unicode` 分類を伴う定数生成には `const def` を併用でき、Copy な静的対象データの定数は実行ファイル内の読み取り専用静的データ（`.rodata`）を直接参照します。
 - 未完成の式の位置には型付きホール `?`（または `?name`）を置くことができ、期待される型とスコープ内の候補を診断 `E1030` で対話的に確認できます。
@@ -18,6 +18,7 @@ Tsuzuri は式指向の静的型付け言語であり、ブロックや制御構
 | 構文 | 確定時期 | 再代入 | 型注釈 | 主な用途 |
 | --- | --- | --- | --- | --- |
 | `let pat = expr` | 実行時 | 不可 | 省略可（型推論） | 通常のローカル値束縛、タプル・レコードの分解 |
+| `let pat = expr else div` | 実行時 | 不可 | 省略可（型推論） | 反駁可能パターンのガード束縛（不一致時に `return`/`break`/`continue` で脱出） |
 | `let mut x = expr` | 実行時 | 可（`=`） | 省略可（型推論） | ループ内の集計変数、ローカルな状態更新 |
 | `const Name: T = expr` | コンパイル時 | 不可 | 必須（具体型） | プログラム定数、設定値、静的ルックアップ表 |
 | `const def f :: ...` | コンパイル時 / 実行時 | — | 必須（具体型） | `const` の初期化式で使う表生成・ハッシュ・数列計算 |
@@ -67,7 +68,36 @@ let Point { x = dx, y = dy } = Point { x: 8, y: 4 }
 base * scale + dx + dy
 ```
 
-一方、`let Some x = maybe_val` や定数リテラルを含むパターンのように、実行時の値によっては一致しない可能性がある**反駁可能なパターン**を `let` に書くことはできず、コンパイルエラー `E1021` で拒否されます。失敗しうる値の分岐と取り出しには [`match` 式](./pattern-matching.md)を使用します。
+一方、`let Some x = maybe_val` や定数リテラルを含むパターンのように、実行時の値によっては一致しない可能性がある**反駁可能なパターン**を単独の `let` に書くことはできず、コンパイルエラー `E1021` で拒否されます。失敗しうる値の分岐と取り出しには、次項の発散ガード束縛 `let ... else` または [`match` 式](./pattern-matching.md)を使用します。
+
+### 発散ガード束縛（`let ... else`）
+
+ブロック内部（関数本体・ラムダ本体・ループ本体・分岐本体・波括弧ブロック・コンピュテーション式内の通常 `let` 文）では、`else` 節で現在のスコープから確定的に脱出することを条件として、反駁可能パターンの束縛変数をネストなしで外側の後続スコープへ導入できます（全エディションで有効、暗黙の型変換なし）。
+
+```text
+let パターン [: 型] = 式 else 発散式
+```
+
+- **発散要件（`E1003`）**: `発散式` のすべての実行経路は、包含関数からの早期 `return`、包含ループの `break` / `continue`、`unreachable ()`（`|>` パイプライン呼び出しを含む）、制約なし多相ボトム戻り値関数の呼び出し、または全経路が発散する `if` / `match` / 無限 `while true` で終わらなければなりません。通常の値へフォールスルー可能な式（`let Maybe.Some x = m else 0` など）は `E1003` で拒否されます。
+- **構文制約（`E0002`）と到達不能警告（`W1003`）**: `let mut`・`let rec`・`use`・`let!`・`where` およびモジュールトップレベルには `else` を付与できません（`E0002`）。また、パターンが反駁不可能（例: `let (a, b) = pair else return 0`）である場合は `else` 節が到達不能となるため警告 `W1003` が報告されます。
+- **2 アーム `match` との完全等価性**: 評価順序・所有権ムーブ・共有借用ビュー・`ref mut` 共用体の可変ペイロード束縛・`const def` 定数評価・未束縛部分および先行ローカル変数の LIFO 逆順 `Drop` 解放順序は、後続文全体を `<rest>` とした `match <expr> with | <pattern> -> <rest> | _ -> <diverging_expr>` と完全に同一です。
+
+```tsuzuri run=150%3Abad-port
+def parse_endpoint :: Maybe<i64> -> Result<i64, string> -> Result<i64, string> = \port_opt weight_res ->
+    let Maybe.Some port = port_opt else return Result.Error "bad-port"
+    let Result.Ok weight = weight_res else
+        return Result.Error "bad-weight"
+    Result.Ok (port + weight)
+
+let ok_val = match parse_endpoint (Maybe.Some 100) (Result.Ok 50) with
+    | Result.Ok n -> to_string n
+    | Result.Error e -> e
+let err_val = match parse_endpoint Maybe.None (Result.Ok 50) with
+    | Result.Ok n -> to_string n
+    | Result.Error e -> e
+
+$"{ok_val}:{err_val}"
+```
 
 ### ローカルな再帰関数の束縛（let rec）
 
