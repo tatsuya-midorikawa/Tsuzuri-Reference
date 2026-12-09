@@ -190,7 +190,7 @@
 - [Process](./stdlib/sys/process.md) — 外部プロセスの起動、引数・環境変数・標準入出力パイプの制御と終了ステータス取得
 - [Time](./stdlib/sys/time.md) — 単調増加クロック、UTC システム時刻、時間単位定数、`tzroutine` 対応スリープ
 - [Random](./stdlib/sys/random.md) — OS 暗号論的乱数取得と、シード再現性を持つ純粋擬似乱数生成器 `Random.Pcg`・`Random.Pcg64`（シード列 `SeedSequence`、独立ストリーム分岐、15 種の確率分布）
-- [Net](./stdlib/sys/net.md) — IPv4 / IPv6 アドレス解析、DNS 名前解決、ノンブロッキング netpoller 統合の TCP / UDP ソケット
+- [Net](./stdlib/sys/net.md) — IPv4 / IPv6 アドレス解析、DNS 名前解決、Context キャンセル連動のノンブロッキング TCP / UDP / Unix ドメインソケット、ベクタ化送信
 
 ### データシリアライズ・符号化 (`docs/stdlib/encoding/`)
 
@@ -198,8 +198,9 @@
 - [Cbor](./stdlib/encoding/cbor.md) — RFC 8949 準拠のコンパクトなバイナリ表現 CBOR のエンコード・デコード
 - [TensorCodec](./stdlib/encoding/tensor-codec.md) — NumPy `.npy` / `.npz`・Safetensors・CSV / TSV の純粋シリアライズ変換、DEFLATE 圧縮、型クラス `TensorElement`
 - [TensorIO](./stdlib/encoding/tensor-io.md) — テンソルファイルの読み書きと、コピー不要の読み取り専用メモリマップ `MappedTensor`
-- [Bytes](./stdlib/encoding/bytes.md) — バイト列の非整列ワード読み書き・`Vec<ubyte>` 追記・SIMD ベクトル化検索・ゼロ確保 ASCII 整数パースおよびフォーマット
+- [Bytes](./stdlib/encoding/bytes.md) — バイト列の非整列ワード読み書き・`Vec<ubyte>` 追記・SIMD ベクトル化検索・分割・トリム・ゼロ確保 ASCII 整数パースおよびフォーマット
 - [ByteWriter](./stdlib/encoding/byte-writer.md) — `Vec<ubyte>` と固定長スライス `SliceWriter` へのゼロ確保書式出力および SIMD 高速 HTML / JSON / URL エスケープ
+- [Checksum](./stdlib/encoding/checksum.md) — ハードウェアアクセラレーション対応の IEEE CRC-32・Castagnoli CRC-32C・Adler-32 チェックサム計算、増分更新、結合演算
 
 ### テスト・プロパティ検証・ベンチマーク (`docs/stdlib/testing/`)
 

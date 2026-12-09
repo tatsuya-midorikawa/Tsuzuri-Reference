@@ -8,6 +8,8 @@
 - 排他借用 `ref mut x`（型 `ref mut T`）は `let mut` 変数または既存の排他参照から1つだけ作成でき、生存中は同じ対象への他の読み書きやムーブをすべて遮断する（競合は `E1014`）。
 - 参照の正準構文はキーワード形式（`ref` / `ref mut` / `deref`）であり、旧記号形式（`&` / `&mut` / `*`）は Edition 2027 以降では `E0004` となる。
 - 借用の有効期間はブロック終端ではなく参照の**最終使用位置**（NLL: Non-Lexical Lifetimes 相当）で終了する。
+- 局所プレースでない値式に対する明示的共有借用 `ref expr` は包含する文の終端まで生存する一時スロットへ自動昇格し（文外への持ち出しは `E1013`）、直接の完全適用呼び出しでは先行する `ref mut` 実引数の**2段階借用**（予約期間中の後続引数による一時共有読み取り）が機能する。
+- スコープ付き同期・非エスケープ直列コールバックに直接渡す無名ラムダ式では、排他参照 `ref mut T` や外側の `let mut` 変数を捕捉して更新できる（再利用・エスケープ・並列文脈での排他捕捉は `E1005` / `E1013`）。
 - Edition 2027 以降では、可変レコードの独立したフィールドパスに対する排他借用（`ref mut r.field`、`ref mut r.xs[0..]`）を同時に保持できる。
 - 配列スライス（`ref xs[a..<b]` / `ref mut xs[a..<b]`）や `Tensor`・`Matrix` のビュー返却添字（`ref m[0..<2, ..]`）には `ref` の明示が必須であり、省略すると `E1042`（または範囲ウィンドウ構文で `E0002`）となる。
 
@@ -66,9 +68,27 @@ step_twice (ref mut n)
 n
 ```
 
-また、何度でも呼び出せる通常のクロージャ（`'a -> 'b`）は `Copy` であるため、その環境へ排他参照 `ref mut T` を捕捉することはできません（`E1005`）。排他参照は関数の引数として直接渡します。
+また、第一級値として変数束縛・返却・複製できる通常のクロージャ（`'a -> 'b`）は `Copy` であるため、その環境へ排他参照 `ref mut T`（や外側の `let mut` 変数の排他借用）を捕捉することはできません（`E1005` `capture_exclusive_in_reusable_function`。`tzroutine` や `Parallel.*` 等の並行・並列境界を跨ぐ捕捉は `E1013`）。
+
+一方、呼び出し元と同一の実行コンテキスト上で同期的・直列にのみ実行され、呼び出し完了後に保持されない**スコープ付き非エスケープコールバック引数に直接記述した無名ラムダ式**（`Mutex.with_lock`・`RwMutex.with_write`・`Array.update`・`Routine.with_locked_thread` 等の同期組み込みや、`Array.iter`・`Array.map`・`Array.fold`・利用者定義の直列高階関数など）では、外側の `ref mut T`（可変スライス `ref mut [T..]` を含む）の再借用捕捉および外側の `let mut` 変数への直接代入が許可されます。捕捉された排他借用はその呼び出し式全体の評価期間にわたって保持されるため、同一呼び出しの他の実引数で同じプレースへアクセスすると `E1014` となり、排他捕捉先から派生する参照をコールバックの戻り値や外部コンテナへ持ち出すと `E1013` となります（詳細は[ラムダ式とクロージャ](../expressions/lambdas.md)を参照）。
+
+```tsuzuri run=90
+let m = Mutex.create [10, 20]
+let mut total = 0
+let mut out: Vec<i64> = Vec.of_array []
+let out_ref = ref mut out
+Mutex.with_lock (ref m) (\xs ->
+    Array.iter (\x ->
+        total = total + x
+        Vec.push_mut (x * 2) out_ref
+    ) xs
+)
+total + out[0] + out[1]
+```
 
 ## 関数呼び出し時の暗黙借用と一時値
+
+### 実引数の暗黙借用と自動参照外し
 
 関数適用の実引数では、仮引数の型シグネチャに合わせてコンパイラが借用・再借用・`Copy` 型の参照外しを自動補完します。Edition 2027 以降の通常の `def` で無印の読み取り引数（`string` 等）を受け取る場合も同じ規則が適用されるため、パイプライン演算子 `|>` とも自然に組み合わせられます。
 
@@ -90,7 +110,42 @@ let c = word |> twice_len
 a + b + c
 ```
 
-関数呼び出しの結果、算術・キャスト式、`if` / `match` / ブロック式の値といった名前のない**一時値**も、`ref T` や既定借用引数へ直接渡せます。一時値はその関数呼び出しの間だけ共有借用され、呼び出しが戻った直後に破棄されます。部分適用（`let f = use_ref (make_temp ())`）のように呼び出し完了後も借用が残り得る形は [`E1013`](lifetimes.md) で拒否されます。
+### 明示的共有借用 `ref <rvalue>` と一時値の文末寿命
+
+関数呼び出しの暗黙借用引数だけでなく、明示的な共有借用 `ref expr` においても、`expr` が局所プレースでない値式（文字列・配列・レコードリテラル、関数呼び出し結果、算術・キャスト式、`if` / `match` / ブロック式の値など）である場合は、包含する最小の文（`let` 初期化式、式文、ブロック末尾式、分岐アーム、条件式・短絡論理演算の評価単位）の終端まで生存する匿名一時スロットへ自動的に束縛されます。同一文内に複数の `ref expr` 一時スロットが存在する場合は左から右へ評価され、文の終端で逆順に `Drop` およびヒープ解放が行われます。
+
+一時スロットの借用を `let r = ref (Vec.to_array v)` のように変数へ束縛して次の文へ持ち越したり、関数の戻り値・部分適用（`let f = use_ref (make_temp ())`）・外部コンテナへの格納によって文の終端より外側へ延長したりするコードは [`E1013`](lifetimes.md)（`borrow_of_temporary` 等）で拒否されます。また、排他借用 `ref mut expr` は変更可能なプレースのみを対象とし、プレースでない値式に対する `ref mut (make_state ())` は `E1013` となります。
+
+```tsuzuri run=42
+def pass_through :: ref [i64] -> ref [i64] = \xs -> xs
+
+let mut v: Vec<i64> = Vec.of_array [17]
+Vec.push_mut 25 (ref mut v)
+let same = Eq.eq (ref "std") (ref ("s" + "td"))
+if same then Array.sum (pass_through (ref (Vec.to_array v))) else 0
+```
+
+### 直接呼び出し実引数における 2 段階借用（Two-Phase Borrows）
+
+直接の完全適用呼び出し `f arg_0 ... arg_{n-1}`（名前付き関数・組み込み関数・型クラスメソッド）において、最終引数より前の実引数 `arg_i` がプレース `p` の直接の排他借用（明示 `ref mut p`・暗黙排他借用・排他再借用 `ref mut r`）である場合、その排他借用は後続引数 `arg_{i+1} .. arg_{n-1}` の評価が完了するまで**予約（Reserved）**状態に置かれ、全実引数の評価完了直後に**活性化（Active）**されます。
+
+予約期間中は、後続引数が `p`（およびその部分経路）を一時的に共有読み取りすること（`Copy` フィールドの読み出しや、活性化前に共有借用が終了する補助関数呼び出し）が許可されます。一方、予約期間中の `p` への代入・ムーブ・2つ目の排他借用、活性化時点を超えて共有借用が生存する呼び出し（`alias_both (ref mut x) (ref x)`、`alias (ref mut v) (Vec.at 0 (ref v))`、外部コンテナへの格納、呼び出し前から生存している共有参照との競合）、ならびに部分適用・一般関数値呼び出し・タプル／レコード構築内の `ref mut` は `E1014` で拒否されます。
+
+```tsuzuri run=35
+record Counter { value: i64 }
+
+def doubled :: ref Counter -> i64 = \c -> c.value * 2
+def add_both :: ref mut Counter -> i64 -> i64 -> unit = \c a b ->
+    c.value = c.value + a + b
+def push_head :: ref mut Vec<i64> -> i64 -> unit = \dst x ->
+    Vec.push_mut x dst
+
+let mut c = Counter { value: 5 }
+add_both (ref mut c) c.value (doubled (ref c))
+let mut v: Vec<i64> = Vec.of_array [15]
+push_head (ref mut v) v[0]
+c.value + v[1]
+```
 
 ## エイリアシング排他規則（`E1014`）と最終使用による借用終了
 

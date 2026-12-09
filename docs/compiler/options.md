@@ -9,7 +9,7 @@
 - 最適化レベルの既定値は `build`・`run`・`script`・`bench` で `-O3`、`test`・`repl`（および `--backend fast` 指定時）で `-O0` です。どの最適化レベルでも精度や意味を変える fast-math は一切有効化されません。
 - `--emit` の既定値はネイティブターゲットで `exe`、WebAssembly ターゲット（`wasm32` / `wasm64`）で `wasm` です。
 - 複数回の指定が許可されるフラグは `--link`・`-l`・`-L`・`--framework`・`-F`・`--rpath`・`--index`・`--function`・`--takes`・`--include-dir`・`--buffer`・`--consume`・`--nonnull` および異なる機能名を渡す `--wasm-feature` のみで、その他のフラグの重複指定は `E2000`（終了コード `2`）となります。
-- 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`・`codesign`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます（`tsuzuri notarize` の `notarytool` だけは `TSUZURI_NOTARYTOOL`、なければ `xcrun notarytool` です）。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
+- 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`・`codesign`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます（`llvm-bolt` は `TSUZURI_LLVM_BOLT` → Clang の隣 → Clang ツールチェーン → `PATH`、`llvm-profdata` は `TSUZURI_LLVM_PROFDATA` → Clang の隣 → Clang ツールチェーン、`notarytool` は `TSUZURI_NOTARYTOOL` → `xcrun notarytool` の順）。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
 
 ## 共通フラグとビルドオプション一覧
 
@@ -32,13 +32,15 @@
 | `-O0`, `-O1`, `-O2`, `-O3` | `build` / `run` / `script` / `bench` は `-O3`、`test` / `repl` は `-O0` | LLVM 最適化レベル。数値の丸め・NaN・符号付きゼロ・折り返し・トラップの意味を完全に保持 |
 | `-Os`, `-Oz` | 未指定時は `-O3` | `build`・`run` 専用。コードサイズを優先する LLVM 最適化（`-Oz` はより強くサイズを縮小） |
 | `--cpu generic\|native` | `generic` | `build`・`run`・`repl`・`script` のネイティブコード生成における CPU 命令セット選択。`native` はビルド機の ISA（AVX2 / AVX512-FP16 / SVE 等）を使用する（クロスコンパイル時は使用不可） |
-| `--backend llvm\|fast` | `llvm` | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要） |
+| `--backend llvm\|fast` | `llvm` | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要。`--profile-*`・`--emit-relocs`・`--bolt-use` 等は `llvm` 専用） |
 | `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` と、`test --index N -g -o PATH` のランナー専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
 | `--strip` | オフ | `build` のネイティブ `--emit exe` 専用。リンク時にローカルシンボルを除去（`-g` とは併用不可、Windows リンクでは無変更） |
 | `--wasm-opt` | オフ | `build --target wasm32 --emit wasm` 専用。リンク後の `.wasm` に Binaryen の `wasm-opt -Oz` を適用（`-g`・`threads`・`wasm64` とは併用不可） |
-| `--profile-generate DIR` | オフ | `build`（ネイティブ `exe` / `object`、`wasm32` の `wasm`）および `run`（ネイティブ）で PGO 計装バイナリを生成し、正常終了時に `DIR` 配下へ `.profraw` を出力 |
-| `--profile-use PATH` | オフ | `.profdata` ファイルまたは `.profraw` を格納したディレクトリ `PATH` を用いてプロファイル誘導最適化を適用 |
-| `--lto full\|thin` | `full` | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケットに分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする。`-O0`・`--backend fast`・対象外の `--emit`・`--profile-*`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
+| `--profile-generate DIR` | オフ | `build`（macOS / Linux / Windows MSVC のネイティブ `exe` / `object`、`wasm32` の `wasm`）および `run`（ネイティブ）で PGO 計装バイナリを生成し、正常終了時に `DIR` 配下へ `.profraw` を出力（`--lto full`・`--lto thin` の双方に対応） |
+| `--profile-use PATH` | オフ | `.profdata` ファイルまたは `.profraw` を格納したディレクトリ `PATH` を用いてプロファイル誘導最適化を適用（`--lto full`・`--lto thin`・`--bolt-use` と併用可） |
+| `--emit-relocs` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`、`*-unknown-linux-gnu`・`*-unknown-linux-musl`）専用。リンカーに `-Wl,--emit-relocs` を付与し、`perf2bolt` / `llvm-bolt` によるリンク後最適化に必要な再配置情報を保持する。非 Linux・WASM・非 `exe`・`--backend fast`・他コマンドでは `E2000` |
+| `--bolt-use PATH` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`）専用。`-Wl,--emit-relocs` 付きでリンクした後、`TSUZURI_LLVM_BOLT` または `llvm-bolt` に BOLT プロファイル `PATH`（`.fdata`）を渡してバイナリをアトミックに最適化する（`--profile-use`・`--lto thin`・`-g` と併用可）。非 Linux・WASM・非 `exe`・`--backend fast` は `E2000`、`llvm-bolt` 不在・失敗は `E2002` |
+| `--lto full\|thin` | `full` | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケットに分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする（`--profile-generate`・`--profile-use`・`--bolt-use` とも併用可）。`-O0`・`--backend fast`・対象外の `--emit`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
 | `--cet-compat on\|off` | 対応する Windows x64 MSVC リンカーでは `on`（ほかは付けない） | Windows x64 MSVC の実行ファイル・共有ライブラリ（`build`・`run`・`test`・`bench`）のハードウェア CET シャドウスタック互換フラグ（`/CETCOMPAT`）。適用できないターゲット・出力形式で `on` を明示すると `E2000`（`windows_hardening_unavailable`）。独自のスタック切り替えを行う C のオブジェクトを `--link` するときは `off` |
 | `--cf-guard off\|tables\|checks` | Windows MSVC の実行ファイル・共有ライブラリ・オブジェクト・LLVM IR では `tables`（ほかは付けない） | Windows MSVC ターゲット（`build`・`run`・`test`・`bench`）の Control Flow Guard。`tables` はアドレスを取られた関数の表とリンク時の `/guard:cf` を付け、`checks` は生成コードの関数値・COM vtable の間接呼び出しの前にも検査を入れる。適用できないターゲット・出力形式で `tables`／`checks` を明示すると `E2000`（`windows_hardening_unavailable`） |
 
@@ -51,6 +53,7 @@
 | `--warn implicit-copy` | オフ | 配列・リスト・非 Copy `dyn` 値の暗黙ディープコピー箇所に警告 `W1006` を報告 |
 | `--warn canonical` | オフ | Edition 2026 ソースにおいて Edition 2027 以降で廃止された非正準表記に書き換え修正案付きの警告 `W1007` を報告 |
 | `--warn untrusted-extern` | オフ | ルートパッケージで宣言・使用されている `@trusted` 未付与の `extern` 関数に警告 `W1010` を報告 |
+| `--warn unwrap` | オフ | ルートパッケージ内の `Maybe.get`・`Result.get`・`Result.get_error` の使用箇所に警告 `W1011` を報告 |
 | `--edition 2026\|2027\|2028` | 最新版 `2028` | `Tsuzuri.toml` を持たない入力を `check`・`build`・`run`・`test`・`script` で読む際のエディション指定（マニフェストがあるプロジェクトでは `E2000`）。`new`・`guide`・`fix` でも使用 |
 | `--report parallel` | オフ | `check` 専用。`Parallel` への置換提案とコールバック純粋性判定を標準出力へ報告（`--contracts prove` とは併用不可） |
 | `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | `@requires`・`@ensures` 契約の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可） |
@@ -156,9 +159,9 @@ affine 4 9 6
 2. **`--strip`（ネイティブ `--emit exe` の `build`）**: リンカーに `-Wl,-x` を渡してローカルシンボルを除去します。グローバルシンボルや `--trap-info` の位置表、macOS のコード署名は維持されます（`-g` とは併用不可）。
 3. **`--wasm-opt`（`--target wasm32 --emit wasm` の `build`）**: リンク済み `.wasm` に対して Binaryen の `wasm-opt -Oz` を実行します。Binaryen は同梱されないため、明示指定時に見つからない場合や失敗した場合は無言でスキップせず `E2002` で停止します。
 
-### プロファイル誘導最適化（PGO）
+### プロファイル誘導最適化（PGO）と Linux BOLT リンク後最適化
 
-`--profile-generate DIR` と `--profile-use PATH` を使うと、実ワークロードの分岐頻度に基づいた最適化を行えます（macOS / Linux ホストのネイティブ `exe`・`object` および `wasm32` の `wasm` が対象。同梱ランチャー `tsuzuri-clang` ではなく LLVM の `clang` を `TSUZURI_CLANG` に指定する必要があります）。
+`--profile-generate DIR` と `--profile-use PATH` を使うと、実ワークロードの分岐頻度に基づいた最適化を行えます（macOS・Linux・Windows MSVC ホストのネイティブ `exe`・`object` および `wasm32` の `wasm`、`--lto full`・`--lto thin` の双方が対象。同梱ランチャー `tsuzuri-clang` ではなくシステム LLVM の `clang` を `TSUZURI_CLANG` に指定する必要があり、Windows MSVC では `clang_rt.profile` と `llvm-profdata` が必須です。Windows MinGW やクロスビルド `--target` は `E2000`、不足ツールは `E2002` となります）。
 
 ```sh
 tsuzuri build app -o app.gen --profile-generate target/prof
@@ -166,10 +169,23 @@ tsuzuri build app -o app.gen --profile-generate target/prof
 tsuzuri build app -o app --profile-use target/prof
 ```
 
-- `target/prof` ディレクトリを `--profile-use` に渡すと、Clang と同一ツールチェーンの `llvm-profdata`（または `TSUZURI_LLVM_PROFDATA`）で `.profraw` 群を決定的にマージしてから最適化し、マージ結果の内容もビルドキャッシュキーに含めます。
-- 訓練時と使用時は同じコンパイラ・同じソース・同じ Clang・同じビルドオプションを揃えます。関数構造が変化してプロファイルと一致しない関数がある場合は警告 `W2001` で通知し、当該関数のみプロファイルなしで最適化します。
+- `target/prof` ディレクトリを `--profile-use` に渡すと、Clang と同一ツールチェーンの `llvm-profdata`（または `TSUZURI_LLVM_PROFDATA`）で `.profraw` 群を決定的にマージしてから最適化し、マージ結果の SHA-256 もビルドキャッシュキー（`--lto thin` 併用時は `units/` および `thinlto/` キャッシュキーを含む）に反映します。
+- 訓練時と使用時は同じコンパイラ・同じソース・同じ Clang・同じビルドオプション（`--lto full` / `--lto thin` を含む）を揃えます。関数構造が変化してプロファイルと一致しない関数がある場合は警告 `W2001` で通知し、当該関数のみプロファイルなしで最適化します。
 - `wasm32` モジュールではファイル出力ランタイムを持たないため、`--profile-generate DIR` が `<output>.profile.mjs` を隣に生成します。Node.js ホストでワークロード実行後に `writeProfile(instance)` を呼ぶと `.profraw` が書き出されます。
 - カウンター更新は非アトミック（`-fprofile-update=single` 相当）であるため、マルチスレッド実行時はカウントが少なく記録される場合があります（`--wasm-feature threads` とは併用不可）。ワークロードによってはコード配置の変化で逆に遅くなる場合もあるため、導入時は必ず実測で前後を比較してください。
+
+さらに Linux ELF ネイティブ実行ファイル（`x86_64-unknown-linux-gnu`・`aarch64-unknown-linux-gnu`・`x86_64-unknown-linux-musl`・`aarch64-unknown-linux-musl` の `build --emit exe` および `run`）では、LLVM BOLT による**リンク後最適化（Post-Link Optimization）**として `--emit-relocs` と `--bolt-use PATH` を利用できます。
+
+```sh
+tsuzuri build app -o app.relocs --profile-use target/prof --emit-relocs
+perf record -e cycles:u -j any,u -o perf.data -- ./app.relocs
+perf2bolt -p perf.data -o app.fdata ./app.relocs
+tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
+```
+
+- **`--emit-relocs`**: Clang のリンク呼び出しに `-Wl,--emit-relocs` を渡し、外部の `perf2bolt` や `llvm-bolt` がバイナリを再配置できる ELF リロケーション情報を残します。
+- **`--bolt-use PATH`**: `-Wl,--emit-relocs` 付きでリンクした直後に、`TSUZURI_LLVM_BOLT`（未設定時は Clang の隣 → 同一ツールチェーン → `PATH` の `llvm-bolt`）を起動し、`-data=<staged.fdata> -reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions -split-all-cold -icf=1`（`-g` 併用時は `-update-debug-sections` も追加）で基本ブロック配置・関数順序・ホット／コールド分割・同一コード畳み込みを適用して出力バイナリをアトミックに置換します。
+- **キャッシュと検証規則**: `--profile-use` および `--lto thin` と併用でき、`--emit-relocs` の有無・`.fdata` の SHA-256・`llvm-bolt` のツール識別情報がビルドキャッシュキーに含まれます。非 Linux ターゲット・WebAssembly・`exe` 以外の `--emit`・`--backend fast`・`build`/`run` 以外のコマンド・空または通常ファイルでないプロファイルは `E2000`（プロファイル読み取り失敗は `E2001`）、`llvm-bolt` が見つからない場合や失敗した場合は既存の出力を壊さず `E2002` で停止します。言語の意味論・数値精度・トラップ動作は一切変化しません。
 
 ### 高速デバッグバックエンド（`--backend fast`）
 
@@ -192,9 +208,9 @@ tsuzuri build app -o app --profile-use target/prof
 
 ## 環境変数リファレンス
 
-### `tsuzuri --help` が定義する 19 の環境変数
+### `tsuzuri --help` が定義する 20 の環境変数
 
-コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 19 個です。
+コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 20 個です。
 
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
@@ -208,6 +224,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_CODESIGN` | `codesign` | `--emit app` のバンドルの署名と、`tsuzuri notarize` の署名の検査に使う `codesign`（変数 → 配布物の `bin/` → `PATH`。ビルドキャッシュのキーには入らない） |
 | `TSUZURI_NOTARYTOOL` | `xcrun notarytool` | `tsuzuri notarize` が起動する `notarytool`（`PATH` に `notarytool` はない。空文字列も設定済み）。`stapler` は常に `xcrun stapler` |
 | `TSUZURI_LLVM_PROFDATA` | Clang の隣または同一ツールチェーン内（`PATH` 非探索） | `--profile-use` にディレクトリを渡した際に `.profraw` をマージする `llvm-profdata` |
+| `TSUZURI_LLVM_BOLT` | Clang の隣、同一ツールチェーン内、`PATH` の順 | `--bolt-use` 指定時に Linux ELF 実行ファイルを最適化する `llvm-bolt` のパス（この変数を設定しただけでは実行されない） |
 | `TSUZURI_LINKER` | 未設定 / `default` | ネイティブ実行ファイル・共有ライブラリの最終リンカー選択。`lld` を指定すると Clang に `-fuse-ld=lld` を渡す（Windows ターゲットおよび Mach-O の `-Os` / `-Oz` とは併用不可） |
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
@@ -231,6 +248,7 @@ tsuzuri build app -o app --profile-use target/prof
 | `TSUZURI_LLVM_SYMBOLIZER` | `tsuzuri run` | トラップ時のコールスタックアドレスを Tsuzuri 関数名と行番号へ解決する `llvm-symbolizer` のパス |
 | `TSUZURI_TRAP_REPORT` | 生成バイナリ（`--trap-info`） | 空でないファイルパスが設定されていると、トラップ発生時に `tz-trap/1 ...` 形式のスタックトレース行を追記 |
 | `TSUZURI_MAXPROCS` | 生成バイナリ（ネイティブ） | tzroutine スケジューラおよび `Parallel.*` が使用する論理プロセッサ数 `P` を指定 |
+| `TSUZURI_TZROUTINE_STACK_KIB` | 生成バイナリ（ネイティブ） | tzroutine の予約スタックサイズ（`64`〜`1048576` KiB）を一律指定し、3 階層サイズクラス選択をオーバーライド |
 | `TSUZURI_CPU_FORCE` | 生成バイナリ（`@cpu` 使用時） | 実行時 CPU ディスパッチの選択版をテスト用に固定（`baseline`・`sse4.2`・`avx2`・`avx512`・`sve`・`sve2`） |
 | `TSUZURI_WEBGPU_LIBRARY` / `TSUZURI_VULKAN_LIBRARY` | 生成バイナリ（`Gpu` 使用時） | 実行時に動的ロードする `wgpu-native` または Vulkan ローダーライブラリの絶対パス（空文字列で該当バックエンドを無効化）。未設定なら、macOS では `.app` の `Contents/Frameworks`、次に Homebrew の場所を探す |
 | `TSUZURI_GPU_DEBUG` / `TSUZURI_GPU_AUTO_MIN_WORK` | 生成バイナリ（`Gpu` 使用時） | GPU デバイス選択・ディスパッチの標準エラーログ出力、および `Gpu.Auto` が Vulkan を選ぶ最小仕事量閾値の上書き |

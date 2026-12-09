@@ -1,17 +1,17 @@
 # Net
 
-`Net` は、TCP ストリーム・TCP リスナー・UDP ソケットによるネットワーク通信、厳密な IPv4 / IPv6 アドレス解析・整形、および名前解決を提供する opt-in 標準モジュールです。ソースコード中に `Net` 識別子が現れたときのみ読み込まれ、モジュール内の型やケースは常に `Net.Address`・`Net.Write`・`Net.TimedOut` のように修飾して参照します。
+`Net` は、TCP ストリーム・TCP リスナー・UDP ソケット・Unix ドメインストリームソケット（`AF_UNIX`）による通信、厳密な IPv4 / IPv6 アドレス解析・整形、および名前解決を提供する opt-in 標準モジュールです。ソースコード中に `Net` 識別子が現れたときのみ読み込まれ、モジュール内の型やケースは常に `Net.Address`・`Net.ListenOptions`・`Net.Write`・`Net.TimedOut` のように修飾して参照します。
 
-ソケット操作および名前解決（`Net.resolve`）にはパッケージ権限 `net` が必要です。純粋なアドレス解析・整形（`parse_address`・`address_text` など）やハンドルに保持されたアドレスの取得には権限は不要です。
+ソケット操作および名前解決（`Net.resolve`）にはパッケージ権限 `net` が必要です。純粋なアドレス解析・整形（`parse_address`・`address_text` など）、`default_listen_options`、およびハンドルに保持されたアドレスの取得には権限は不要です。
 
-> **TLS 非対応とセキュリティ上の注意**: 現在の標準ライブラリ `Net` は**平文の TCP / UDP のみを扱い、TLS（暗号化・サーバー証明書検証）には対応していません**（TLS は標準ライブラリではなく外部パッケージとして提供する設計方針です）。受信データおよび UDP の送信元アドレスは認証されないため、平文のソケット上で機密情報を送信しないでください。
+> **TLS 非対応とセキュリティ上の注意**: 現在の標準ライブラリ `Net` は**平文の TCP / UDP / Unix ドメインソケットのみを扱い、TLS（暗号化・サーバー証明書検証）には対応していません**（TLS は標準ライブラリではなく外部パッケージとして提供する設計方針です）。受信データおよび UDP の送信元アドレスは認証されないため、平文のソケット上で機密情報を送信しないでください。
 
 ## 要点
 
-- ソケット入出力はすべて遅延アクション `IO<Result<'a, Os.Error>>` を返し、[`tzroutine`](../../concurrency/tzroutine.md) 内ではランタイムの netpoller により OS スレッドをブロックせず当該 tzroutine のみを待機させます（旧 `*_async` 関数群は廃止され `E1040` となります）。
-- `Net.TcpStream`・`Net.TcpListener`・`Net.UdpSocket` は世代管理されたオペークな `Copy` ハンドルです。自動クローズされないため、`Net.with_connection` などのスコープ関数か明示的な `close*` を使用します。
-- タイムアウトは `Maybe<i64>`（`None` は無期限、`Some ms` は `1..=2_147_483_647` ミリ秒）で呼び出し全体のデッドラインを指定します。
-- `read` と `recv_from` はメモリ枯渇を防ぐため必ず最大受信バイト数（上限 16 MiB）を指定します（「終端まで全量読む」関数はありません）。
+- ソケット入出力は遅延アクション `IO<Result<'a, Os.Error>>` を返す基本関数に加え、借用スライスや [`Context`](../sync/context.md) をヒープ確保ゼロかつ借用安全に扱うための即時関数（`read_into*`・`write_slice*`・`write_vectored*` および `*_ctx` 関数群、戻り値型 `Result<'a, Os.Error>`）を提供します。いずれも [`tzroutine`](../../concurrency/tzroutine.md) 内ではランタイムの netpoller により OS スレッドをブロックせず当該 tzroutine のみを待機させます（旧 `*_async` 関数群は廃止され `E1040` となります）。
+- `Net.TcpStream`・`Net.TcpListener`・`Net.UdpSocket`・`Net.UnixStream`・`Net.UnixListener` は世代管理されたオペークな `Copy` ハンドルです。自動クローズされないため、`Net.with_connection` などのスコープ関数か明示的な `close*` を使用します。
+- 待機期限はミリ秒指定の `Maybe<i64>`（`None` は無期限、`Some ms` は `1..=2_147_483_647` ミリ秒）または `ref Context`（`*_ctx` 関数群：キャンセル時はソケットを閉じずに `Os.Interrupted`、期限切れ時は `Net.TimedOut` で即時起床）で制御できます。
+- 新規配列を確保する `read*` と `recv_from*` はメモリ枯渇を防ぐため最大受信バイト数（`1..=16_777_216`、上限 16 MiB）を指定し、呼び出し元のバッファを再利用する `read_into*` は `ref mut [ubyte..]` へ直接受信します。
 - `Net.resolve` は曖昧な数値表記（`127.1`・8 進・16 進・全角数字など）を OS リゾルバへ渡さず、`parse_ip` と同一の厳密な規則で検証します。
 
 ## IP アドレスの解析と整形
@@ -75,9 +75,84 @@ def main :: unit -> i32 = \() ->
 ```
 
 - **`Net.read stream count timeout`**: `count` は `1..=16_777_216`（16 MiB）の範囲で指定します（範囲外は `InvalidInput`）。到着済みのデータ（最大 `count` バイト）を 1 回の受信で返すため、`count` 未満のバイト数は正常な部分読み取りです。**長さ 0 の空配列 `[]` は相手側が送信を終了したこと（EOF）**を表します。
-- **`Net.write stream data timeout`**: `data` の全バイトを送信し終えるか、タイムアウト・エラーが発生するまで送信を繰り返します。相手が切断済みのストケットへ書き込んでも `SIGPIPE` でプロセスが異常終了することはなく、`ConnectionReset` 相当の `Error` が返ります。
+- **`Net.write stream data timeout`**: `data` の全バイトを送信し終えるか、タイムアウト・エラーが発生するまで送信を繰り返します。相手が切断済みのソケットへ書き込んでも `SIGPIPE` でプロセスが異常終了することはなく、`ConnectionReset` 相当の `Error` が返ります。
+- **ゼロ確保のスライス送受信とスキャッタ・ギャザー送信（`read_into`・`write_slice`・`write_vectored`）**:
+  - `Net.read_into stream buffer timeout` は呼び出し元の可変スライス `ref mut [ubyte..]` へヒープ確保・中間コピーなしで直接受信し、読み取ったバイト数を `Result<i64, Os.Error>` で返します（`0` は EOF、またはオープン状態のストリームに空スライスを渡した場合）。
+  - `Net.write_slice stream data timeout` は共有スライス `ref [ubyte]` を消費せずに全バイト送信し、`Net.write_vectored stream chunks timeout` は複数スライス `ref [ref [ubyte]]` を事前連結コピーなしにスキャッタ・ギャザー送信（POSIX は `sendmsg` + `MSG_NOSIGNAL`、Windows は `WSASend`、空チャンク自動スキップ、`IOV_MAX` 超過時のバッチ分割、部分送信時のオフセット再開）します。
+  - これらは借用スライスが未実行の `IO` サンクへ脱出することを防ぎ、Tsuzuri ヒープ確保を 0 回にするため直接 `Result` を返す即時関数となっており、`@no_alloc` 関数内からも呼び出せます。
+- **ソケットオプション（`set_nodelay`・`nodelay`・`set_keepalive`）**:
+  - `Net.set_nodelay stream enabled` と `Net.nodelay stream` は `TCP_NODELAY`（Nagle アルゴリズムの無効化による小パケット低遅延化）を設定・取得します。
+  - `Net.set_keepalive stream idle` は TCP Keep-Alive プローブを制御します。`Maybe.None` で `SO_KEEPALIVE` を無効化し、`Maybe.Some idle_ms`（`1..=2_147_483_647` ミリ秒、範囲外は `InvalidInput`）で有効化とアイドル開始時間（Linux `TCP_KEEPIDLE`・macOS `TCP_KEEPALIVE` は秒単位へ切り上げ、Windows は `SIO_KEEPALIVE_VALS` でミリ秒設定）を構成します。
 - **`Net.shutdown stream how`**: ソケットを閉じずに片方向または双方向（`Net.Read`・`Net.Write`・`Net.Both`）の通信を終了します。`Net.Write` は相手へ FIN（ストリーム終端）を通知しつつ受信を継続するときに使います。
-- **バインド設定**: `Net.bind` は POSIX で `SO_REUSEADDR`、Windows でポート乗っ取りを防ぐ `SO_EXCLUSIVEADDRUSE` を設定し、IPv6 では `IPV6_V6ONLY` を有効化します。`"0.0.0.0"` や `"::"` は外部ネットワーク全体へ公開されるため、ローカル用途には `"127.0.0.1"` または `"::1"` を使用してください。
+- **バインド設定と `ListenOptions`（`bind`・`bind_with`・`with_listener_with`）**: `Net.bind` は POSIX で `SO_REUSEADDR`、Windows でポート乗っ取りを防ぐ `SO_EXCLUSIVEADDRUSE` を設定し、IPv6 では `IPV6_V6ONLY` を有効化します。accept キューの `backlog`（`>= 1`、`<= 0` は `InvalidInput`）や `SO_REUSEPORT` を指定する場合は、`Net.ListenOptions { backlog, reuse_port }`（既定値 `Net.default_listen_options()` は `{ backlog: 1024, reuse_port: false }`）を `Net.bind_with` または `Net.with_listener_with` に渡します。`reuse_port: true` はカーネル負荷分散を提供する Linux と macOS で `SO_REUSEPORT` を有効化し、Windows および WebAssembly では危険な `SO_REUSEADDR` へフォールバックせず確定的に `InvalidInput` を返します。`"0.0.0.0"` や `"::"` は外部ネットワーク全体へ公開されるため、ローカル用途には `"127.0.0.1"` または `"::1"` を使用してください。
+
+```tsuzuri
+let addr = Maybe.get (Net.parse_address "127.0.0.1:0")
+let opts = { Net.default_listen_options() with backlog = 2048 }
+let! served = Net.with_listener_with opts addr (\listener ->
+    Net.with_connection (Net.local_addr listener) (Maybe.Some 1000) (\client -> IO {
+        let! _ = Net.set_nodelay client true
+        let! _ = Net.set_keepalive client (Maybe.Some 30000)
+        let head = "PING"B
+        let crlf = "\r\n"B
+        let chunks = [ref head, ref crlf]
+        let _ = Net.write_vectored client (ref chunks) (Maybe.Some 1000)
+        let! accepted = Net.accept listener (Maybe.Some 1000)
+        let server = Result.get accepted
+        let mut buf = Array.init 64 (\_ -> 0ubyte)
+        let n = Result.default_value 0 (Net.read_into server (ref mut buf[0..]) (Maybe.Some 1000))
+        let _ = Net.write_slice server (ref buf[0 ..< n]) (Maybe.Some 1000)
+        let! _ = Net.close server
+        return n
+    }))
+do! IO.writeln $"{Result.is_ok (ref served)}"
+```
+
+## Context 連動キャンセル・デッドライン（`*_ctx`）
+
+[`Context`](../sync/context.md) を受け取る `connect_ctx`・`accept_ctx`・`read_ctx`・`read_into_ctx`・`write_ctx`・`write_slice_ctx`・`write_vectored_ctx`・`recv_from_ctx`（および Unix ドメインソケットの `*_unix_ctx`）は、`Drop` を実装する `Context` を未実行の `IO` サンクへ捕捉させないよう `ref Context` を直接借用して即座に実行し、`Result<'a, Os.Error>` を返します。
+
+別の tzroutine から `Context.cancel` が呼ばれた場合は**ソケットやリスナー自体を閉じることなく**待機中の呼び出しのみを `Os.Interrupted`（`code == 0`）で即時起床させ、`Context` のデッドラインに到達した場合は `Net.TimedOut`（`ETIMEDOUT`）を返します。あらかじめキャンセル済みまたは期限切れの `Context` を渡した場合は、システムコールを発行せず即座にエラーで復帰します。
+
+```tsuzuri
+let target = Maybe.get (Net.parse_address "127.0.0.1:8080")
+let outcome = {
+    let root = Context.background ();
+    let ctx = Context.with_timeout root (5 * Time.second());
+    match Net.connect_ctx target (ref ctx) with
+    | Result.Error err -> Result.Error err
+    | Result.Ok stream ->
+        let payload = "HELLO"B;
+        let _ = Net.write_slice_ctx stream (ref payload) (ref ctx);
+        let mut buf = Array.init 256 (\_ -> 0ubyte);
+        let read_res = Net.read_into_ctx stream (ref mut buf[0..]) (ref ctx);
+        Result.Ok (stream, read_res)
+}
+match outcome with
+| Result.Ok (stream, _) -> do! IO.map (\_ -> ()) (Net.close stream)
+| Result.Error err -> do! IO.writeln (Os.message err)
+```
+
+## Unix ドメインストリームソケット（`AF_UNIX`）
+
+同一ホスト上のプロセス間通信（IPC）向けに、ファイルシステムパスで識別されるストリーム型の Unix ドメインソケット（`Net.UnixStream` および `Net.UnixListener`）が Linux・macOS・Windows 10（1803 以降の Winsock `AF_UNIX`）の全 5 ネイティブホストで提供されています。
+
+- **パス検証とエラー分類**: 空パス、NUL バイトを含むパス（Linux 固有の抽象名前空間ソケットの先頭 NUL を含む）、および OS の `sun_path` 有効終端長（macOS は `103` UTF-8 バイト、Linux・Windows は `107` UTF-8 バイト）を超えるパスはシステムコール前に `InvalidInput`（`code == 0`）となります。存在しないパスへの接続は全ホスト共通で `NotFound`、既存ファイルまたはソケットがあるパスへの `bind_unix` / `bind_unix_with` は `AlreadyExists`（`Net.AddressInUse`）となります。
+- **ソケットファイルの削除**: `close_unix_listener`（および `with_unix_listener`）はディスクリプタのみを閉じ、ディスク上のソケットファイルは削除しません。再バインド前や終了時には必要に応じて [`File.remove`](./file.md) で削除します。
+
+```tsuzuri
+let! outcome = Net.with_unix_listener "service.sock" (\listener ->
+    Net.with_unix_connection "service.sock" (Maybe.Some 1000) (\client ->
+        Net.with_unix_accepted listener (Maybe.Some 1000) (\server -> IO {
+            let msg = "ipc-ok"B
+            let _ = Net.write_slice_unix client (ref msg) (Maybe.Some 1000)
+            let! _ = Net.shutdown_unix client Net.Write
+            let mut buf = Array.init 32 (\_ -> 0ubyte)
+            let n = Result.default_value 0 (Net.read_into_unix server (ref mut buf[0..]) (Maybe.Some 1000))
+            return n
+        })))
+do! IO.writeln $"{Result.is_ok (ref outcome)}"
+```
 
 ## UDP 通信
 
@@ -225,26 +300,29 @@ def main :: unit -> i32 = \() ->
 
 | ターゲット環境 | 対応状況 |
 | --- | --- |
-| Linux x64 / Arm64、macOS Arm64、Windows x64 / Arm64 | 全関数に対応（Windows は Windows 10 2004 以降の Winsock / `WSAPoll`） |
-| 既定の `wasm32` / `wasm64` | 純粋なアドレス関数のみ利用可。ソケット関数・`resolve` への到達は `E2000` |
+| Linux x64 / Arm64、macOS Arm64、Windows x64 / Arm64 | TCP・UDP・Unix ドメインソケット（`AF_UNIX`）・`Context` キャンセルを含む全関数に対応（Windows の `ListenOptions.reuse_port = true` のみポート乗っ取り防止のため `InvalidInput`） |
+| 既定の `wasm32` / `wasm64` | 純粋なアドレス関数および `default_listen_options` のみ利用可。ソケット関数・`resolve` への到達は `E2000` |
 | `wasm32` + `--wasm-host wasi` | ソケット関数・`resolve` への到達は `E2000`（WASI preview1 非対応のため） |
-| `wasm32` + `--wasm-feature jspi --wasm-feature net` | Node.js（`node:net`・`node:dgram`・`node:dns`）グルー経由で対応（ブラウザ環境ではロード時エラー） |
+| `wasm32` + `--wasm-feature jspi --wasm-feature net` | Node.js（`node:net`・`node:dgram`・`node:dns`）グルー経由で対応（Unix ドメインソケットは POSIX ホストの Node.js で対応し、Windows ホストの Node.js および `reuse_port = true` は `InvalidInput`。ブラウザ環境ではロード時エラー） |
 
 ## 引数の順序
 
-`Net` モジュールはソケットハンドルを扱うリソースモジュールとして引数順規則の免除対象であり（[標準ライブラリの規約](../conventions.md)）、ストリーム・リスナー・ソケットの各ハンドルを第1引数に置きます（`Net.read stream count timeout`、`Net.send_to socket data target`）。一方、純粋関数の `Net.parse_ip port text` は解析対象の文字列 `text` を最後の引数に取ります。
+`Net` モジュールはソケットハンドルを扱うリソースモジュールとして引数順規則の免除対象であり（[標準ライブラリの規約](../conventions.md)）、`TcpStream`・`TcpListener`・`UdpSocket`・`UnixStream`・`UnixListener` の各ハンドルを第1引数に置きます（`Net.read stream count timeout`、`Net.read_into_ctx stream buffer ctx`、`Net.send_to socket data target`）。一方、ハンドルをまだ持たない構築・解析関数は設定やパラメータを先に置き、対象となるアドレスやパス・文字列を後ろに配置します（`Net.parse_ip port text`、`Net.bind_with options address`、`Net.bind_unix_with backlog path`）。
 
 ## 公開 API
 
 ### 型定義
 
 ```text
-record Address // 不透明（opaque）、Copy、Eq、Hash、Display
-record TcpStream // 不透明（opaque）、Copy
-record TcpListener // 不透明（opaque）、Copy
-record UdpSocket // 不透明（opaque）、Copy
-union Shutdown = Read | Write | Both // Eq
-union ErrorKind = TimedOut | ConnectionRefused | ConnectionReset | AddressInUse | AddressNotAvailable | Unreachable | Unclassified // Eq、Display
+record Address // オペーク（opaque）、Copy、Eq、Hash、Display
+record TcpStream // オペーク（opaque）、Copy
+record TcpListener // オペーク（opaque）、Copy
+record UdpSocket // オペーク（opaque）、Copy
+record UnixStream // オペーク（opaque）、Copy
+record UnixListener // オペーク（opaque）、Copy
+record ListenOptions { backlog: i64, reuse_port: bool } // Copy、Eq
+union Shutdown = Read | Write | Both // Copy、Eq
+union ErrorKind = TimedOut | ConnectionRefused | ConnectionReset | AddressInUse | AddressNotAvailable | Unreachable | Unclassified // Copy、Eq、Display
 ```
 
 ### アドレス解析・整形・エラー分類・名前解決（8 関数）
@@ -260,23 +338,32 @@ union ErrorKind = TimedOut | ConnectionRefused | ConnectionReset | AddressInUse 
 | `Net.error_kind` | `own Os.Error -> Net.ErrorKind` | `Os.Error` のエラーコードからネットワークエラー種別を分類 |
 | `Net.resolve` | `own string -> own i64 -> IO<Result<[Net.Address], Os.Error>>` | ホスト名とポートから最大 64 件のアドレス配列を解決 |
 
-### TCP ストリーム・リスナー操作（14 関数）
+### TCP ストリーム・リスナー・オプション操作（23 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
+| `Net.default_listen_options` | `Net.ListenOptions` | 既定のリスナー設定 `{ backlog: 1024, reuse_port: false }` を返す（`pure`、呼び出しは `Net.default_listen_options()`） |
 | `Net.connect` | `own Net.Address -> own Maybe<i64> -> IO<Result<Net.TcpStream, Os.Error>>` | 指定アドレスへ TCP 接続を開く |
 | `Net.read` | `own Net.TcpStream -> own i64 -> own Maybe<i64> -> IO<Result<[ubyte], Os.Error>>` | 最大 `count`（`1..=16_777_216`）バイト受信（空配列は EOF） |
+| `Net.read_into` | `own Net.TcpStream -> ref mut [ubyte..] -> own Maybe<i64> -> Result<i64, Os.Error>` | 可変スライス `buffer` へヒープ確保なしで直接受信し、読み取ったバイト数を返す（`0` は EOF または空スライス） |
 | `Net.write` | `own Net.TcpStream -> own [ubyte] -> own Maybe<i64> -> IO<Result<unit, Os.Error>>` | 全バイトを送信し切るまで書き込む |
+| `Net.write_slice` | `own Net.TcpStream -> ref [ubyte] -> own Maybe<i64> -> Result<unit, Os.Error>` | 共有スライス `data` を消費・ヒープ確保せずに全バイト送信する |
+| `Net.write_vectored` | `own Net.TcpStream -> ref [ref [ubyte]] -> own Maybe<i64> -> Result<unit, Os.Error>` | 複数スライス `chunks` を事前連結なしにスキャッタ・ギャザー送信する |
+| `Net.set_nodelay` | `own Net.TcpStream -> own bool -> IO<Result<unit, Os.Error>>` | `TCP_NODELAY` オプションを有効化（`true`）または無効化（`false`）する |
+| `Net.nodelay` | `own Net.TcpStream -> IO<Result<bool, Os.Error>>` | `TCP_NODELAY` が有効かどうかを取得する |
+| `Net.set_keepalive` | `own Net.TcpStream -> own Maybe<i64> -> IO<Result<unit, Os.Error>>` | TCP Keep-Alive を設定する（`None` で無効化、`Some idle_ms` で有効化とアイドル間隔指定） |
 | `Net.shutdown` | `own Net.TcpStream -> own Net.Shutdown -> IO<Result<unit, Os.Error>>` | ストリームの読み取り・書き込み・双方向を終了 |
 | `Net.close` | `own Net.TcpStream -> IO<Result<unit, Os.Error>>` | TCP ストリームを閉じて無効化 |
 | `Net.stream_local_addr` | `own Net.TcpStream -> Net.Address` | ストリームのローカル側アドレスを取得 |
 | `Net.peer_addr` | `own Net.TcpStream -> Net.Address` | ストリームの接続先ピアアドレスを取得 |
 | `Net.bind` | `own Net.Address -> IO<Result<Net.TcpListener, Os.Error>>` | 指定アドレスで TCP リスナーを開始（ポート `0` は自動割当） |
+| `Net.bind_with` | `own Net.ListenOptions -> own Net.Address -> IO<Result<Net.TcpListener, Os.Error>>` | `ListenOptions`（`backlog >= 1`、`reuse_port`）を指定して TCP リスナーを開始 |
 | `Net.accept` | `own Net.TcpListener -> own Maybe<i64> -> IO<Result<Net.TcpStream, Os.Error>>` | 着信 TCP 接続を 1 件受け付ける |
 | `Net.local_addr` | `own Net.TcpListener -> Net.Address` | リスナーがバインドしているローカルアドレスを取得 |
 | `Net.close_listener` | `own Net.TcpListener -> IO<Result<unit, Os.Error>>` | TCP リスナーを閉じて無効化 |
 | `Net.with_connection` | `Capture<'a> => own Net.Address -> own Maybe<i64> -> own (Net.TcpStream -> IO<'a>) -> IO<Result<'a, Os.Error>>` | TCP 接続を開いてコールバックを実行し、復帰前に必ず閉じる |
 | `Net.with_listener` | `Capture<'a> => own Net.Address -> own (Net.TcpListener -> IO<'a>) -> IO<Result<'a, Os.Error>>` | TCP リスナーを開いてコールバックを実行し、復帰前に必ず閉じる |
+| `Net.with_listener_with` | `Capture<'a> => own Net.ListenOptions -> own Net.Address -> own (Net.TcpListener -> IO<'a>) -> IO<Result<'a, Os.Error>>` | `ListenOptions` 付きで TCP リスナーを開いてコールバックを実行し、復帰前に必ず閉じる |
 | `Net.with_accepted` | `Capture<'a> => own Net.TcpListener -> own Maybe<i64> -> own (Net.TcpStream -> IO<'a>) -> IO<Result<'a, Os.Error>>` | 接続を 1 件受け付けてコールバックを実行し、ストリームを必ず閉じる |
 
 ### UDP ソケット操作（6 関数）
@@ -290,12 +377,53 @@ union ErrorKind = TimedOut | ConnectionRefused | ConnectionReset | AddressInUse 
 | `Net.close_udp` | `own Net.UdpSocket -> IO<Result<unit, Os.Error>>` | UDP ソケットを閉じて無効化 |
 | `Net.with_udp` | `Capture<'a> => own Net.Address -> own (Net.UdpSocket -> IO<'a>) -> IO<Result<'a, Os.Error>>` | UDP ソケットを開いてコールバックを実行し、復帰前に必ず閉じる |
 
+### Context 連動 TCP / UDP 操作（8 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `Net.connect_ctx` | `own Net.Address -> ref Context -> Result<Net.TcpStream, Os.Error>` | `Context` のキャンセル（`Os.Interrupted`）・デッドライン（`TimedOut`）を監視して TCP 接続を開く |
+| `Net.accept_ctx` | `own Net.TcpListener -> ref Context -> Result<Net.TcpStream, Os.Error>` | `Context` を監視して着信 TCP 接続を受け付ける（キャンセル時もリスナーは閉じない） |
+| `Net.read_ctx` | `own Net.TcpStream -> own i64 -> ref Context -> Result<[ubyte], Os.Error>` | `Context` を監視して最大 `count`（`1..=16_777_216`）バイト受信する |
+| `Net.read_into_ctx` | `own Net.TcpStream -> ref mut [ubyte..] -> ref Context -> Result<i64, Os.Error>` | `Context` を監視して可変スライス `buffer` へヒープ確保なしで直接受信する |
+| `Net.write_ctx` | `own Net.TcpStream -> own [ubyte] -> ref Context -> Result<unit, Os.Error>` | `Context` を監視して `data` の全バイトを送信する |
+| `Net.write_slice_ctx` | `own Net.TcpStream -> ref [ubyte] -> ref Context -> Result<unit, Os.Error>` | `Context` を監視して共有スライス `data` をヒープ確保なしで全バイト送信する |
+| `Net.write_vectored_ctx` | `own Net.TcpStream -> ref [ref [ubyte]] -> ref Context -> Result<unit, Os.Error>` | `Context` を監視して複数スライス `chunks` をスキャッタ・ギャザー送信する |
+| `Net.recv_from_ctx` | `own Net.UdpSocket -> own i64 -> ref Context -> Result<([ubyte] * Net.Address), Os.Error>` | `Context` を監視して最大 `count` バイトの 1 データグラムと送信元アドレスを受信する |
+
+### Unix ドメインストリームソケット操作（21 関数）
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `Net.connect_unix` | `own string -> own Maybe<i64> -> IO<Result<Net.UnixStream, Os.Error>>` | 指定パスの Unix ドメインストリームソケットへ接続する |
+| `Net.connect_unix_ctx` | `ref string -> ref Context -> Result<Net.UnixStream, Os.Error>` | `Context` を監視して指定パスの Unix ドメインソケットへ接続する |
+| `Net.bind_unix` | `own string -> IO<Result<Net.UnixListener, Os.Error>>` | 指定パスで Unix ドメインソケットリスナーを開始する（既存パスは `AlreadyExists`） |
+| `Net.bind_unix_with` | `own i64 -> own string -> IO<Result<Net.UnixListener, Os.Error>>` | `backlog`（`>= 1`）を明示して指定パスで Unix ドメインソケットリスナーを開始する |
+| `Net.accept_unix` | `own Net.UnixListener -> own Maybe<i64> -> IO<Result<Net.UnixStream, Os.Error>>` | Unix ドメインリスナーから着信接続を 1 件受け付ける |
+| `Net.accept_unix_ctx` | `own Net.UnixListener -> ref Context -> Result<Net.UnixStream, Os.Error>` | `Context` を監視して Unix ドメインリスナーから着信接続を受け付ける |
+| `Net.close_unix_listener` | `own Net.UnixListener -> IO<Result<unit, Os.Error>>` | `UnixListener` を閉じて無効化する（ディスク上のソケットファイルは削除しない） |
+| `Net.read_unix` | `own Net.UnixStream -> own i64 -> own Maybe<i64> -> IO<Result<[ubyte], Os.Error>>` | 最大 `count`（`1..=16_777_216`）バイト受信する（空配列は EOF） |
+| `Net.read_unix_ctx` | `own Net.UnixStream -> own i64 -> ref Context -> Result<[ubyte], Os.Error>` | `Context` を監視して最大 `count`（`1..=16_777_216`）バイト受信する |
+| `Net.read_into_unix` | `own Net.UnixStream -> ref mut [ubyte..] -> own Maybe<i64> -> Result<i64, Os.Error>` | 可変スライス `buffer` へヒープ確保なしで直接受信する |
+| `Net.read_into_unix_ctx` | `own Net.UnixStream -> ref mut [ubyte..] -> ref Context -> Result<i64, Os.Error>` | `Context` を監視して可変スライス `buffer` へヒープ確保なしで直接受信する |
+| `Net.write_unix` | `own Net.UnixStream -> own [ubyte] -> own Maybe<i64> -> IO<Result<unit, Os.Error>>` | `data` の全バイトを送信する |
+| `Net.write_unix_ctx` | `own Net.UnixStream -> own [ubyte] -> ref Context -> Result<unit, Os.Error>` | `Context` を監視して `data` の全バイトを送信する |
+| `Net.write_slice_unix` | `own Net.UnixStream -> ref [ubyte] -> own Maybe<i64> -> Result<unit, Os.Error>` | 共有スライス `data` を消費・ヒープ確保せずに全バイト送信する |
+| `Net.write_slice_unix_ctx` | `own Net.UnixStream -> ref [ubyte] -> ref Context -> Result<unit, Os.Error>` | `Context` を監視して共有スライス `data` を全バイト送信する |
+| `Net.write_vectored_unix` | `own Net.UnixStream -> ref [ref [ubyte]] -> own Maybe<i64> -> Result<unit, Os.Error>` | 複数スライス `chunks` をスキャッタ・ギャザー送信する |
+| `Net.write_vectored_unix_ctx` | `own Net.UnixStream -> ref [ref [ubyte]] -> ref Context -> Result<unit, Os.Error>` | `Context` を監視して複数スライス `chunks` をスキャッタ・ギャザー送信する |
+| `Net.shutdown_unix` | `own Net.UnixStream -> own Net.Shutdown -> IO<Result<unit, Os.Error>>` | `UnixStream` の読み取り・書き込み・双方向を終了する |
+| `Net.close_unix` | `own Net.UnixStream -> IO<Result<unit, Os.Error>>` | `UnixStream` を閉じて無効化する |
+| `Net.with_unix_connection` | `Capture<'a> => own string -> own Maybe<i64> -> own (Net.UnixStream -> IO<'a>) -> IO<Result<'a, Os.Error>>` | Unix ドメインソケットへ接続してコールバックを実行し、復帰前に必ず閉じる |
+| `Net.with_unix_accepted` | `Capture<'a> => own Net.UnixListener -> own Maybe<i64> -> own (Net.UnixStream -> IO<'a>) -> IO<Result<'a, Os.Error>>` | 接続を 1 件受け付けてコールバックを実行し、`UnixStream` を必ず閉じる |
+| `Net.with_unix_listener` | `Capture<'a> => own string -> own (Net.UnixListener -> IO<'a>) -> IO<Result<'a, Os.Error>>` | Unix ドメインリスナーを開いてコールバックを実行し、復帰前に必ず閉じる |
+
 ## 関連項目
 
 - [Os](./os.md)
 - [IO](./io.md)
 - [File](./file.md)
 - [Process](./process.md)
+- [Context](../sync/context.md)
 - [ErrGroup](../sync/errgroup.md)
 - [標準ライブラリの規約](../conventions.md)
 - [tzroutine](../../concurrency/tzroutine.md)

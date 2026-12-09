@@ -6,7 +6,7 @@
 
 - 型は `Vec<'a>` で、要素型 `'a` にかかわらず常に非 `Copy` 型です。
 - すべての関数で操作対象の `Vec` が**最後の引数**に配置されるため、`Vec.empty() |> Vec.add 1 |> Vec.sort` や `Vec.sort >> Vec.reverse` のようにパイプラインと関数合成が一貫して使えます。
-- 変更操作には、所有する `Vec` を消費して更新後の `Vec` を返す関数的更新（`Vec.add`、`Vec.push_owned`、`Vec.insert`、`Vec.sort` 等）と、Edition 2027 以降の排他借用による末尾追加 `Vec.push`（および全エディション共通の `Vec.push_mut`、添字代入 `v[i] = x`）があります。
+- 変更操作には、所有する `Vec` を消費して更新後の `Vec` を返す関数的更新（`Vec.add`、`Vec.push_owned`、`Vec.insert`、`Vec.sort` 等）と、排他借用 `ref mut Vec<'a>` でインプレース更新する操作（`Vec.push` / `Vec.push_mut`、`Vec.pop_mut`、`Vec.clear_mut`、`Vec.truncate_mut`、`Vec.reserve_mut`、`Vec.ensure_capacity_mut`、添字代入 `v[i] = x`）があります。
 - 要素を値で受け取るコールバック関数（`find_index`、`exists`、`convert_all` 等）は `Copy<'a>` を要求し、`r` 接尾辞付きの借用版（`find_indexr`、`existsr`、`convert_allr` 等）は共有参照 `ref 'a` で任意の非 `Copy` 要素を扱えます。
 - `Vec.of_array` と `Vec.to_array` は要素を複製せず、所有ヒープバッファを $O(1)$ で相互に移送します。
 - `Vec.extend_slice items (ref mut v)` はスライスの要素を一時配列なしで末尾へ一括複製し（数値などの要素は `memcpy` 1 回）、`Vec.as_slice`・`Vec.as_mut_slice`・`Vec.at_mut` は要素を複製せずに共有スライス・排他スライス・1 要素の排他参照として貸します。
@@ -43,8 +43,8 @@ $"pushed={Vec.to_array buf} piped={Vec.to_array piped}"
 
 | 拡張パターン | 対象関数 | 新しい容量 |
 | --- | --- | --- |
-| 倍増ステップ | `push` / `push_mut` / `push_owned`, `add`, `insert`, `add_range_seq`, `insert_range_seq`, `of_seq`, `reserve` | `4` から要求数以上に達するまで倍増 |
-| 一括要求反映 | `add_range`, `extend_slice`, `extend_from_within`, `append`, `insert_range`, `ensure_capacity` | `max(現在容量 * 2 (空なら 4), 必要総要素数)` |
+| 倍増ステップ | `push` / `push_mut` / `push_owned`, `add`, `insert`, `add_range_seq`, `insert_range_seq`, `of_seq`, `reserve` / `reserve_mut` | `4` から要求数以上に達するまで倍増 |
+| 一括要求反映 | `add_range`, `extend_slice`, `extend_from_within`, `append`, `insert_range`, `ensure_capacity` / `ensure_capacity_mut` | `max(現在容量 * 2 (空なら 4), 必要総要素数)` |
 | 厳密一致 | `with_capacity`, `set_capacity`, `of_array`, `of_list`, `clone`, `get_range`, `slice`, `convert_all` | 指定容量または要素数ちょうど |
 
 `Vec.trim_excess` は、現在の要素数が容量の 90% 未満である場合にのみバッファを要素数ちょうどへ縮小します。
@@ -141,6 +141,30 @@ let (v3, removed) = Vec.remove_all (\n -> n > 2) v2
 $"popped={Maybe.default_value 0 last_opt} found={found} removed={removed} rest={Vec.to_array v3}"
 ```
 
+### `ref mut` によるインプレース容量調整・縮小操作（`*_mut`）
+
+レコードのフィールドや `ref mut Vec<'a>` 引数など、所有権をムーブせずにインプレースで容量確保・末尾取り出し・縮小を行いたい場合は以下の 5 関数を使用します。
+
+- **`Vec.reserve_mut additional (ref mut v)` / `Vec.ensure_capacity_mut capacity (ref mut v)`**: それぞれ `Vec.reserve`・`Vec.ensure_capacity` と同一の拡張規則とトラップ条件で内部バッファ容量をインプレース拡張します。
+- **`Vec.pop_mut (ref mut v)`**: 容量を維持したまま末尾要素の所有権を `Maybe<'a>` として取り出します（空のときは `Maybe.None`）。要素が保持していた借用（contents loan）のみが戻り値へ引き継がれ、`Vec` 自体への排他借用は呼び出し終了時に解除されます。
+- **`Vec.clear_mut (ref mut v)` / `Vec.truncate_mut length (ref mut v)`**: 容量を維持したまま全要素または `length` 以降の余剰要素を破棄して長さを縮めます（負の `length` はトラップ）。フラットな要素型ではデストラクタループを生成せず長さのストアのみへローワリングされます。
+
+```tsuzuri run=cap=8%20ensured=16%20popped=40%20trunc=[10,%2020]%20cleared=0,16
+let mut v = Vec.of_array [10, 20]
+Vec.reserve_mut 5 (ref mut v)
+let cap = Vec.capacity (ref v)
+Vec.ensure_capacity_mut 12 (ref mut v)
+let ensured = Vec.capacity (ref v)
+Vec.push_mut 30 (ref mut v)
+Vec.push_mut 40 (ref mut v)
+
+let popped = Vec.pop_mut (ref mut v) |> Maybe.default_value 0
+Vec.truncate_mut 2 (ref mut v)
+let trunc = Vec.to_array (Vec.clone (ref v))
+Vec.clear_mut (ref mut v)
+$"cap={cap} ensured={ensured} popped={popped} trunc={trunc} cleared={Vec.length (ref v)},{Vec.capacity (ref v)}"
+```
+
 ### 安定ソートと二分探索
 
 - **安定ソート**: .NET の `List<T>.Sort`（不安定）とは異なり、`Vec.sort`・`sort_range`・`sort_with`・`sort_range_with`・`sort_withr`・`sort_range_withr` はすべて同値要素の相対順序を保つ**安定ソート**です。`sort` と `sort_range` は NaN を最小値として先頭に配置し、追加の作業メモリを確保しません（SymMerge）。
@@ -187,7 +211,7 @@ $"has_long={has_long} pos={pos} len={len}"
 
 ## 公開関数一覧
 
-以下の表は `std/Vec.tz` の全73公開関数と、コンパイラ組み込みの19関数（`empty`, `with_capacity`, `length`, `capacity`, `is_empty`, `push`, `push_mut`, `push_owned`, `pop`, `reserve`, `truncate`, `clear`, `set`, `swap`, `get`, `at`, `clone`, `of_array`, `to_array`）を網羅しています。
+以下の表は `std/Vec.tz` の全78公開関数と、コンパイラ組み込みの19関数（`empty`, `with_capacity`, `length`, `capacity`, `is_empty`, `push`, `push_mut`, `push_owned`, `pop`, `reserve`, `truncate`, `clear`, `set`, `swap`, `get`, `at`, `clone`, `of_array`, `to_array`）を網羅しています。
 
 ### 生成・変換・基本情報・要素参照
 
@@ -216,10 +240,14 @@ $"has_long={has_long} pos={pos} len={len}"
 | --- | --- | --- |
 | `Vec.set_capacity` | `own i64 -> own Vec<'a> -> Vec<'a>` | 容量を指定値ちょうどに変更する（現在長未満はトラップ） |
 | `Vec.ensure_capacity` | `own i64 -> own Vec<'a> -> Vec<'a>` | 総容量が指定値以上になるよう必要に応じて拡張する（負数はトラップ） |
+| `Vec.ensure_capacity_mut` | `own i64 -> ref mut Vec<'a> -> unit` | 排他借用で総容量が指定値以上になるようインプレース拡張する（負数はトラップ） |
 | `Vec.reserve` | `i64 -> Vec<'a> -> Vec<'a>` | 現在長に加えて `additional` 個追加できる容量を確保する（組み込み） |
+| `Vec.reserve_mut` | `own i64 -> ref mut Vec<'a> -> unit` | 排他借用で追加 `additional` 個分の容量をインプレース確保する |
 | `Vec.trim_excess` | `own Vec<'a> -> Vec<'a>` | 要素数が容量の 90% 未満であれば容量を現在長まで縮小する |
 | `Vec.truncate` | `i64 -> Vec<'a> -> Vec<'a>` | 指定長を超える末尾側要素を破棄して縮小する（容量は維持、組み込み） |
+| `Vec.truncate_mut` | `own i64 -> ref mut Vec<'a> -> unit` | 排他借用で指定長を超える末尾側要素をインプレース破棄して縮小する（容量は維持） |
 | `Vec.clear` | `Vec<'a> -> Vec<'a>` | 全要素を破棄して長さ `0` にする（容量は維持、組み込み） |
+| `Vec.clear_mut` | `ref mut Vec<'a> -> unit` | 排他借用で全要素をインプレース破棄して長さ `0` にする（容量は維持） |
 
 ### 追加・挿入・削除・置換
 
@@ -238,6 +266,7 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.insert_range` | `Copy<'a> => own i64 -> ref ['a] -> own Vec<'a> -> Vec<'a>` | 指定位置に配列の要素群を一時配列なしで複製して挿入する |
 | `Vec.insert_range_seq` | `own i64 -> own Seq<'a> -> own Vec<'a> -> Vec<'a>` | 指定位置に `Seq` の要素群を挿入する |
 | `Vec.pop` | `Vec<'a> -> (Vec<'a> * Maybe<'a>)` | 末尾要素を取り出し、残りの `Vec` と `Maybe<'a>` の組を返す（組み込み） |
+| `Vec.pop_mut` | `ref mut Vec<'a> -> Maybe<'a>` | 排他借用で末尾要素をインプレースに取り出して `Maybe<'a>` を返す（空なら `None`、容量は維持） |
 | `Vec.set` | `i64 -> 'a -> Vec<'a> -> Vec<'a>` | 指定位置の要素を置換した `Vec` を返す（範囲外はトラップ、組み込み） |
 | `Vec.swap` | `i64 -> i64 -> Vec<'a> -> Vec<'a>` | 2つの位置の要素を入れ替えた `Vec` を返す（範囲外はトラップ、組み込み） |
 | `Vec.remove_at` | `own i64 -> own Vec<'a> -> Vec<'a>` | 指定位置の要素を削除し後続要素を前詰めする |
@@ -318,6 +347,11 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.of_list` | $O(n)$ | - | - |
 | `Vec.set_capacity` | $O(k)$ | - | - |
 | `Vec.ensure_capacity` | $O(k)$ | - | - |
+| `Vec.reserve_mut` | $O(k)$ | 0.1.0 | - |
+| `Vec.ensure_capacity_mut` | $O(k)$ | 0.1.0 | `Vec.ensure_capacity` |
+| `Vec.pop_mut` | $O(1)$ | 0.1.0 | - |
+| `Vec.clear_mut` | $O(n)$ | 0.1.0 | - |
+| `Vec.truncate_mut` | $O(n)$ | 0.1.0 | - |
 | `Vec.trim_excess` | $O(n)$ | - | - |
 | `Vec.add` | 償却 $O(1)$、最悪 $O(n)$ | - | - |
 | `Vec.add_range` | 償却 $O(m)$、最悪 $O(n + m)$ | - | `Vec.extend_slice` |

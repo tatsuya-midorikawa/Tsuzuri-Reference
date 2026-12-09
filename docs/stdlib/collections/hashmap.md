@@ -8,8 +8,8 @@
 
 - 型は `HashMap<'key, 'value>` で、常に非 `Copy` 型です（内部構造はオペークであり、フィールド参照・分解は `E1022`、`export def` での公開は `E1008` となります）。
 - キー型には `Hash<'key>` と `Eq<'key>` が必要です（`Ord` は不要。ユーザー定義型では `deriving (Eq, Hash)` で自動導出可能）。比較前に反射性 `Eq.eq key key` を検査するため、`NaN` を含むキーは空マップへの検索でもトラップします（`-0.0` と `+0.0` は等価なキーとして扱われます）。
-- キーの所有権を消費しない借用版 API（`contains_key_ref`、`get_ref`、`at_ref`、`try_at_ref`、`remove_ref`）と、`Copy<'value>` 向けのブラケット添字 `map[key]`（`Index` インスタンス）を備えています。
-- 反復順序はハッシュ値やシードに依存しない**挿入順**ですが、`remove` / `remove_ref` は末尾エントリを削除位置へ詰める **swap-remove** を行うため、削除後は末尾要素がその位置へ移動します。
+- キーの所有権を消費しない借用版 API（`contains_key_ref`、`get_ref`、`at_ref`、`try_at_ref`、`remove_ref`）、排他借用 `ref mut HashMap` によるインプレース更新・単一プローブ取得挿入 API（`insert_mut`、`remove_mut`、`clear_mut`、`reserve_mut`、`get_or_insert*`）、および `Copy<'value>` 向けのブラケット添字 `map[key]`（`Index` インスタンス）を備えています。
+- 反復順序はハッシュ値やシードに依存しない**挿入順**ですが、`remove` / `remove_ref` / `remove_mut` は末尾エントリを削除位置へ詰める **swap-remove** を行うため、削除後は末尾要素がその位置へ移動します。
 - 内部の索引スロット表はテーブルサイズに応じた適応ビット幅（空マップは未確保、`size <= 128` は `i8`、`size <= 32,768` は `i16`、`size <= 2^31` は `i32`、それ以上は `i64`）へ自動圧縮され、メモリ使用量とキャッシュミスを削減します（公開 API・反復順序・HashDoS 対策の挙動には影響しません）。
 - 信頼できない外部入力に対する HashDoS 対策として、SipHash-1-3 で鍵付き混合を行う `with_seed`・`with_capacity_and_seed`・`randomized`・`try_randomized` を提供します。
 
@@ -52,6 +52,33 @@ let missing = match HashMap.try_at_ref (ref other) menu with
     | None -> "none"
 
 $"found={found} missing={missing} key_kept={key}"
+```
+
+### `ref mut` インプレース更新と単一プローブ `get_or_insert` 系
+
+所有権をムーブせずに `ref mut HashMap` を直接更新する関数と、1 回のハッシュ計算・プローブで「既存値の取得または初期値の挿入」を行うエントリ系 API を備えています。
+
+- **`HashMap.insert_mut` / `HashMap.remove_mut` / `HashMap.clear_mut` / `HashMap.reserve_mut`**: `insert_mut` は既存キーを上書きしたとき旧値を `Maybe.Some old` で返し（新規挿入は `Maybe.None`）、`remove_mut` は共有借用キー `ref 'key` で検索して削除した値を `Maybe<'value>` で返します。`clear_mut` は確保済み `entries`・`slots` 容量を維持したまま全エントリを削除し、`reserve_mut` は追加 `additional` 件分の容量をインプレース確保します。
+- **`HashMap.get_or_insert_mut` / `get_or_insert_with_mut` / `get_or_insert_with_ref_mut`**: 単一プローブで検索し、キーが存在すればコールバック `make` を評価せず既存値を返し、不在時のみ 1 回挿入してその値を返します。`get_or_insert_with_ref_mut` は共有参照 `ref {r} 'value` を返すため非 `Copy` の値型にも使用できます。所有渡し版の `HashMap.get_or_insert` / `HashMap.get_or_insert_with` は `(HashMap<'key, 'value> * 'value)` を返します。
+
+```tsuzuri run=prev=none,10%20cached=100,100%20ref_len=5%20owned=7,7%20removed=100%20cleared=0
+let mut map: HashMap<string, i64> = HashMap.empty()
+HashMap.reserve_mut 8 (ref mut map)
+let p1 = match HashMap.insert_mut "a" 10 (ref mut map) with | Maybe.None -> "none" | Maybe.Some v -> $"{v}"
+let p2 = HashMap.insert_mut "a" 20 (ref mut map) |> Maybe.default_value 0
+
+let c1 = HashMap.get_or_insert_mut "b" 100 (ref mut map)
+let c2 = HashMap.get_or_insert_with_mut "b" (\() -> 999) (ref mut map)
+let k_b = "b"
+let removed = HashMap.remove_mut (ref k_b) (ref mut map) |> Maybe.default_value 0
+HashMap.clear_mut (ref mut map)
+
+let mut labels: HashMap<i64, string> = HashMap.empty()
+let ref_len = (HashMap.get_or_insert_with_ref_mut 1 (\() -> "hello") (ref mut labels)).length
+
+let (m1, o1) = HashMap.empty() |> HashMap.get_or_insert "k" 7
+let (_m2, o2) = HashMap.get_or_insert_with "k" (\() -> 99) m1
+$"prev={p1},{p2} cached={c1},{c2} ref_len={ref_len} owned={o1},{o2} removed={removed} cleared={HashMap.length (ref map)}"
 ```
 
 ## 引数の順序
@@ -120,9 +147,9 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 
 なお、SipHash-1-3 は `Hash.hash` が返した64ビットダイジェストに対して鍵付き最終混合を行います。完全な64ビットハッシュ衝突自体を排除したい信頼不能入力に対しては、最悪でも比較 $O(\log n)$ が保証される順序付き [Map](./map.md) の使用も有効です。
 
-## 公開関数一覧（全25関数）
+## 公開関数一覧（全34関数）
 
-### 生成・シード・診断
+### 生成・シード・容量・診断
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -132,6 +159,8 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 | `HashMap.with_capacity_and_seed` | `own i64 -> own i64u -> HashMap<'key, 'value>` | 容量事前確保とシード指定を同時に行う空マップを生成する |
 | `HashMap.randomized` | `own unit -> IO<HashMap<'key, 'value>>` | OS 乱数シードで初期化する `IO` アクション（乱数取得失敗時はトラップ、`random` 権限） |
 | `HashMap.try_randomized` | `own unit -> IO<Result<HashMap<'key, 'value>, Os.Error>>` | OS 乱数シードで初期化し失敗を `Result.Error` で返す `IO` アクション（`random` 権限） |
+| `HashMap.reserve_mut` | `own i64 -> ref mut HashMap<'key, 'value> -> unit` | 追加 `additional` 件分の容量をインプレースで事前確保する |
+| `HashMap.clear_mut` | `ref mut HashMap<'key, 'value> -> unit` | 確保済み容量を維持したまま全エントリをインプレース削除する |
 | `HashMap.length` | `ref HashMap<'key, 'value> -> i64` | エントリ数を返す |
 | `HashMap.is_empty` | `ref HashMap<'key, 'value> -> bool` | エントリ数が `0` であれば `true` を返す |
 | `HashMap.longest_probe` | `ref HashMap<'key, 'value> -> i64` | 理想スロットからの最大線形探査距離を返す（空マップは `0`、診断用） |
@@ -149,8 +178,15 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 | `HashMap.at_ref` | `{r s} :: (Hash<'key>, Eq<'key>) => ref {s} 'key -> ref {r} HashMap<'key, 'value> -> ref {r} 'value` | キーを共有借用し、マップの領域 `r` に紐づく値参照を返す（不在時はトラップ） |
 | `HashMap.try_at_ref` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref HashMap<'key, 'value> -> Maybe<ref 'value>` | キーを共有借用し、1回の探査で `Maybe<ref 'value>` を返す |
 | `HashMap.insert` | `(Hash<'key>, Eq<'key>) => own 'key -> own 'value -> own HashMap<'key, 'value> -> HashMap<'key, 'value>` | エントリを追加または値を上書きした新しいマップを返す |
+| `HashMap.insert_mut` | `(Hash<'key>, Eq<'key>) => own 'key -> own 'value -> ref mut HashMap<'key, 'value> -> Maybe<'value>` | インプレースでエントリを追加または上書きし、置換時は旧値を `Some`（新規は `None`）で返す |
+| `HashMap.get_or_insert` | `(Hash<'key>, Eq<'key>, Copy<'value>) => own 'key -> own 'value -> own HashMap<'key, 'value> -> (HashMap<'key, 'value> * 'value)` | キーが存在すれば既存値、不在なら `default_value` を挿入し `(map, value)` を返す |
+| `HashMap.get_or_insert_with` | `(Hash<'key>, Eq<'key>, Copy<'value>) => own 'key -> own (unit -> 'value) -> own HashMap<'key, 'value> -> (HashMap<'key, 'value> * 'value)` | キー不在時のみ `make ()` を評価して挿入し `(map, value)` を返す |
+| `HashMap.get_or_insert_mut` | `(Hash<'key>, Eq<'key>, Copy<'value>) => own 'key -> own 'value -> ref mut HashMap<'key, 'value> -> 'value` | 単一プローブで既存値を返すか `default_value` をインプレース挿入して返す |
+| `HashMap.get_or_insert_with_mut` | `(Hash<'key>, Eq<'key>, Copy<'value>) => own 'key -> own (unit -> 'value) -> ref mut HashMap<'key, 'value> -> 'value` | 単一プローブで既存値を返すか、不在時のみ `make ()` を評価してインプレース挿入して返す |
+| `HashMap.get_or_insert_with_ref_mut` | `{r} :: (Hash<'key>, Eq<'key>) => own 'key -> own (unit -> 'value) -> ref mut {r} HashMap<'key, 'value> -> ref {r} 'value` | 単一プローブで既存値または遅延挿入値への共有参照を返す（非 `Copy` 値対応） |
 | `HashMap.remove` | `(Hash<'key>, Eq<'key>) => own 'key -> own HashMap<'key, 'value> -> HashMap<'key, 'value>` | キーを消費して対象エントリを swap-remove したマップを返す |
 | `HashMap.remove_ref` | `(Hash<'key>, Eq<'key>) => ref 'key -> own HashMap<'key, 'value> -> HashMap<'key, 'value>` | キーを共有借用して対象エントリを swap-remove したマップを返す |
+| `HashMap.remove_mut` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref mut HashMap<'key, 'value> -> Maybe<'value>` | キーを共有借用してインプレースで swap-remove し、削除した値を `Maybe` で返す |
 
 ### 変換・畳み込み・反復
 
@@ -167,33 +203,42 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 以下の表は `std/HashMap.tz` の `@complexity` タグから自動生成された時間計算量です。平均・償却計算量はハッシュ値が一様に分散する前提の値であり、`longest_probe`・`with_capacity` 系の `k` は内部スロット表サイズを表します。
 
 <!-- generated:complexity:HashMap -->
-| 関数 | 計算量 | 関連 |
-| --- | --- | --- |
-| `HashMap.empty` | $O(1)$ | - |
-| `HashMap.length` | $O(1)$ | - |
-| `HashMap.is_empty` | $O(1)$ | - |
-| `HashMap.sip13` | $O(1)$ | - |
-| `HashMap.with_capacity` | $O(k)$ | - |
-| `HashMap.with_seed` | $O(1)$ | - |
-| `HashMap.with_capacity_and_seed` | $O(k)$ | - |
-| `HashMap.try_randomized` | $O(1)$ | - |
-| `HashMap.randomized` | $O(1)$ | - |
-| `HashMap.contains_key_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.contains_key` |
-| `HashMap.contains_key` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.contains_key_ref` |
-| `HashMap.get_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.get` |
-| `HashMap.get` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.get_ref` |
-| `HashMap.at_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.at` |
-| `HashMap.try_at_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.at_ref` |
-| `HashMap.at` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.at_ref` |
-| `HashMap.insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | - |
-| `HashMap.remove_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.remove` |
-| `HashMap.remove` | 平均 $O(1)$、最悪 $O(n)$ | `HashMap.remove_ref` |
-| `HashMap.longest_probe` | $O(k)$ | - |
-| `HashMap.to_array` | $O(n)$ | - |
-| `HashMap.keys` | $O(n)$ | - |
-| `HashMap.values` | $O(n)$ | - |
-| `HashMap.fold` | $O(n)$ | - |
-| `HashMap.iter` | $O(1)$ | - |
+| 関数 | 計算量 | 導入版 | 関連 |
+| --- | --- | --- | --- |
+| `HashMap.empty` | $O(1)$ | - | - |
+| `HashMap.length` | $O(1)$ | - | - |
+| `HashMap.is_empty` | $O(1)$ | - | - |
+| `HashMap.sip13` | $O(1)$ | - | - |
+| `HashMap.with_capacity` | $O(k)$ | - | - |
+| `HashMap.with_seed` | $O(1)$ | - | - |
+| `HashMap.with_capacity_and_seed` | $O(k)$ | - | - |
+| `HashMap.try_randomized` | $O(1)$ | - | - |
+| `HashMap.randomized` | $O(1)$ | - | - |
+| `HashMap.contains_key_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.contains_key` |
+| `HashMap.contains_key` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.contains_key_ref` |
+| `HashMap.get_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.get` |
+| `HashMap.get` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.get_ref` |
+| `HashMap.at_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.at` |
+| `HashMap.try_at_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.at_ref` |
+| `HashMap.at` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.at_ref` |
+| `HashMap.insert_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.insert` |
+| `HashMap.insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | - | - |
+| `HashMap.remove_mut` | 平均 $O(1)$、最悪 $O(n)$ | 0.1.0 | `HashMap.remove_ref` |
+| `HashMap.clear_mut` | $O(k)$ | 0.1.0 | - |
+| `HashMap.reserve_mut` | $O(k)$ | 0.1.0 | `HashMap.with_capacity` |
+| `HashMap.get_or_insert_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_with_mut` |
+| `HashMap.get_or_insert_with_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_mut` |
+| `HashMap.get_or_insert_with_ref_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_with_mut` |
+| `HashMap.get_or_insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_mut` |
+| `HashMap.get_or_insert_with` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_with_mut` |
+| `HashMap.remove_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.remove` |
+| `HashMap.remove` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.remove_ref` |
+| `HashMap.longest_probe` | $O(k)$ | - | - |
+| `HashMap.to_array` | $O(n)$ | - | - |
+| `HashMap.keys` | $O(n)$ | - | - |
+| `HashMap.values` | $O(n)$ | - | - |
+| `HashMap.fold` | $O(n)$ | - | - |
+| `HashMap.iter` | $O(1)$ | - | - |
 <!-- /generated:complexity:HashMap -->
 
 ## 関連項目

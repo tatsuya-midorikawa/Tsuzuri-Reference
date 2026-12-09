@@ -108,6 +108,7 @@ export const STD_PAGES = {
     Cbor: 'docs/stdlib/encoding/cbor.md',
     Channel: 'docs/stdlib/sync/channel.md',
     Char: 'docs/stdlib/text/char.md',
+    Checksum: 'docs/stdlib/encoding/checksum.md',
     Complex: 'docs/stdlib/numeric/complex.md',
     Cond: 'docs/stdlib/sync/cond.md',
     Context: 'docs/stdlib/sync/context.md',

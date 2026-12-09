@@ -9,6 +9,7 @@
 - `Json.parse` は最大 64 MiB・入れ子 128 段までの UTF-8 JSON テキスト（`ref utf8string`）を厳密に解析し、重複キーや構文違反をバイト位置付きの `Json.Error` で返します。
 - JSON の数値は元の字句を保持する `Json.Numeral` で表現されるため、$2^{53}$ を超える整数や高精度 10 進数も精度落ちなく往復します。
 - `deriving (Encode, Decode)` と `@json "name"` 属性により、レコード・共用体・匿名共用体 `(A | B)`・標準コレクションをボイラープレートなしで相互変換できます。
+- `Json.encode_into`・`Json.encode_utf8`・`Json.decode_bytes`・`Json.decode_utf8` を使うと、中間の `Json.Value` ツリーを一切構築せずに UTF-8 バイトバッファまたは `utf8string` と Tsuzuri の値を直接相互変換できます（事前確保済み `Vec<ubyte>` と `Copy` 型構成ではヒープ確保 **0 回**）。
 - `Json.to_utf8string_pretty` / `Json.serialize_pretty` は `JSON.stringify(value, null, indent)` 互換のインデント出力を生成します。
 - `Json.Reader`（プル型パーサ）と `Json.Writer`（逐次ライタ／シリアライザ）を使うと、`Json.Value` ツリーを確保せずにストリーム処理できます。
 - `Json.SliceReader`（`Json.slice_reader`・`Json.next_token`・`Json.skip_value`）は、受信バッファなどの `ref [ubyte]` を `utf8string` へ複製せずに直接読み、状態を `ref mut` でインプレースに更新して、ヒープを一切確保しません。
@@ -159,6 +160,36 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
+### 中間ツリーなしの直接バイト／UTF-8 変換（`encode_into`・`encode_utf8`・`decode_bytes`・`decode_utf8`）
+
+`Json.serialize` / `Json.deserialize` は一旦 `Json.Value` ツリーを経由しますが、以下の 4 関数は `Encode` の第 2 メソッド `encode_into` および `Decode` の第 2 メソッド `decode_from`（`SliceReader` ベース）を用いて中間ツリーを構築せずに直接変換します。
+
+- **`Json.encode_into value (ref mut output)`**: 既存の `Vec<ubyte>` の末尾へコンパクトな UTF-8 JSON バイト列を直接追記します。`NonFinite`（`NaN`・無限大）などのエラーが発生した場合は、呼び出し前の長さへトランザクション的にロールバックし、既存のプレフィックスバイト列と確保済み容量をそのまま保持します。
+- **`Json.encode_utf8 value`**: 中間ツリーを構築せず直接コンパクトな `utf8string` を生成します。
+- **`Json.decode_bytes input` / `Json.decode_utf8 text`**: `ref [ubyte]` または `ref utf8string` から `SliceReader` で直接プルデコードします。出力バイト列、エラー種別とバイトオフセット、既知・未知フィールド双方の重複キー検出、宣言順フィールドエラー優先度、深さ上限 128 段、末尾余剰トークン拒否、RFC 3629 UTF-8 検証（`InvalidUtf8`）はすべて `serialize` / `deserialize` と完全互換です。
+- **ゼロ確保特性と後方互換性**: 整数・`bool`・`Maybe`・タプル・レコード・共用体・匿名共用体の `Copy` 型構成では、容量を事前確保した `Vec<ubyte>` への `encode_into` と `ref [ubyte]` からの `decode_bytes` がともにヒープ確保 **0 回**で動作します。また、従来の `encode` / `decode` のみを手書き実装した型クラスインスタンスには `Json.Value` 経由の既定実装が自動提供されるため、既存コードは変更なしでそのまま動作します。
+
+```tsuzuri run=buf=prefix:{"id":7,"ok":true}%20utf8={"id":7,"ok":true}%20dec=7,true|9,false%20rollback=true
+record Packet { id: i64, ok: bool } deriving (Encode, Decode)
+
+let pkt = Packet { id: 7, ok: true }
+let mut buf: Vec<ubyte> = Vec.with_capacity 64
+Vec.extend_slice "prefix:"B (ref mut buf)
+let _ = Json.encode_into (ref pkt) (ref mut buf)
+let saved_len = Vec.length (ref buf)
+
+// NaN のエンコード失敗時は呼び出し前の長さへロールバックされる
+let nan_res = Json.encode_into (ref (0.0 / 0.0)) (ref mut buf)
+let rollback = nan_res == Result.Error (Json.Error { kind: Json.NonFinite, offset: -1 }) && Vec.length (ref buf) == saved_len
+
+let utf8_out = Result.get (Json.encode_utf8 (ref pkt))
+let raw_bytes = "{\"ok\":false,\"id\":9}"B
+let from_utf8: Packet = Result.get (Json.decode_utf8 (ref utf8_out))
+let from_bytes: Packet = Result.get (Json.decode_bytes (ref raw_bytes))
+let buf_str = Maybe.get (Utf8String.from_bytes (Vec.to_array buf))
+$"buf={buf_str} utf8={utf8_out} dec={from_utf8.id},{from_utf8.ok}|{from_bytes.id},{from_bytes.ok} rollback={rollback}"
+```
+
 ## ストリーミング処理（`Json.Reader` と `Json.Writer`）
 
 巨大な JSON から一部のフィールドだけを抽出する場合や、`Json.Value` ツリーを構築せずに出力したい場合は、`Json.Reader` と `Json.Writer` を使用します。
@@ -258,7 +289,7 @@ def main :: unit -> i32 = \() ->
 
 ## 引数の順序
 
-標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、変換・読み取り・書き込みの対象（`Value`・`Reader`・`SliceReader`・`Writer`・`Numeral`・`Lexeme`、および `serialize_pretty indent value` の対象値）はすべて**最後の引数**に置かれます（`Json.next_token input (ref mut reader)`・`Json.token_equals expected input token`）。トークンを読み取って書き込む `Json.unescape_into input token (ref mut buffer)` では、書き込み先の `Vec<ubyte>` が最後です。これにより `Json.writer () |> Json.open_object |> Result.bind (Json.write_key k)` のようなパイプライン合成が一貫して機能します。なお、`deriving (Encode, Decode)` の生成コードが内部プロトコルとして呼び出す補助関数（`decode_field`・`case_index` など）はコンパイラプロトコル免除の対象です。
+標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、変換・読み取り・書き込みの対象（`Value`・`Reader`・`SliceReader`・`Writer`・`Numeral`・`Lexeme`、および `serialize_pretty indent value` の対象値）はすべて**最後の引数**に置かれます（`Json.next_token input (ref mut reader)`・`Json.token_equals expected input token`）。バッファへ書き出す `Json.encode_into value (ref mut output)` や `Json.unescape_into input token (ref mut buffer)` では、書き込み先の `Vec<ubyte>` が最後です。これにより `Json.writer () |> Json.open_object |> Result.bind (Json.write_key k)` のようなパイプライン合成が一貫して機能します。なお、`deriving (Encode, Decode)` の生成コードが内部プロトコルとして呼び出す補助関数（`decode_field`・`case_index`・`write_field_into`・`decode_slot` など）はコンパイラプロトコル免除の対象です。
 
 ## 公開 API
 
@@ -274,16 +305,24 @@ record Error { kind: ErrorKind, offset: i64 } deriving (Eq) // Display 実装あ
 record Lexeme { start: i64, finish: i64, escaped: bool } deriving (Eq)
 union Event = ObjectStart | ObjectEnd | ArrayStart | ArrayEnd | KeyToken of Lexeme | TextToken of Lexeme
             | NumberToken of Lexeme | BoolToken of bool | NullToken | EndOfInput deriving (Eq)
-record Reader // 不透明（opaque）
-record SliceReader // 不透明（opaque）、Copy
-record Writer // 不透明（opaque）
+record Reader // オペーク
+record SliceReader // オペーク、Copy
+record Writer // オペーク
+record DecodeObjectState // オペーク（導出ストリーミング復号用状態）
+record DecodeUnionState // オペーク（導出共用体ストリーミング復号用状態）
 
-// 組み込み型クラス
-Encode<'a> { encode :: ref 'a -> Result<Json.Value, Json.Error> }
-Decode<'a> { decode :: ref Json.Value -> Result<'a, Json.Error> }
+// 組み込み型クラス（encode_into / decode_from は既定実装あり）
+Encode<'a> {
+    encode :: ref 'a -> Result<Json.Value, Json.Error>
+    encode_into :: ref 'a -> ref mut Vec<ubyte> -> Result<unit, Json.Error>
+}
+Decode<'a> {
+    decode :: ref Json.Value -> Result<'a, Json.Error>
+    decode_from :: ref [ubyte] -> ref mut Json.SliceReader -> Result<'a, Json.Error>
+}
 ```
 
-### 解析・出力・数値字句操作（11 関数）
+### 解析・出力・直接変換・数値字句操作（15 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -295,9 +334,13 @@ Decode<'a> { decode :: ref Json.Value -> Result<'a, Json.Error> }
 | `Json.to_f64` | `ref Json.Numeral -> Result<f64, Json.Error>` | 数値字句を最近接丸めで `f64` へ変換 |
 | `Json.encode` | `Encode<'a> => ref 'a -> Result<Json.Value, Json.Error>` | 任意の `Encode` 型を `Json.Value` へ変換 |
 | `Json.decode` | `Decode<'a> => ref Json.Value -> Result<'a, Json.Error>` | `Json.Value` を任意の `Decode` 型へ変換 |
-| `Json.serialize` | `Encode<'a> => ref 'a -> Result<utf8string, Json.Error>` | 値を空白なし JSON テキストへ一括変換 |
+| `Json.serialize` | `Encode<'a> => ref 'a -> Result<utf8string, Json.Error>` | 値を `Json.Value` 経由で空白なし JSON テキストへ一括変換 |
 | `Json.serialize_pretty` | `Encode<'a> => own i64 -> ref 'a -> Result<utf8string, Json.Error>` | 値を整形済み JSON テキストへ一括変換 |
-| `Json.deserialize` | `Decode<'a> => ref utf8string -> Result<'a, Json.Error>` | JSON テキストを解析して目的の型へ一括変換 |
+| `Json.deserialize` | `Decode<'a> => ref utf8string -> Result<'a, Json.Error>` | JSON テキストを `Json.Value` 経由で解析して目的の型へ一括変換 |
+| `Json.encode_into` | `Encode<'a> => ref 'a -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | 中間ツリーなしで値を直接 `Vec<ubyte>` 末尾へ UTF-8 JSON 追記（エラー時は長さをロールバック） |
+| `Json.encode_utf8` | `Encode<'a> => ref 'a -> Result<utf8string, Json.Error>` | 中間ツリーなしで値を直接コンパクトな `utf8string` へシリアライズ |
+| `Json.decode_bytes` | `Decode<'a> => ref [ubyte] -> Result<'a, Json.Error>` | 中間ツリーなしで UTF-8 JSON バイトスライスから直接プルデコード |
+| `Json.decode_utf8` | `Decode<'a> => ref utf8string -> Result<'a, Json.Error>` | 中間ツリーなしで `utf8string` から直接プルデコード |
 
 ### ストリーミング `Json.Reader` / `Json.Writer`（17 関数）
 
@@ -347,6 +390,40 @@ Decode<'a> { decode :: ref Json.Value -> Result<'a, Json.Error> }
 | `Json.keep_error` | `own Maybe<Json.Error> -> own Result<'a, Json.Error> -> Maybe<Json.Error>` | 最初のエラーを保持しつつ `Result` を破棄 |
 | `Json.case_index` | `ref Json.Value -> ref [string] -> ref [bool] -> Result<i64, Json.Error>` | 共用体ケース名配列とペイロード有無配列から該当ケース番号を特定 |
 | `Json.decode_payload` | `Decode<'a> => ref Json.Value -> Result<'a, Json.Error>` | 単一メンバーオブジェクトのペイロード値を復号 |
+
+### ストリーミング導出プロトコル補助関数（27 関数）
+
+`deriving (Encode, Decode)`（および `@derive [ToJson, FromJson]` 相当の自動導出コード）が生成する `encode_into` / `decode_from` 実装から呼び出されるコンパイラプロトコル補助関数です。アプリケーションコードでは直接呼び出さず、`Json.encode_into`・`Json.encode_utf8`・`Json.decode_bytes`・`Json.decode_utf8` を使用します。
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `Json.empty_object_into` | `ref mut Vec<ubyte> -> Result<unit, Json.Error>` | 空レコード向けに `{}` を出力バッファへ追記 |
+| `Json.write_raw_into` | `ref utf8string -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | エスケープ済み生 UTF-8 JSON 断片（ペイロードなし共用体タグ等）を追記 |
+| `Json.write_field_into` | `Encode<'a> => own Result<unit, Json.Error> -> ref utf8string -> ref 'a -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | エスケープ済みフィールド接頭辞と値の `encode_into` 出力を連結追記（先行エラー時は短絡） |
+| `Json.close_object_into` | `own Result<unit, Json.Error> -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | レコード出力の閉じ `}` を追記（先行エラー時は短絡） |
+| `Json.write_case_into` | `Encode<'a> => ref utf8string -> ref 'a -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | ペイロード付き共用体ケース接頭辞 `{"Case":`・ペイロード・閉じ `}` を追記 |
+| `Json.begin_decode_object` | `own i64 -> ref [ubyte] -> ref mut Json.SliceReader -> Json.DecodeObjectState` | 指定フィールド数の導出レコードに対するストリーミングオブジェクト復号状態を開始 |
+| `Json.next_object_key` | `ref [ubyte] -> ref mut Json.SliceReader -> ref mut Json.DecodeObjectState -> bool` | オブジェクトの次のメンバーキーへ進行（`}` 到達またはエラー時は `false`） |
+| `Json.key_equals` | `ref utf8string -> ref [ubyte] -> ref Json.DecodeObjectState -> bool` | 現在のメンバーキーが UTF-8 期待値と一致するかゼロ確保で判定 |
+| `Json.key_equals_utf16` | `ref string -> ref [ubyte] -> ref Json.DecodeObjectState -> bool` | 現在のメンバーキーが UTF-16 期待値（孤立サロゲートを含む `@json` 名用）と一致するか判定 |
+| `Json.find_key_in_table` | `ref utf8string -> ref [ubyte] -> ref Json.DecodeObjectState -> i64` | パック済み `<len>:<bytes>...` UTF-8 キー表から現在のキーのフィールド番号を検索 |
+| `Json.find_key_utf16` | `ref [string] -> ref [ubyte] -> ref Json.DecodeObjectState -> i64` | UTF-16 キー配列から現在のキーのフィールド番号を検索 |
+| `Json.decode_slot` | `Decode<'a> => own i64 -> ref [ubyte] -> ref mut Json.SliceReader -> ref mut Maybe<'a> -> ref mut Json.DecodeObjectState -> unit` | 指定フィールド番号のスロットへ値を復号し重複キー検査と宣言順エラー記録を行う |
+| `Json.skip_unknown_field` | `ref [ubyte] -> ref mut Json.SliceReader -> ref mut Json.DecodeObjectState -> unit` | 未知フィールドの値をスキップしつつ未知キー同士の重複を検出 |
+| `Json.finish_slot` | `Decode<'a> => own i64 -> ref utf8string -> ref mut Maybe<'a> -> ref mut Json.DecodeObjectState -> unit` | 未出現フィールドに対し `null` 復号を試み失敗時に `MissingField` を記録 |
+| `Json.finish_slot_utf16` | `Decode<'a> => own i64 -> ref string -> ref mut Maybe<'a> -> ref mut Json.DecodeObjectState -> unit` | 孤立サロゲートを含む `@json` フィールド名向けの `finish_slot` |
+| `Json.object_failed` | `ref Json.DecodeObjectState -> bool` | レコードのストリーミング復号中に構文エラーまたはフィールドエラーが発生したか判定 |
+| `Json.object_error` | `own Json.DecodeObjectState -> Json.Error` | `DecodeObjectState` を消費して優先順位に従う `Json.Error` を取り出す |
+| `Json.begin_decode_union` | `ref [ubyte] -> ref mut Json.SliceReader -> Json.DecodeUnionState` | 導出共用体のストリーミング復号状態（タグ文字列または単一メンバーオブジェクト）を開始 |
+| `Json.union_failed` | `ref Json.DecodeUnionState -> bool` | ケース照合前の段階で共用体復号が失敗したか判定 |
+| `Json.union_error` | `own Json.DecodeUnionState -> Json.Error` | 失敗した `DecodeUnionState` を消費して `Json.Error` を取り出す |
+| `Json.union_key_equals` | `ref utf8string -> ref [ubyte] -> ref Json.DecodeUnionState -> bool` | 共用体のケースタグ／キーが UTF-8 期待値と一致するか判定 |
+| `Json.union_key_equals_utf16` | `ref string -> ref [ubyte] -> ref Json.DecodeUnionState -> bool` | 共用体のケースタグ／キーが UTF-16 期待値と一致するか判定 |
+| `Json.find_union_key_in_table` | `ref utf8string -> ref [ubyte] -> ref Json.DecodeUnionState -> i64` | パック済み UTF-8 ケース名表から該当ケース番号を検索 |
+| `Json.find_union_key_utf16` | `ref [string] -> ref [ubyte] -> ref Json.DecodeUnionState -> i64` | UTF-16 ケース名配列から該当ケース番号を検索 |
+| `Json.decode_union_case` | `Decode<'p> => own ('p -> 'u) -> ref [ubyte] -> ref mut Json.SliceReader -> own Json.DecodeUnionState -> Result<'u, Json.Error>` | 一致したペイロード付き共用体ケースのペイロードと閉じ `}` を復号して値を構築 |
+| `Json.decode_union_tag` | `own 'u -> ref [ubyte] -> ref mut Json.SliceReader -> own Json.DecodeUnionState -> Result<'u, Json.Error>` | 一致したペイロードなし共用体ケースの完了を検証して値を返す |
+| `Json.unknown_union_case` | `ref [ubyte] -> ref mut Json.SliceReader -> own Json.DecodeUnionState -> Result<'u, Json.Error>` | 未一致ケース名に対し残余メンバーの構文・重複検査を行った上で `UnknownCase` 等を返す |
 
 ## 関連項目
 
