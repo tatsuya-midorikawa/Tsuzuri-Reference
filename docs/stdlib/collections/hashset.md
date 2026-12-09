@@ -8,8 +8,8 @@
 
 - 型は `HashSet<'key>` で、常に非 `Copy` 型です（内部表現はオペークであり、フィールド参照・分解は `E1022`、モジュール名 `HashSet` の再定義は `E1011` となります）。
 - 要素型には `Hash<'key>` と `Eq<'key>` が必要です（`Ord` は不要）。反射性 `Eq.eq key key` が検査されるため、`NaN` を含む要素は空集合に対する判定でもトラップします。
-- 検索キーの所有権を消費せずに判定・削除できる借用版 API（`contains_ref`、`remove_ref`）を備えています。
-- 反復順序は削除を行うまでは**挿入順**であり、`remove` / `remove_ref` 実行時は末尾要素が削除位置へ移動する **swap-remove** となります。
+- 検索キーの所有権を消費せずに判定・削除できる借用版 API（`contains_ref`、`remove_ref`）と、排他借用 `ref mut HashSet` によるインプレース操作（`insert_mut`、`remove_mut`、`clear_mut`、`reserve_mut`）を備えています。
+- 反復順序は削除を行うまでは**挿入順**であり、`remove` / `remove_ref` / `remove_mut` 実行時は末尾要素が削除位置へ移動する **swap-remove** となります。
 - 内部表現として `HashMap<'key, unit>` を共有しており、空集合の未確保（0 バイト）およびテーブルサイズに応じた索引スロット幅の適応圧縮（`i8` / `i16` / `i32` / `i64`）とキャッシュ効率最適化が自動的に適用されます。
 - 外部入力に対する HashDoS 対策として、SipHash-1-3 で鍵付き混合を行う `with_seed`・`with_capacity_and_seed`・`randomized`・`try_randomized` を提供します。
 
@@ -43,6 +43,30 @@ set = HashSet.remove_ref (ref needle) set
 let after = HashSet.contains_ref (ref needle) set
 
 $"before={before} after={after} kept={needle}"
+```
+
+### `ref mut` によるインプレース更新（`insert_mut`・`remove_mut`・`clear_mut`・`reserve_mut`）
+
+所有権をムーブせずに `ref mut HashSet` を直接更新でき、`insert_mut` と `remove_mut` は集合が変化したかどうかを `bool` で返します。
+
+- **`HashSet.insert_mut key (ref mut set)`**: 新規追加されたとき `true`、既に等しい要素が存在していたとき `false` を返します（既存代表値を維持）。
+- **`HashSet.remove_mut (ref key) (ref mut set)`**: キーを共有借用で検索して swap-remove し、要素が存在して削除されたとき `true`、不在のとき `false` を返します。
+- **`HashSet.clear_mut (ref mut set)` / `HashSet.reserve_mut additional (ref mut set)`**: それぞれ確保済み容量を維持した全要素の削除、および追加 `additional` 件分の容量事前確保をインプレースで行います。
+
+```tsuzuri run=added=true,false%20removed=true,false%20cleared=0,1
+let mut set: HashSet<string> = HashSet.empty()
+HashSet.reserve_mut 8 (ref mut set)
+let a1 = HashSet.insert_mut "tea" (ref mut set)
+let a2 = HashSet.insert_mut "tea" (ref mut set)
+let _ = HashSet.insert_mut "cake" (ref mut set)
+
+let key = "tea"
+let r1 = HashSet.remove_mut (ref key) (ref mut set)
+let r2 = HashSet.remove_mut (ref key) (ref mut set)
+HashSet.clear_mut (ref mut set)
+let empty_len = HashSet.length (ref set)
+let _ = HashSet.insert_mut "milk" (ref mut set)
+$"added={a1},{a2} removed={r1},{r2} cleared={empty_len},{HashSet.length (ref set)}"
 ```
 
 ## 引数の順序
@@ -94,9 +118,9 @@ HashSet.length seeded
 
 `HashSet<'key>` は内部に `HashMap<'key, unit>` を 1 つ保持するため、[HashMap の適応スロット幅圧縮](./hashmap.md#内部構造とスロット幅の適応圧縮)がそのまま適用されます。空集合ではスロット表を確保せず、テーブルサイズ `size` に応じて `i8`（`size <= 128`、1 バイト/スロット）・`i16`（`size <= 32,768`、2 バイト）・`i32`（`size <= 2^31`、4 バイト）・`i64`（それ以上、8 バイト）の非 `Copy` な `Vec` を自動選択します。プローブ処理はループ外での 1 回のタグ分岐から幅別専用関数へ境界証明付きでディスパッチされ、リサイズを伴わない新規追加では 2 重プローブを行わずに直接書き込むことでキャッシュ効率と実行速度を高めています。
 
-## 公開関数一覧（全17関数）
+## 公開関数一覧（全21関数）
 
-### 生成・シード・基本情報・診断
+### 生成・シード・容量・基本情報・診断
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -106,6 +130,8 @@ HashSet.length seeded
 | `HashSet.with_capacity_and_seed` | `own i64 -> own i64u -> HashSet<'key>` | 容量事前確保とシード指定を同時に行う空集合を生成する |
 | `HashSet.randomized` | `own unit -> IO<HashSet<'key>>` | OS 乱数シードで初期化する `IO` アクション（失敗時はトラップ、`random` 権限） |
 | `HashSet.try_randomized` | `own unit -> IO<Result<HashSet<'key>, Os.Error>>` | OS 乱数シードで初期化し失敗を `Result.Error` で返す `IO` アクション（`random` 権限） |
+| `HashSet.reserve_mut` | `own i64 -> ref mut HashSet<'key> -> unit` | 追加 `additional` 件分の容量をインプレースで事前確保する |
+| `HashSet.clear_mut` | `ref mut HashSet<'key> -> unit` | 確保済み容量を維持したまま全要素をインプレース削除する |
 | `HashSet.length` | `ref HashSet<'key> -> i64` | 格納されている要素数を返す |
 | `HashSet.is_empty` | `ref HashSet<'key> -> bool` | 要素数が `0` であれば `true` を返す |
 | `HashSet.longest_probe` | `ref HashSet<'key> -> i64` | 内部ハッシュ表の最大線形探査距離を返す（診断用） |
@@ -117,8 +143,10 @@ HashSet.length seeded
 | `HashSet.contains` | `(Hash<'key>, Eq<'key>) => own 'key -> ref HashSet<'key> -> bool` | 要素を消費して包含判定を行う |
 | `HashSet.contains_ref` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref HashSet<'key> -> bool` | 要素を共有借用して包含判定を行う |
 | `HashSet.insert` | `(Hash<'key>, Eq<'key>) => own 'key -> own HashSet<'key> -> HashSet<'key>` | 要素を追加した新しい集合を返す（既にあれば変更しない） |
+| `HashSet.insert_mut` | `(Hash<'key>, Eq<'key>) => own 'key -> ref mut HashSet<'key> -> bool` | 要素をインプレース追加し、新規追加なら `true`、既存なら `false` を返す |
 | `HashSet.remove` | `(Hash<'key>, Eq<'key>) => own 'key -> own HashSet<'key> -> HashSet<'key>` | 要素を消費して対象要素を swap-remove した集合を返す |
 | `HashSet.remove_ref` | `(Hash<'key>, Eq<'key>) => ref 'key -> own HashSet<'key> -> HashSet<'key>` | 要素を共有借用して対象要素を swap-remove した集合を返す |
+| `HashSet.remove_mut` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref mut HashSet<'key> -> bool` | 要素を共有借用してインプレースで swap-remove し、削除成否を `bool` で返す |
 | `HashSet.to_array` | `Copy<'key> => ref HashSet<'key> -> ['key]` | 内部エントリ順の要素配列を返す |
 | `HashSet.fold` | `own ('state -> ref 'key -> 'state) -> own 'state -> ref HashSet<'key> -> 'state` | 内部エントリ順に要素を共有借用して左畳み込みを行う |
 | `HashSet.iter` | `ref HashSet<'key> -> Seq<ref 'key>` | 内部エントリ順に要素の共有参照を列挙する遅延 `Seq` を返す |
@@ -128,25 +156,29 @@ HashSet.length seeded
 以下の表は `std/HashSet.tz` の `@complexity` タグから自動生成された時間計算量です。
 
 <!-- generated:complexity:HashSet -->
-| 関数 | 計算量 | 関連 |
-| --- | --- | --- |
-| `HashSet.empty` | $O(1)$ | - |
-| `HashSet.with_capacity` | $O(k)$ | - |
-| `HashSet.length` | $O(1)$ | - |
-| `HashSet.is_empty` | $O(1)$ | - |
-| `HashSet.with_seed` | $O(1)$ | - |
-| `HashSet.with_capacity_and_seed` | $O(k)$ | - |
-| `HashSet.try_randomized` | $O(1)$ | - |
-| `HashSet.randomized` | $O(1)$ | - |
-| `HashSet.insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | - |
-| `HashSet.remove_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashSet.remove` |
-| `HashSet.remove` | 平均 $O(1)$、最悪 $O(n)$ | `HashSet.remove_ref` |
-| `HashSet.contains_ref` | 平均 $O(1)$、最悪 $O(n)$ | `HashSet.contains` |
-| `HashSet.contains` | 平均 $O(1)$、最悪 $O(n)$ | `HashSet.contains_ref` |
-| `HashSet.longest_probe` | $O(k)$ | - |
-| `HashSet.to_array` | $O(n)$ | - |
-| `HashSet.fold` | $O(n)$ | - |
-| `HashSet.iter` | $O(1)$ | - |
+| 関数 | 計算量 | 導入版 | 関連 |
+| --- | --- | --- | --- |
+| `HashSet.empty` | $O(1)$ | - | - |
+| `HashSet.with_capacity` | $O(k)$ | - | - |
+| `HashSet.length` | $O(1)$ | - | - |
+| `HashSet.is_empty` | $O(1)$ | - | - |
+| `HashSet.with_seed` | $O(1)$ | - | - |
+| `HashSet.with_capacity_and_seed` | $O(k)$ | - | - |
+| `HashSet.try_randomized` | $O(1)$ | - | - |
+| `HashSet.randomized` | $O(1)$ | - | - |
+| `HashSet.insert_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashSet.insert` |
+| `HashSet.insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | - | - |
+| `HashSet.remove_mut` | 平均 $O(1)$、最悪 $O(n)$ | 0.1.0 | `HashSet.remove_ref` |
+| `HashSet.clear_mut` | $O(k)$ | 0.1.0 | - |
+| `HashSet.reserve_mut` | $O(k)$ | 0.1.0 | `HashSet.with_capacity` |
+| `HashSet.remove_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.remove` |
+| `HashSet.remove` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.remove_ref` |
+| `HashSet.contains_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.contains` |
+| `HashSet.contains` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.contains_ref` |
+| `HashSet.longest_probe` | $O(k)$ | - | - |
+| `HashSet.to_array` | $O(n)$ | - | - |
+| `HashSet.fold` | $O(n)$ | - | - |
+| `HashSet.iter` | $O(1)$ | - | - |
 <!-- /generated:complexity:HashSet -->
 
 ## 関連項目

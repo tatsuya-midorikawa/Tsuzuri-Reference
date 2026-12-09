@@ -154,21 +154,21 @@ flowchart TD
 ```text
 Alloc           Anchor          Arc             Arena           Array           Atomic
 Bench           BigInt          Blas            Bool            BumpArena       ByteWriter
-Bytes           Cbor            Channel         Char            Complex         Cond
-Context         DataChannel     Debug           Dir             Domain          Dyn
-Env             ErrGroup        Exception       ExternAddr      Fft             File
-FixedArray      FnPtr           Format          Gen             Gpu             GpuSurface
-HashMap         HashSet         IO              Int             Job             Json
-Lapack          Linalg          List            MainThread      Map             Math
-Matrix          MatrixView      Maybe           Monoid          Monoids         Mutex
-Net             ObjC            Once            OnceValue       Os              Owned
-Parallel        Path            Polynomial      PriorityQueue   Process         Random
-RandomTensor    Rc              ReceiveOnly     Regex           RegexText       Result
-Routine         RwMutex         Semaphore       SendOnly        Seq             Set
-Simd            Slice           SmallBytes      SmallVec        String          SyncMap
-Tensor          TensorCodec     TensorElement   TensorIO        Test            Text
-Ticker          Time            Timer           Unicode         Utf8Char        Utf8String
-Vec             WaitGroup       ZString         ZUtf8String
+Bytes           Cbor            Channel         Char            Checksum        Complex
+Cond            Context         DataChannel     Debug           Dir             Domain
+Dyn             Env             ErrGroup        Exception       ExternAddr      Fft
+File            FixedArray      FnPtr           Format          Gen             Gpu
+GpuSurface      HashMap         HashSet         IO              Int             Job
+Json            Lapack          Linalg          List            MainThread      Map
+Math            Matrix          MatrixView      Maybe           Monoid          Monoids
+Mutex           Net             ObjC            Once            OnceValue       Os
+Owned           Parallel        Path            Polynomial      PriorityQueue   Process
+Random          RandomTensor    Rc              ReceiveOnly     Regex           RegexText
+Result          Routine         RwMutex         Semaphore       SendOnly        Seq
+Set             Simd            Slice           SmallBytes      SmallVec        String
+SyncMap         Tensor          TensorCodec     TensorElement   TensorIO        Test
+Text            Ticker          Time            Timer           Unicode         Utf8Char
+Utf8String      Vec             WaitGroup       ZString         ZUtf8String
 ```
 
 なお、`ObjC`（[Objective-C 連携](../compiler/objective-c.md)）・`MainThread`・`Routine`・`FnPtr`・`Dyn`・`FixedArray`・`Bool`（[条件分岐（if 式）](../expressions/conditionals.md)）などは、`std/` 配下のソースファイルを持たずコンパイラが直接解決する組み込みモジュールです（[`Bytes`](../stdlib/encoding/bytes.md) は組み込みのワード読み書き・追記・検索関数に加えて、ASCII 整数変換を opt-in の `std/Bytes.tz` で提供します）。

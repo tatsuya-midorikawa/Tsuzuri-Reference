@@ -10,17 +10,21 @@
 - `slice` と `sub` は範囲検査に加え、始点と終点がともに Unicode スカラー境界上になければ（長さ 0 の空区間であっても）`Maybe.None` を返します。
 - 空文字列 `u8""` を区切り・パターンとした `split` と `replace` は、バイト単位ではなく Unicode スカラー境界ごとに分割・挿入を行います。
 - `from_bytes` は不正な UTF-8 シーケンスを検出すると入力バッファを解放して `None` を返すため、構築済みの `utf8string` が不正なバイト列を保持することはありません。
-- `as_bytes` は文字列のバイト列を複製せずに共有スライス `ref [ubyte]` として貸し、`is_valid` と `from_slice` は借用したバイト列を消費せずに検証・複製します。`is_valid`・`from_slice`・`from_bytes` の判定はどの入力でも一致します。
+- `as_bytes` は文字列のバイト列を複製せずに共有スライス `ref [ubyte]` として貸し、逆方向の `try_borrow`・`validate`・`decode_step` は検証済みの `[ubyte]` を 16 バイトのスライスディスクリプタ `ref utf8string` としてヒープ確保・コピーなしで借用返却します。
+- `valid_up_to` と `validate`（`Utf8String.Error { valid_up_to, error_len }`）は先頭からの最長整形式境界とチャンク末尾の途中切断（`None`）か確定不正列（`Some (1..=3)`）かを特定し、`from_slice_lossy` および 4 バイト値型ストリーミングデコーダ（`StreamDecoder`・`decode_step`・`push_lossy`・`finish_lossy`）は Unicode 標準 §3.9 D93b に従って不正部分を `U+FFFD` へ置換します。
+- 整形式 UTF-8 が型レベルで保証された `utf8string` から `string` への変換（`String.from_utf8`・`to_string` 等）は、構造の再検証を省略する高速単一パスデコーダで動作します。
 - 複製関数は `Utf8String.clone` です（`string` の `clone_string` とは異なりモジュール修飾が付きます）。
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、操作対象の `utf8string`（または配列 `parts`）は常に最後の引数です。オフセットやバイト数はその前に配置されるため、パイプライン `|>` や関数合成 `>>` をそのまま利用できます。
+[標準ライブラリの設計規約](../conventions.md)に従い、操作対象の `utf8string`・配列・デコーダ、および書き込み先のバッファは常に最後の引数です。オフセット・バイト数・フラグはその前に配置されるため、パイプライン `|>` や関数合成 `>>` をそのまま利用できます。
 
 - `Utf8String.find needle text` / `Utf8String.split separator text`
 - `Utf8String.slice first last text` / `Utf8String.sub first count text`
 - `Utf8String.replace needle replacement text` / `Utf8String.repeat count text`
-- `Utf8String.as_bytes text`（対象の文字列だけを取ります。`is_valid`・`from_slice` はバイト列だけを取る構築・検査の関数です）
+- `Utf8String.as_bytes text` / `Utf8String.is_valid bytes` / `Utf8String.valid_up_to bytes` / `Utf8String.try_borrow bytes` / `Utf8String.validate bytes` / `Utf8String.from_slice bytes` / `Utf8String.from_slice_lossy bytes`
+- `Utf8String.decoder_has_pending decoder` / `Utf8String.decode_step eof chunk decoder`（変換対象の `decoder` が最後）
+- `Utf8String.push_lossy state chunk output` / `Utf8String.finish_lossy decoder output`（書き込み先の `output: ref mut Vec<ubyte>` が最後）
 
 ```tsuzuri run=letter%3D%E3%81%84%20twice%3D%E3%81%84%E3%81%84%20bytes%3D6
 let middle = Utf8String.sub 3 3 >> Maybe.default_value u8""
@@ -107,28 +111,90 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 
 対象となる空白はバイト値 `9`〜`13` と `32` のみです。UTF-8 の自己同期性により、ASCII 範囲（`0x00`〜`0x7F`）のバイト操作がマルチバイト文字の後続バイト（`0x80`〜`0xBF`）を誤って書き換えることはありません。Unicode 全域の大小文字変換や正規化には[`Unicode`](unicode.md)の `_utf8` 系関数を使用します。
 
-## バイト列の借用と非消費の検証
+## バイト列のゼロコピー借用・エラー位置検証・Lossy 置換
+
+```text
+record Error { valid_up_to: i64, error_len: Maybe<i64> } // Copy、Eq、Display
+```
+
+`Utf8String.Error` は不正または未完了の UTF-8 バイト列の詳細を表します。`valid_up_to` は先頭からの最長整形式 UTF-8 プレフィックスのバイトオフセット（`0 <= valid_up_to < bytes.length`）であり、`error_len` は残りの `bytes[valid_up_to..]`（1〜3 バイト）が有効なマルチバイト文字の先頭プレフィックスのまま入力末尾で途切れている場合に `Maybe.None`、後続バイトによらず不正が確定している極大部分列（Unicode 標準 §3.9 D93b の maximal subpart）である場合に `Maybe.Some len`（`1 <= len <= 3`）となります。
 
 | 関数 | シグネチャ | 所有権 | 失敗 | 計算量 | 説明 |
 | --- | --- | --- | --- | --- | --- |
 | `Utf8String.as_bytes` | `ref utf8string -> ref [ubyte]` | 共有借用（結果は元の文字列を借用） | なし | $O(1)$ | 同じバッファ・同じ長さの共有スライスを返す。確保・複製なし |
 | `Utf8String.is_valid` | `ref [ubyte] -> bool` | 共有借用 | なし | $O(n)$ | 整形式 UTF-8 なら `true`。確保なし |
-| `Utf8String.from_slice` | `ref [ubyte] -> Maybe<utf8string>` | 共有借用（結果は独立した所有値） | 不正 UTF-8 で `None` | $O(n)$ | 整形式なら 1 回の確保と一括複製で新しい `utf8string` を返す。不正なら確保せずに `None` |
+| `Utf8String.valid_up_to` | `ref [ubyte] -> i64` | 共有借用 | なし | $O(n)$ | 先頭からの最長整形式 UTF-8 境界オフセットを返す（全体が整形式なら `bytes.length`）。`pure`・確保なし |
+| `Utf8String.try_borrow` | `ref [ubyte] -> Maybe<ref utf8string>` | 共有借用（結果は元のスライスを借用） | 不正 UTF-8 で `None` | $O(n)$ | 整形式なら確保・コピーなしで同一領域を指す `Some (ref utf8string)` を返す。`pure` |
+| `Utf8String.validate` | `ref [ubyte] -> Result<ref utf8string, Utf8String.Error>` | 共有借用（`Ok` は元のスライスを借用） | 不正・途中切断で `Error` | $O(n)$ | 整形式ならゼロコピーの `Ok (ref utf8string)`、不正または末尾切断なら `Error { valid_up_to, error_len }` を返す。`pure` |
+| `Utf8String.from_slice` | `ref [ubyte] -> Maybe<utf8string>` | 共有借用（結果は独立した所有値） | 不正 UTF-8 で `None` | $O(n)$ | 整形式なら 1 回の確保と一括コピーで新しい `utf8string` を返す。不正なら確保せずに `None` |
+| `Utf8String.from_slice_lossy` | `ref [ubyte] -> utf8string` | 共有借用（結果は独立した所有値） | 長さ上限超過でトラップ | $O(n)$ | 整形式なら一括コピーし、不正部分を含む場合は Unicode 標準 §3.9 D93b に従い各不正極大部分列を `U+FFFD`（`EF BF BD`）へ置換した `utf8string` を返す |
 
-`as_bytes` の結果は配列のスライスと同じく元の文字列の共有借用を保持します。一時値（`Utf8String.as_bytes (Utf8String.clone text)` など）の借用を関数やブロックの外へ返すと `E1013`、結果を使い終わる前に元の文字列を置き換える・移動する・排他的に借用すると `E1014` です。共有スライスなので `Array.write` などで書き換えることもできません（`E1014`）。一方 `from_slice` はバイトを複製するため、結果は引数のスライスの借用を保持せず、元の配列をその後で置き換えられます。
+共有参照 `ref utf8string` は共有スライス `ref [ubyte]` と同一の 16 バイトディスクリプタ（`{ ptr, i64 }`、`Maybe<ref utf8string>` は負の長さニッチ）として値渡しされます。そのため、`as_bytes` と逆方向の `try_borrow`・`validate`（および後述の `decode_step`）はレジスタ上のディスクリプタ詰め直しのみで動作し、関数呼び出し境界を越えてもヒープ確保・コピーを一切行わずに元のバイトスライスを借用返却できます。借用規則は配列スライスと同一であり、一時値やローカル配列の借用を関数やブロックの外へ返すと `E1013`、借用結果を使い終わる前に元の文字列や配列を書き換え・ムーブ・排他借用すると `E1014` です。一方、`from_slice` と `from_slice_lossy` はバイト列を新しいバッファへコピーするため、結果の返却後に元の配列を自由に書き換えられます。
 
-整形式の判定は Unicode 標準の表 3-7 に従います。先頭バイトのない継続バイト（`0x80`〜`0xBF` の単独出現）、過長符号（`0xC0 0x80`、`0xE0 0x80 0x80` など）、サロゲート符号位置 U+D800〜U+DFFF の符号（`0xED 0xA0 0x80` など）、U+10FFFF を超える符号（`0xF4 0x90 0x80 0x80`、`0xF5`〜`0xFF` の先頭バイト）、末尾で途切れた列、継続バイトが続かない先頭バイトは、すべて不正です。`is_valid`・`from_slice`・`from_bytes` は同じバリデータ（native の 32 バイト以上は CPU の SIMD 経路、`--wasm-feature simd128` の WebAssembly は 128-bit ベクトル、既定の WebAssembly はスカラー）を使うため、判定はターゲットや最適化レベルによらず一致します。
+整形式の判定は Unicode 標準の表 3-7 に従います。先頭バイトのない継続バイト（`0x80`〜`0xBF` の単独出現）、過長符号（`0xC0 0x80`、`0xE0 0x80 0x80` など）、サロゲート符号位置 U+D800〜U+DFFF の符号（`0xED 0xA0 0x80` など）、U+10FFFF を超える符号（`0xF4 0x90 0x80 0x80`、`0xF5`〜`0xFF` の先頭バイト）、末尾で途切れた列、継続バイトが続かない先頭バイトはすべて不正です。`is_valid`・`valid_up_to`・`try_borrow`・`validate`・`from_slice`・`from_bytes` は共通の SIMD バリデータ＋32-bit Shift-DFA（ネイティブの 32 バイト以上は CPU の SIMD 経路、`--wasm-feature simd128` の WebAssembly は 128-bit ベクトル、既定の WebAssembly はスカラー SWAR＋Shift-DFA）を使うため、判定はターゲットや最適化レベルによらず一致します。また `from_slice_lossy`（および [`String.from_utf8_lossy`](string.md)）の `U+FFFD` 置換結果は WHATWG Encoding Standard（`TextDecoder("utf-8", { fatal: false })`）と全入力で一致します。
 
-`as_bytes` と `is_valid` は確保・複製・トラップをしないため、`@no_alloc`・`@no_copy`・`@no_trap` を表明した関数から呼べます。`from_slice` は確保するので、`@no_alloc` の関数からは呼べません（`E1031`）。
+`as_bytes`・`is_valid`・`valid_up_to`・`try_borrow`・`validate` は確保・複製・トラップをしないため、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` を表明した関数から呼べます。`from_slice` と `from_slice_lossy` はヒープ確保を行うため `@no_alloc` 関数からは呼べません（`E1031`）。
 
-```tsuzuri run=valid%3Dtrue%20head%3DGET%20cut%3D%3F%20bytes%3D6%20first%3D230
-let packet: [ubyte] = [0x47, 0x45, 0x54, 0x20, 0xE3, 0x81, 0x82]
-let valid = Utf8String.is_valid (ref packet)
-let head = Utf8String.from_slice (ref packet[0 ..< 3]) |> Maybe.default_value u8"?"
-let cut = Utf8String.from_slice (ref packet[0 ..< 5]) |> Maybe.default_value u8"?"
-let name = u8"日本"
-let view = Utf8String.as_bytes (ref name)
-$"valid={valid} head={head} cut={cut} bytes={view.length} first={view[0]}"
+```tsuzuri run=valid%3Dtrue%20borrowed%3DGET%20cut%3D4%3Atrue%20overlong%3D1%3A1%20lossy%3Dtrue
+let packet: [ubyte] = [0x47, 0x45, 0x54, 0x20, 0xE3, 0x81]
+let valid_head = Utf8String.is_valid (ref packet[0 ..< 4])
+let borrowed = match Utf8String.try_borrow (ref packet[0 ..< 3]) with
+    | Maybe.Some s -> String.from_utf8 s
+    | Maybe.None -> "?"
+let cut_info = match Utf8String.validate (ref packet) with
+    | Result.Ok _ -> "ok"
+    | Result.Error e -> $"{e.valid_up_to}:{Maybe.is_none (ref e.error_len)}"
+let overlong: [ubyte] = [0x61, 0xE0, 0x80, 0x80]
+let bad_info = match Utf8String.validate (ref overlong) with
+    | Result.Ok _ -> "ok"
+    | Result.Error e -> $"{e.valid_up_to}:{Maybe.default_value (-1) e.error_len}"
+let repaired = Utf8String.from_slice_lossy (ref [0xE4ubyte, 0xB8ubyte, 0x41ubyte])
+$"valid={valid_head} borrowed={borrowed} cut={cut_info} overlong={bad_info} lossy={repaired == u8"\u{FFFD}A"}"
+```
+
+## チャンク跨ぎストリーミングデコーダ
+
+ネットワーク受信やファイル分割読み込みのように任意のバイト境界で分割されたチャンク列を、マルチバイト文字の境界分断による文字化けを起こさずに逐次デコードするための値型状態機械です。
+
+```text
+record StreamDecoder // オペーク 4 バイト値型、Copy、Eq
+record StreamStep { r } {
+    decoder: Utf8String.StreamDecoder,
+    prefix: Maybe<utf8char>,
+    valid: ref { r } utf8string,
+    consumed: i64,
+    malformed: bool
+}
+```
+
+- `StreamDecoder` はチャンク末尾で途切れた最大 3 バイトの未完了先頭バイトのみを 32-bit ワード内に保持する 4 バイトの `Copy` 値型であり、ヒープ確保を一切行いません（内部フィールドへの直接アクセスは `E1022`）。
+- `decode_step eof chunk decoder` は、前回からの保留バイトと `chunk` の先頭バイトから解決された 1 文字（または不正列・`eof = true` 時の末尾切断に対する置換文字 `u8'\u{FFFD}'`）を `prefix` に格納し、それに続く `chunk` 内の最長整形式区間を `valid`（`ref { r } utf8string`）としてゼロコピーで借用返却します。`consumed < chunk.length` となった場合は、残りのスライス `ref chunk[step.consumed ..< chunk.length]` に対して `step.decoder` で再度 `decode_step` を呼び出すことでチャンク全体をヒープ確保ゼロで走査できます。
+- チャンク列を `U+FFFD` 置換付きで `Vec<ubyte>` バッファへ直接蓄積する場合は、各チャンクに `push_lossy` を呼び出し、ストリーム終端で `finish_lossy` を呼び出します。`empty_decoder`・`decoder_has_pending`・`decode_step` は `pure` であり、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` 関数から呼び出せます。
+
+| 関数 | シグネチャ | 説明 |
+| --- | --- | --- |
+| `Utf8String.empty_decoder` | `unit -> Utf8String.StreamDecoder` | 保留バイトを持たない初期状態のデコーダを返す（`pure`・$O(1)$） |
+| `Utf8String.decoder_has_pending` | `own Utf8String.StreamDecoder -> bool` | 前チャンクからの未完了先頭バイト（1〜3 バイト）を保持していれば `true`（`pure`・$O(1)$） |
+| `Utf8String.decode_step` | `{ r } own bool -> ref { r } [ubyte] -> own Utf8String.StreamDecoder -> Utf8String.StreamStep { r }` | チャンク `chunk`（最終チャンクは `eof = true`）をヒープ確保なしで 1 ステップ進め、境界跨ぎ文字 `prefix` とゼロコピー整形式スライス `valid` を返す（`pure`・$O(n)$） |
+| `Utf8String.push_lossy` | `ref mut Utf8String.StreamDecoder -> ref [ubyte] -> ref mut Vec<ubyte> -> unit` | 非最終チャンクをデコードし、整形式バイト列と `U+FFFD`（`EF BF BD`）置換を `output` へ追記して末尾の未完了プレフィックスを `state` に残す（$O(n)$） |
+| `Utf8String.finish_lossy` | `own Utf8String.StreamDecoder -> ref mut Vec<ubyte> -> unit` | ストリーム終端時点で `decoder` に未完了バイトが残っていれば `U+FFFD`（`EF BF BD`）を `output` へ追記する（$O(1)$） |
+
+```tsuzuri run=pending%3Dtrue%20step%3D%E6%97%A5%E6%9C%AC%E8%AA%9E%20lossy%3Dtrue
+let c1: [ubyte] = [0xE6, 0x97]
+let c2: [ubyte] = [0xA5, 0xE6, 0x9C, 0xAC, 0xE8, 0xAA, 0x9E]
+let s1 = Utf8String.decode_step false (ref c1) (Utf8String.empty_decoder ())
+let pending = Utf8String.decoder_has_pending s1.decoder
+let s2 = Utf8String.decode_step true (ref c2) s1.decoder
+let stitched = (match s2.prefix with | Maybe.Some ch -> to_string ch | Maybe.None -> "") + String.from_utf8 s2.valid
+
+let mut dec = Utf8String.empty_decoder ()
+let mut out: Vec<ubyte> = Vec.with_capacity 16
+Utf8String.push_lossy (ref mut dec) [0xE6ubyte, 0x97ubyte] (ref mut out)
+Utf8String.push_lossy (ref mut dec) [0xA5ubyte, 0xE4ubyte, 0xB8ubyte] (ref mut out)
+Utf8String.push_lossy (ref mut dec) [0x41ubyte, 0xF0ubyte] (ref mut out)
+Utf8String.finish_lossy dec (ref mut out)
+let lossy_ok = Maybe.get (Utf8String.from_bytes (Vec.to_array out)) == u8"日\u{FFFD}A\u{FFFD}"
+$"pending={pending} step={stitched} lossy={lossy_ok}"
 ```
 
 ## バイト配列・`string` との相互変換と複製
@@ -141,6 +207,8 @@ $"valid={valid} head={head} cut={cut} bytes={view.length} first={view[0]}"
 | `Utf8String.from_string` | `ref string -> utf8string` | 共有借用 | 孤立サロゲートでトラップ | UTF-16 の `string` を UTF-8 へ符号化（SIMD 対応、$O(n)$） |
 
 `from_bytes` は入力配列の所有権を受け取るため、結果が `None` であった場合も元の配列を再利用することはできません。`from_string` に外部由来の `string` を渡す際は、あらかじめ `String.is_well_formed` で確認するか `String.to_well_formed` で孤立サロゲートを置換してください。
+
+逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`to_string`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接拡張または `TSUZURI_STRINGS=compact` 時の Latin-1 `memcpy`）で実行されます。また、`Os.decode`・`IO.try_readln`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
 
 ```tsuzuri run=bad%3Dnone%20back%3DA%20bytes%3D%5B65%5D
 let bad_text = match Utf8String.from_bytes [255ubyte] with
