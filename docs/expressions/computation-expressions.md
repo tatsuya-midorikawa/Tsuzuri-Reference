@@ -24,15 +24,15 @@
 | `match! src with ...` | `B.Bind src (\v -> match v with ...)` | 網羅性検査（`E1021`）とガード規則は通常の `match` と同じ |
 | `use x = expr; C` | 通常の `use` 束縛の後に `C` | スコープ終了時に言語の `Drop` を実行（`B.Using` は呼ばない） |
 | `use! x = src; C` | `B.Bind src (\v -> { use x = v; C })` | 取り出した型に `Drop` が必須（`E1005`）。`and!` との併用不可（`E0002`） |
-| `return expr` | `B.Return expr` | 分岐・ブロック末尾で値をラップする構文（命令型言語の早期脱出ではない） |
-| `return! src` | `B.ReturnFrom src` | 既存のビルダー計算値を二重にラップせずそのまま返す |
+| `return expr` | `B.Return expr` | 文の位置で値をラップするビルダー操作（内側の `\x -> ...` ラムダ本体内の `return` はそのラムダからの早期リターン） |
+| `return! src` | `B.ReturnFrom src` | 既存のビルダー計算値を二重にラップせずそのまま返す（コンピュテーション式外では `E0002`） |
 | `yield expr` | `B.Yield expr` | 要素を 1 つ生成する（複数並べる場合は `Combine` が必要） |
 | `yield! src` | `B.YieldFrom src` | 既存の列をそのまま取り込む |
 | 空ブロック `{}` / 末尾の `unit` 式 | `B.Zero()` | `Zero` は引数なし関数 `def Zero :: ...` として定義する |
 | `if cond { C1 } else { C2 }` | 通常の条件分岐 | `else` 省略時は `else { B.Zero() }` を補完 |
 | `C1; C2` | `B.Combine C1 (delay(C2))` | `Delay` が未定義の場合は第 2 引数も先に正格評価される |
 | `for pat in xs do C` | `B.For xs (\pat -> C)` | 走査可能な列の型は `B.For` の第 1 引数型が決める |
-| `while cond do C` | `B.While (\() -> cond) (B.Delay (\() -> C))` | `While` と `Delay` の**両方**の定義が必須（不足時は `E1018`） |
+| `while cond do C` | `B.While (\() -> cond) (B.Delay (\() -> C))` | `While` と `Delay` の**両方**の定義が必須（不足時は `E1018`）。`while let` も同様に展開される（`IO { ... }` では直接ループへ下降） |
 
 - **未定義操作の厳格な検出**: 使用した構文に対応する操作が `.tc` に定義されていない場合、恒等関数で暗黙補完することはせずコンパイルエラー `E1018` を報告します。操作名は大文字・小文字を区別します。
 - **`try ... with ... finally` との組み合わせ**: `try` はビルダーのメソッド（F# の `TryWith` / `TryFinally`）には変換されず、`@checked` 算術の `OverflowException` を `Result<'T, 'E>`（`'E : Err`）へ変換する Tsuzuri 固有の式としてそのまま機能します。`Result { ... }` の内部では `let! v = try @checked (a * b) with | e -> e` のようにそのまま短絡結合できます。
@@ -193,6 +193,29 @@ def main :: unit -> i32 = \() ->
 
 - 最後の式の型が、その式を検査する時点で決まっていない場合（型の未定の引数をそのまま返す `\x -> …` の `x` など）は、`unit` の文として扱います。値を返すには、引数か結果の型を注釈します。
 - 最後の文が `if`・`while`・`for` の文である本体は対象外で、ビルダーが決まらなければ `E1018` です。
+
+### 通常関数・ラムダの早期リターン（`return`）との境界規則
+
+Tsuzuri では、通常の関数・ラムダにおける[語彙的早期リターン](./functions.md#早期リターンreturn)とコンピュテーション式のビルダー操作が以下のスコープ規則で明確に分離されています。
+
+- **コンピュテーション式の文の位置にある `return` / `return!`**: 明示的な `Builder { ... }`（`Maybe { ... }`・`Result { ... }`・`IO { ... }`・カスタム `.tc`）および `let!`・`do!`・`return!`・`yield` 等でビルダー計算を組み立てる暗黙コンピュテーション式の文の位置では、`return expr` は `B.Return expr`、`return! src` は `B.ReturnFrom src` へ展開されます（外側の関数からの命令型早期脱出ではありません）。
+- **ネストした `\x -> ...` ラムダ内の `return`**: コンピュテーション式の内部で記述した無名関数ラムダ `\x -> ...` は新しい関数スコープを導入するため、そのラムダ本体内の `return expr`（または単独の `return`）は**そのラムダ自身からの早期リターン**として動作します。
+- **境界越えの禁止（`E1023`）**: ラムダを介さずにコンピュテーション式の境界を越えて外側の関数から早期リターンしようとする記述（例: `Maybe { let y = (if cond then return Maybe.None else 1); return y }` のように通常式の内部に置かれた `return`）や、`try ... finally` を跨ぐ `return` はコンパイルエラー **`E1023`** で拒否されます（コンピュテーション式の外側での `return!` は `E0002`）。
+
+```tsuzuri run=42
+let computed: Result<i64, string> = Result {
+    let normalize = \n ->
+        if n < 0 then
+            return 0
+        n * 2
+    let! raw = Result.Ok 21
+    return normalize raw + normalize (-5)
+}
+
+match computed with
+| Result.Ok v -> v
+| Result.Error _ -> -1
+```
 
 ---
 

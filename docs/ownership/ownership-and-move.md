@@ -119,19 +119,23 @@ let title = order.title
 $"{title}: {order.quantity}"
 ```
 
-`order.title` をムーブしたあとでも、残っている未移動フィールド（`order.quantity`）は引き続き読み取れます。しかし、一部でもムーブしたレコード全体 `order` を別の変数へ代入したり関数へ渡したりすると `E1012`（`note: part of the value moved here`）となります。また、部分ムーブ済みのフィールドに後から値を代入して再初期化することもできません。
+`order.title` をムーブしたあとでも、残っている未移動フィールド（`order.quantity`）は引き続き読み取れます。しかし、一部でもムーブしたレコード全体 `order` をそのまま別の変数へ代入したり関数へ渡したり、あるいはムーブ済みフィールドへ直接フィールド代入（`order.title = ...`）で再初期化しようとしたりすると `E1012`（`note: part of the value moved here`）となります。
 
-レコード更新構文 `{ record with field = expr }` は新しいレコードを構築する式であり、元のレコードが非 `Copy` フィールドを含む場合は元のレコード全体を**消費（ムーブ）**します。
+一方、レコード更新構文 `{ base with field = expr; ... }` は新しいレコードを構築する式であり、利用者定義の `Drop` を持たないプレース `base` に対しては以下の順序と規則で動作します。
 
-```tsuzuri run=Tokyo%202
+- **左から右への先行評価と未ムーブフィールド参照**: `with` 節の更新式が左から右へすべて先行評価されたあとに `base` の引き継ぎフィールドがムーブされるため、更新式の内部でまだムーブされていない `base` のフィールドを読み取り・借用できます（例: `{ first with floor = first.city.length }`）。
+- **部分ムーブ後の上書き再構築**: 事前に `base` から一部の非 `Copy` フィールドをムーブしていても、**ムーブ済みのすべてのフィールドを `with` 節で新しい値に上書きする場合**は更新式が受理されます（上書きされずに残る引き継ぎフィールドにムーブ済みのものが含まれる場合は `E1012` になります）。
+- **正確な解放と消費**: 上書き対象フィールドのうち、未ムーブであった古い値のみが 1 回だけ `Drop` されます（すでにムーブ済みのフィールドは二重解放されません）。非 `Copy` レコードでは `{ base with ... }` の完了後に元の `base` を再利用すると `E1012` になります（全フィールドが `Copy` のレコードでは更新後も `base` を使用できます）。
+
+```tsuzuri run=Tokyo-east%205
 record Location { city: string, floor: i64 }
 
 let first = Location { city: "Tokyo", floor: 1 }
-let second = { first with floor = 2 }
-$"{second.city} {second.floor}"
+let second = { first with floor = first.city.length }
+let moved_city = second.city
+let third = { second with city = $"{moved_city}-east" }
+$"{third.city} {third.floor}"
 ```
-
-非 `Copy` レコードの更新後に元の `first` を参照したり、更新式の内部（`{ first with floor = first.city.length }`）で元の束縛を重ねて参照したりすると `E1012` になります。全フィールドが `Copy` であるレコードでは元の束縛は消費されず、更新後も利用できます。
 
 一方で、配列 `[T]`・連結リスト `[|T|]`・共有参照 `ref T` の背後から非 `Copy` 要素だけを抜き出してムーブすることはできません（`E1012: cannot move a non-Copy element out of an array or list; borrow the element instead`）。要素を参照したい場合は [`ref items[0]`](borrowing.md) のように借用します。
 
@@ -150,7 +154,7 @@ $"{second.city} {second.floor}"
 | 可変長列 | 配列 `[T]`、連結リスト `[|T|]` | 要素型 `T` が `Copy` の場合に限り `Copy`（**要素数 $O(n)$ のヒープ確保とディープコピーを伴う**） |
 | 文字列型 | `string`、`utf8string` | 非 `Copy`（ムーブ対象。明示複製は `clone_string` 等を使用） |
 | 標準コレクション・同期型 | `Vec<T>`、`Map<K, V>`、`Set<T>`、`HashMap<K, V>`、`HashSet<T>`、`Seq<T>`、`Channel<T>`、`Mutex<T>` 等 | 要素型にかかわらず常に非 `Copy` |
-| 排他参照・可変スライス | `ref mut T`、`ref mut [T..]` | 一意性保証のため常に非 `Copy` |
+| 排他参照・可変スライス | `ref mut T`、`ref mut [T..]`、`Maybe<ref mut T>` | 一意性保証のため常に非 `Copy` |
 | 再帰型・資源所有型 | 再帰 `union`、`Drop` 実装型、`Rc<T>` / `Arc<T>`、`Owned.Function` | 常に非 `Copy`（`Rc` / `Arc` は `.share` で明示共有） |
 
 ジェネリック関数で型変数 `'a` の値を複数回複製する場合は、型クラス制約 `Copy<'a>` を付与します。

@@ -9,6 +9,7 @@
 - **2進浮動小数点と `f16` 経路**: `f16`・`f32`・`f64`（小数リテラルの既定型）・`f128` は IEEE 754 最近接偶数丸めに従い、`f16` はターゲットのハードウェア対応に関わらず 1 回丸めと quiet NaN 規則を厳密に一致させます。
 - **10進浮動小数点（BID 表現）**: `d32`・`d64`・`d128` は IEEE 754-2008 の BID エンコーディングを採用し、`0.1d64 + 0.2d64 == 0.3d64` のように 10 進小数を丸め誤差なく表現します。
 - **文字表現の明確な分離**: `char` は 16 bit UTF-16 コード単位、`utf8char` は検証済みの 32 bit Unicode スカラー値を表します（UTF-8 の個別バイトには `ubyte` / `i8u` を使用します）。
+- **インライン固定長配列 `[T; N]`**: コンパイル時定数式で決まる `0 <= N <= 65,536` 個（バイトレイアウト上限 `64 KiB`）の要素をヒープ確保なしで値内に保持し、共有スライス `ref [T]`・排他スライス `ref mut [T..]`・固定長配列参照ビュー `Maybe<ref [T; N]>` との間でゼロコピー変換を行えます。
 
 ## プリミティブ型の一覧
 
@@ -181,6 +182,34 @@ let utf16_text: string = "😀"
 let utf8_text: utf8string = u8"😀"
 
 $"{Char.to_u16 ascii as i64}:{utf16_text.length}:{utf8_text.length}:{Utf8Char.to_u32 scalar as i64}"
+```
+
+## インライン固定長配列 `[T; N]`
+
+固定長配列型 `[T; N]` は、`N` 個の要素をヒープ確保なしに値そのものの内部へ連続配置するインライン値型です（`T` が `Copy` なら `[T; N]` も `Copy` です）。
+
+- **定数式による長さ指定と 64 KiB レイアウト上限**:
+  - `N` には接尾辞なし 10 進整数リテラル、非負整数へ評価される `i64` 型の `const` 定数（算術・ビット演算・他の `const` 参照・`const def` 呼び出しを含む）、括弧付きの定数整数式（`[ubyte; (HEADER_LEN + 16)]`、`Grid<f64, (N * 2)>`）、または[ジェネリクス](generics.md)の定数長さパラメータを指定できます。
+  - 括弧なしの符号・接尾辞付きリテラルは `E0002`、負値や `i64` 以外の定数は `E1005`、定数評価中のゼロ除算トラップや循環参照は `E1026` になります。
+  - 要素数の上限は **`65,536`**（`MAX_FIXED_ARRAY_LENGTH`）であり、同時に要素ストライド × `N` の合計バイト数が単一値のインラインレイアウト上限 **`64 KiB`**（`MAX_VALUE_BYTES`）以下である必要があります（`[ubyte; 65536]` や `[i64; 8192]` は有効、上限超過は `E1010`）。
+- **スライス変換・固定長参照ビュー・要素排他借用**:
+  - 名前付きプレースの `[T; N]` は共有スライス `ref [T]` へ、また可変な `[T; N]`（`let mut` 束縛、Edition 2027+ の可変レコードフィールド、`ref mut [T; N]` の参照外し）は明示的 `ref mut values[a..<b]`・全体 `ref mut values`・引数渡しによって排他スライス **`ref mut [T..]`** へゼロコピー変換できます（全体置換を許す `ref mut [T]` への変換は `E1003`）。
+  - 逆方向に、スライスから固定長配列参照を境界検査 1 回・ゼロコピーで切り出す組み込み関数 `Array.try_as_fixed`・`Array.try_as_fixed_mut`（`slice.length == N` で `Some`）および `Array.sub_fixed`・`Array.sub_fixed_mut`（`0 <= start && start + N <= slice.length` で `Some`、範囲外はトラップせず `None`）が使用できます（すべて `pure`・`@no_alloc`・`@no_copy`・`@no_trap`、長さ `N` 未確定時は `E1015` / `E1005`）。
+  - Edition 2027+ では可変な `[T; N]`・`[T]`・`ref mut [T..]` に対する要素排他借用 `ref mut values[index]`（および `Array.at_mut` / `Array.try_at_mut`）も使用できます（詳細は [`Array`](../stdlib/collections/array.md) および[借用と参照](../ownership/borrowing.md)を参照）。
+
+```tsuzuri run=len%3D24%20tag%3D77%20tail%3D99
+const HEADER_LEN: i64 = 16
+
+let mut frame: [ubyte; (HEADER_LEN + 8)] = FixedArray.init (\_ -> 0ubyte)
+Array.write 0 77ubyte frame
+let last_byte = ref mut frame[23]
+deref last_byte = 99ubyte
+
+let head_tag = match Array.sub_fixed 0 (ref frame[0..]) with
+    | Some (hdr: ref [ubyte; 4]) -> hdr[0] as i64
+    | None -> -1
+
+$"len={frame.length} tag={head_tag} tail={frame[23] as i64}"
 ```
 
 ## 関連項目

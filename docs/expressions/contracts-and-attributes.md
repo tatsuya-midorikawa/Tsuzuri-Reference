@@ -1,13 +1,13 @@
 # 契約と属性
 
-Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**契約（`@requires`・`@ensures`）**と、定数化・オーバーフロー検査・CPU 命令セット振り分け・静的効果検証・FFI メモリ配置などをコンパイラに指示する **16 種類の組み込み属性**を提供します。契約と効果表明は、実行時検査・プロパティベーステスト・SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
+Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**契約（`@requires`・`@ensures`）**と、定数化・オーバーフロー検査・インライン展開／コールド経路制御・CPU 命令セット振り分け・静的効果検証・FFI メモリ配置などをコンパイラに指示する **18 種類の組み込み属性**を提供します。契約と効果表明は、実行時検査・プロパティベーステスト・SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
 
 ## 要点
 
-- 関数の入口条件を `@requires 条件`、出口条件を `@ensures \r -> 条件`（入口時点のスナップショットは `@old (式)`）として関数本体の先頭に記述できます。
+- 関数の入口条件を `@requires 条件`、出口条件を `@ensures \r -> 条件`（入口時点のスナップショットは `@old (式)`）として関数本体の先頭に記述できます。`@ensures` は早期リターン（`return`）を含むすべての返却経路で検査されます。
 - 契約は `--contracts` オプションの 4 モード（`off`・`check`・`test`・`prove`）で切り替えられ、`tsuzuri prove` による SMT 証明や `tsuzuri test --contracts test` による反例縮小付き自動テストにそのまま利用できます。
 - 契約は最適化の安全前提（未定義動作の仮定）としては一切使われず、`off` モードの生成コードは契約を書かない場合とバイト単位で一致します。
-- 宣言や式に付与できる属性は `@checked`、`@literal`、`@cpu`、`@no_alloc`、`@no_copy`、`@no_trap`、`@terminates`、`@trusted`、`@count`、`@c_layout`、`@link`、`@weak`、`@returns_retained`、`@returns_not_retained`、`@json`、`@alias` の 16 個に厳密に限定されており、未知の属性やユーザー定義属性は `E0002` になります。
+- 宣言や式に付与できる属性は `@checked`、`@literal`、`@inline`、`@cold`、`@cpu`、`@no_alloc`、`@no_copy`、`@no_trap`、`@terminates`、`@trusted`、`@count`、`@c_layout`、`@link`、`@weak`、`@returns_retained`、`@returns_not_retained`、`@json`、`@alias` の 18 個に厳密に限定されており、未知の属性やユーザー定義属性は `E0002` になります。
 - 非推奨 API の告知には属性ではなくドキュメントコメントの `/// @deprecated` タグ（`W1005`）を用います。また型変数制約行 `@'a : Eq` は属性とは別の構文です。
 
 ---
@@ -27,21 +27,21 @@ def clamp :: i64 -> i64 -> i64 -> i64 = \lo hi x ->
 clamp 0 8 20
 ```
 
-- **評価時点**: `@requires` は関数入口で上から順に評価され、偽なら `contract requires failed` でトラップします。`@ensures` は戻り値をラムダ引数（`\r -> ...`、不要なら `\_ -> ...`）に束縛して関数出口で上から順に評価され、偽なら `contract ensures failed` でトラップします。
-- **純粋性と不変性（`E1033`）**: 契約の条件式は `pure def` と同じ純粋性規則を満たす `bool` 式でなければならず、かつ引数や戻り値を書き換える操作（再代入、`ref mut` 借用、`mut` 引数関数への受け渡しなど）はすべて `E1033`（`contract_writes`）で禁止されます。これにより `off` と `check` で関数の計算結果が変わらないことが保証されます。
+- **評価時点**: `@requires` は関数入口で上から順に評価され、偽なら `contract requires failed` でトラップします。`@ensures` は戻り値をラムダ引数（`\r -> ...`、不要なら `\_ -> ...`）に束縛して関数出口の合流ブロックで上から順に評価され、偽なら `contract ensures failed` でトラップします。通常の末尾返却だけでなく、[早期リターン（`return`）](./functions.md#早期リターンreturn)で抜ける経路でも必ず `@ensures` が評価されます。
+- **純粋性と不変性（`E1033`）**: 契約の条件式は `pure def` と同じ純粋性規則を満たす `bool` 式でなければならず、かつ引数や戻り値を書き換える操作（再代入、`ref mut` 借用、`mut` 引数関数への受け渡しなど）はすべて `E1033`（`contract_writes`）で禁止されます。また、`@requires`・`@ensures`・`@old` の条件式内部に `return` を書くことは `E1023` で拒否されます。これにより `off` と `check` で関数の計算結果が変わらないことが保証されます。
 - **`@old (式)` による入口値の参照**: `@ensures` の内部に限り、`@old (xs[0])` のように書くことで、可変スライスや `ref mut` 引数が関数本体で書き換えられる前の「入口時点の値」を参照できます。`@old` は数値や `bool` などのフラット `Copy` 型の式のみを受け取り、入れ子にはできません（違反は `E1033`）。
-- **適用対象と制約**: 通常の `def`、`pure def`、`export` / `private`、`def rec`、`@cpu` 関数、ジェネリック関数に記述できます。一方、`const def`、型クラスの `instance` メソッドや既定実装、カリー化の途中段階で返される内側ラムダ、および参照（`ref T`）を含む戻り値型の `@ensures` には記述できません（`E1033`）。また `@ensures` を持つ再帰関数は出口検査を行うため自己末尾呼び出しのループ化が行われません（`@requires` のみであれば末尾再帰最適化は維持されます）。
+- **適用対象と制約**: 通常の `def`、`pure def`、`export` / `private`、`def rec`、`@cpu` 関数、ジェネリック関数（`<const ...>` 定数パラメータ付き関数を含む）に記述できます。一方、`const def`、型クラスの `instance` メソッドや既定実装、カリー化の途中段階で返される内側ラムダ、および参照（`ref T`）を含む戻り値型の `@ensures` には記述できません（`E1033`）。また `@ensures` を持つ再帰関数は出口検査を行うため自己末尾呼び出しのループ化が行われません（`@requires` のみであれば末尾再帰最適化は維持されます）。
 
 ### 契約の 4 モードと CLI 連携
 
 | モード | 動作内容 | 実行時コスト | 主な利用場面 |
 | --- | --- | --- | --- |
 | `off` | 型検査・所有権検査・純粋性検査のみ実施し、検査コードを出力しない | 0（IR 完全一致） | `tsuzuri build`、`tsuzuri bench` の既定 |
-| `check` | 入口と出口で契約式を評価し、偽の場合に位置情報付きでトラップする | 条件式の評価分 | `tsuzuri run`、`tsuzuri script`、`tsuzuri test` の既定 |
+| `check` | 入口と出口（早期 `return` を含む）で契約式を評価し、偽の場合に位置情報付きでトラップする | 条件式の評価分 | `tsuzuri run`、`tsuzuri script`、`tsuzuri test` の既定 |
 | `test` | `check` に加え、契約を持つ関数ごとにプロパティテストを自動生成・実行する | テスト実行時のみ | `tsuzuri test --contracts test` |
 | `prove` | SMT ソルバーで事前証明を実行し、証明成功後に `check` として続行する | コンパイル時の証明時間 | `tsuzuri prove`、`--contracts prove` |
 
-- **プロパティテスト自動生成（`tsuzuri test --contracts test`）**: 契約を持つ関数に対して `Arbitrary` インスタンスからランダム入力を生成し、`@requires` を満たす入力について `@ensures` を検証します。違反が見つかると最小化された反例（shrunk counterexample）と再現用 `--seed` 値を報告します。ジェネリック関数や `Arbitrary` を持たない引数型の関数はスキップされ、警告 `W1009`（`contract_test_skipped`）で通知されます。
+- **プロパティテスト自動生成（`tsuzuri test --contracts test`）**: 契約を持つ関数に対して `Arbitrary` インスタンスからランダム入力を生成し、`@requires` を満たす入力について（早期 `return` の返却値を含め）`@ensures` を検証します。違反が見つかると最小化された反例（shrunk counterexample）と再現用 `--seed` 値を報告します。型パラメータを持つジェネリック関数、コンパイル時定数パラメータ `<const ...>` を持つ関数（実行時引数からは定数実引数を自動合成できないため）、および `Arbitrary` を持たない引数型の関数はスキップされ、警告 **`W1009`**（`contract_test_skipped`）で通知されます。
 - **SMT ソルバーによる静的証明（`tsuzuri prove`）**:
   ```sh
   tsuzuri prove [source.tz|directory] [--function NAME]... [--prove-timeout SECONDS] [--json]
@@ -52,14 +52,16 @@ clamp 0 8 20
 
 ## 属性リファレンス一覧
 
-Tsuzuri で使用可能な全 16 属性と、同じく `@` で始まる関連記法の一覧です。
+Tsuzuri で使用可能な全 18 属性と、同じく `@` で始まる関連記法の一覧です。
 
-### 組み込み属性（全 16 種）
+### 組み込み属性（全 18 種）
 
 | 属性 | 配置位置 | 役割と効果 | 主な関連診断 |
 | --- | --- | --- | --- |
 | `@checked` | 式、または対応する文の直前 | 直下の整数 `+`・`-`・`*`・`**`・単項 `-` の桁あふれで `OverflowException` を送出 | `E0002`, `E1026` |
 | `@literal` | `[private] def` の前後 | `const` と等価なコンパイル時定数を `def` 構文で宣言 | `E0002`, `E1026` |
+| `@inline` / `@inline(always)` / `@inline(never)` | トップレベル `def` の前（`private` / `export` / `const` / `pure` より前） | LLVM のインライン展開ヒント（`inlinehint` / `alwaysinline` / `noinline`）を指定 | `E0002` |
+| `@cold` | トップレベル `def` の前（`private` / `export` / `const` / `pure` より前） | 実行頻度の低いコールド経路（`cold`）として分岐予測・コード配置でホット経路から分離 | `E0002` |
 | `@cpu [...]` | トップレベル `def` の前（`private` / `export` より前） | x86_64 / AArch64 の拡張命令セット別に関数の複数版を生成し実行時に自動選択 | `E0002`, `E1005` |
 | `@no_alloc` | トップレベル `def` の前 | ヒープ確保を行わないことを静的に検証（生成コードは不変） | `E1031`, `E1032`, `W1008` |
 | `@no_copy` | トップレベル `def` の前 | 要素数に比例する暗黙のディープコピーを行わないことを静的に検証 | `E1031`, `E1032`, `W1008` |
@@ -81,7 +83,7 @@ Tsuzuri で使用可能な全 16 属性と、同じく `@` で始まる関連記
 | `@requires` / `@ensures` / `@old` | 契約行 | トップレベル関数本体の先頭に置く契約指定（前節参照） |
 | `@'a : Eq` | 型クラス制約行 | `def` シグネチャの次行に深くインデントして書く型パラメータ制約（[型クラスと制約](../types/type-classes.md)） |
 | `/// @deprecated 理由` | ドキュメントタグ | 公開 `def`・`record`・`union` のドキュメントコメント内に記述。依存先パッケージからの参照時に非推奨警告 `W1005` を出力（`@deprecated def` のような属性構文は存在せず `E0002`） |
-| `@inline` 等 | 存在しない属性 | Tsuzuri に `@inline` 属性やユーザー定義デコレータは存在せず、記述すると `E0002` になる（インライン展開は LLVM バックエンドが自動判断する） |
+| `@custom` 等 | 未定義の属性 | ユーザー定義属性や任意名のデコレータは存在せず、組み込み属性以外を記述すると `E0002` になる |
 
 ---
 
@@ -134,6 +136,42 @@ scale_sum [10, 12, 20]
 - 現在のビルドターゲットに該当しない命令セット名（例: macOS Arm64 ビルド時の `"avx2"`）や WebAssembly ターゲットではエラーにならず無視され、基準版のみが使われます。
 - `@cpu` 関数の引数および戻り値（内部フィールドを含む）には ABI 互換性のため 256 ビット SIMD ベクトル型（`i32x8`、`f64x4` など）を含めることはできません（`E1005`）。128 ビットベクトルやスライス参照を使用します。
 
+### @inline・@cold（インライン展開とコールド経路制御）
+
+トップレベル関数の `def` シグネチャの直前（`private`・`export`・`const`・`pure` より前、`@no_alloc` や `@cpu` などの他属性とは任意順序）に、LLVM バックエンドへのコード生成ヒント属性を指定できます。
+
+| 属性 | 対応する LLVM 関数属性 | 動作 |
+| --- | --- | --- |
+| `@inline` | `inlinehint` | コスト閾値を緩和し、呼び出し元へのインライン展開を促す |
+| `@inline(always)` | `alwaysinline` | 非再帰関数の内部本体を強制的にインライン展開する |
+| `@inline(never)` | `noinline` | インライン展開を抑止し、関数呼び出し境界を維持する |
+| `@cold` | `cold` | 実行頻度の低いコールド経路として分岐予測・コード配置でホット経路から分離する（`@inline(never)` 等と併用可） |
+
+- **意味論・トラップ・公開 ABI の完全保持**: これらの属性を付与・変更・削除しても、関数の型、所有権・借用規則、左から右への評価順序、数値演算の意味論、トラップ位置、および `export def` の公開 ABI ラッパーは一切変化しません（`tsuzuri api-diff` でも互換な変更として扱われます）。ジェネリック関数や `<const ...>` 定数パラメータ付き関数では、単相化されたすべての具体化関数へ属性が引き継がれます。
+- **再帰・`@cpu`・ビルドモードとの安全な協調**:
+  - 直接再帰・相互再帰サイクルに含まれる関数に `@inline(always)` を付けた場合、無限展開と `musttail` との競合を防ぐため自動的に `inlinehint` へ降格されます。
+  - `@cpu` マルチバージョニング関数に `@inline(always)` を併用した場合、ディスパッチスタブとベースライン版では `alwaysinline` を維持しつつ、拡張命令セット版（`"avx2"` 等）を `inlinehint` に降格することで未検証 CPU 上への拡張命令漏出を防止します。
+  - `-O0`（および `-Os` / `-Oz`）、未最適化デバッグ出力（`-g`）、および `--backend fast` では強制インライン展開が抑止・透過無視され、デバッグ時のステップ実行やビルド速度を損ないません。
+- **構文・配置検査（`E0002`）**: `@inline` 系属性の重複・矛盾指定（`@inline(always)` と `@inline(never)` の同時指定など）、`@cold` の重複、不正な引数（`@inline(foo)`・`@cold(1)` など）、ならびにトップレベル `def` 以外（`extern`、`@literal def`、`fn` 実装行、型クラス・`instance` 内メソッド、`record`、式位置など）への指定はすべて `E0002` で拒否されます。
+
+```tsuzuri run=42
+@inline(always)
+@no_alloc
+pure def hot_step :: i64 -> i64 = \x -> x * 2 + 2
+
+@cold
+@inline(never)
+pure def cold_fallback :: i64 -> i64 = \_ -> 0
+
+def score :: i64 -> i64 = \x ->
+    @ensures \r -> r >= 0
+    if Bool.unlikely (x < 0) then
+        return cold_fallback x
+    hot_step x
+
+score 20 + score (-5)
+```
+
 ---
 
 ## 静的効果表明（@no_alloc・@no_copy・@no_trap・@terminates）
@@ -162,9 +200,9 @@ rolling_hash [1, 2, 3]
 | `@no_alloc` | `new`、`Array.init`、環境確保を伴うクロージャ生成・部分適用、文字列連結・補間、再帰共用体構築、64 KiB 超のリテラル、暗黙コピー、`tzroutine` 起動、無印 `extern` | 既存バッファへの書き込み、64 KiB 以下でその場読み取りのみのリテラル、スカラー演算 |
 | `@no_copy` | 配列 `[T]` やリスト `[\|T\|]` を含む値の要素数比例の暗黙ディープコピー（`W1006` 相当箇所） | `ref` による借用、`Array.copy` / `List.copy` による**明示的**コピー（ただし `alloc` には該当） |
 | `@no_trap` | 0 または `-1` でないリテラル以外の整数除算、未証明の添字・スライス、非リテラルステップの `for`、`@checked`、`assert`、`Array.get` 等のトラップしうる関数、無印 `extern` | `0 ..< xs.length` や明示的な `if 0 <= i && i < xs.length` 分岐内の配列添字、`if xs.length >= 16 then xs[h & 15]` のように長さの下限に収まるマスク・`ubyte` の添字（[配列](../stdlib/collections/array.md)の境界検査の除去と同じ証明）、`while i <= xs.length - 16` の中の `Simd.load xs i` のように範囲内と証明された [Simd](../stdlib/numeric/simd.md) の読み書き、`while pos >= 0 && pos <= xs.length - 8` の中の `Bytes.load_u64_le pos xs`・`ref xs[pos ..< pos + 8]` のように範囲内と証明された [Bytes](../stdlib/encoding/bytes.md) の読み書きとスライス、配列全体の排他スライスへの変換（`ref mut [T..]` を受け取る関数へ `ref mut xs` を渡す）、`Array.try_item`、`Array.prefetch_read`・`Array.prefetch_write`、網羅された `match` |
-| `@terminates` | `while` ループ、直接・相互再帰、チャネル・ロック・ネットワーク `accept` 等の外部事象待機、無印 `extern` | 整数範囲 `for`、配列・リスト・`Vec`・文字列に対する有界な `for x in`、`IO.writeln` |
+| `@terminates` | `while` / `while let` ループ、利用者定義 `Iterator` の `for ... in`、直接・相互再帰、チャネル・ロック・ネットワーク `accept` 等の外部事象待機、無印 `extern` | 整数範囲 `for`、配列・リスト・`Vec`・文字列に対する有界な `for x in`、早期リターン `return`、`IO.writeln` |
 
-高階関数に効果属性を付けた場合、引数として受け取ったコールバック関数の効果は**呼び出し箇所**で検査されます。そのため、コールバック引数を呼ぶ効果属性付き関数を未適用の関数値としてレコードに格納したり返却したりすると、呼び出し側を追跡できなくなるため `E1031`（`effect_unknown_callee`）で拒否されます。また、一度も実体化されないジェネリック関数や `const def` に付けた場合は `W1008` で通知されます。
+なお、語彙的早期リターン `return` 自体は `alloc`・`copy`・`trap`・`diverge` のいずれの効果も追加せず、確保を行わない `Iterator.next` とループ本体による `for ... in` は `@no_alloc` を通過します。高階関数に効果属性を付けた場合、引数として受け取ったコールバック関数の効果は**呼び出し箇所**で検査されます。そのため、コールバック引数を呼ぶ効果属性付き関数を未適用の関数値としてレコードに格納したり返却したりすると、呼び出し側を追跡できなくなるため `E1031`（`effect_unknown_callee`）で拒否されます。また、一度も実体化されないジェネリック関数や `const def` に付けた場合は `W1008` で通知されます。
 
 ---
 
