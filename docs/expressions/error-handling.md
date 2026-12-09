@@ -4,7 +4,7 @@ Tsuzuri はあらゆる失敗を単一の例外機構に押し込めるのでは
 
 ## 要点
 
-- 入力検証エラーや I/O 失敗など、呼び出し元が回復しうる失敗はすべて **`Maybe<'a>`** または **`Result<'a, 'e>`** の戻り値として表し、コンピュテーション式の `let!` で短絡伝播します（Rust の `?` 演算子は存在せず、`?` は型付きホール `E1030` です）。
+- 入力検証エラーや I/O 失敗など、呼び出し元が回復しうる失敗はすべて **`Maybe<'a>`** または **`Result<'a, 'e>`** の戻り値として表し、発散ガード束縛 [`let ... else`](./bindings-and-values.md#発散ガード束縛let--else) での早期 `return` / `break` 脱出またはコンピュテーション式の `let!` で短絡伝播します（Rust の `?` 演算子は存在せず、`?` は型付きホール `E1030` です）。
 - Tsuzuri には任意の例外を送出する `raise` / `throw` 構文や関数呼び出しをまたぐスタックアンワインドはありません。構造化例外 `Exception` を送出するのは同一関数内の **`@checked` 整数算術のみ**であり、`try ... with ... finally` 式がそれを受け取って `Result` 値へ変換します。
 - ゼロ除算、境界外アクセス、`assert` や `@requires` / `@ensures` の違反、`unreachable ()` は**言語トラップ**であり、`try` では捕捉できません。
 - `try` はホストの例外（C++ や Objective-C の例外）も受け取りません。macOS の Objective-C 例外は、戻り値型を `Result<R, ObjC.Exception>` と宣言した呼び出しの地点でだけ値になります（[Objective-C 例外の境界](../compiler/objective-c.md#objective-c-例外の境界resultr-objcexception)）。これも関数の境界を越えず、Tsuzuri のフレームはアンワインドされません。
