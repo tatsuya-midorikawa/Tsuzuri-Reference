@@ -7,8 +7,8 @@
 ## 要点
 
 - `Rc<'a>` と `Arc<'a>` は非 `Copy` の所有型であり、代入や値渡しはムーブとなる（ムーブ後の使用は `E1012`）。所有者を増やす操作は `Rc.share` / `Arc.share` に統一されている。
-- 格納された値へは `Rc.get` / `Arc.get` による共有借用 `ref 'a` でのみアクセスできる。共有中の状態を変更する場合は `Arc<Atomic<T>>` や `Arc<Mutex<T>>` のように内部可変性を持つ同期型を組み合わせる。
-- 弱参照 `Rc.Weak<'a>` / `Arc.Weak<'a>` は値の生存期間を延ばさない。`Rc.upgrade` / `Arc.upgrade` により、値が生存していれば `Maybe.Some` で強参照を再取得し、解放済みであれば `Maybe.None` を得る。
+- フィールド参照（`node.id`）、`.length`、読み取り添字（`arr[i]`）、共有スライス（`ref arr[a..b]`）では、参照カウントを増減せずヒープ確保も伴わずに中身が**自動参照外し**される（明示的に参照値 `ref 'a` を取り出す場合は `Rc.get` / `Arc.get` を使用する）。共有中の状態を変更する場合は `Arc<Atomic<T>>` や `Arc<Mutex<T>>` のように内部可変性を持つ同期型を組み合わせる。
+- 弱参照 `Rc.Weak<'a>` / `Arc.Weak<'a>` は値の生存期間を延ばさない。`Rc.upgrade` / `Arc.upgrade` により、値が生存していれば `Maybe.Some` で強参照を再取得し、解放済みであれば `Maybe.None` を得る。また `Rc.new_cyclic` / `Arc.new_cyclic` により、構築時点で自身の `Weak` を保持するノードを 1 回のヒープ確保で初期化できる。
 - `Rc<'a>` は `Send` も `Capture` も満たさないため、他の `tzroutine` への移動（`E1013`）や関数値への捕捉（`E1005`）はできない。`Arc<'a>` は `'a` が `Send` かつ `Sync` のときに `Send` となり、`'a` が `Sync` のときに関数値へ捕捉できる。
 - `Rc` / `Arc` 単体では共有後の書き換えができないため参照循環を作れない。`Arc` と `Mutex` 等を組み合わせる場合は親子の一方を `Arc.Weak` にするか、世代付きハンドルで管理する [Arena](./arena.md) を選択する。
 - 再帰型を含む深い連結構造の解放は反復的なワークリストで処理されるため、100 万要素規模のチェーンでもコールスタックを消費しない。
@@ -88,6 +88,24 @@ let expired =
 $"alive={alive} weak={weak_n} expired={expired}"
 ```
 
+### 自己・相互弱参照の単一構築（`new_cyclic`）
+
+`Rc.new_cyclic`（および `Arc.new_cyclic`）は、強参照カウントが `0` の状態で先行発行した `Weak` を初期化クロージャへ渡し、返却された値を格納してから強参照カウントを `1` にして公開します。構築中のクロージャ内で `upgrade` を呼んだ場合は必ず `Maybe.None` が返るため、未初期化メモリが参照されることはありません。
+
+```tsuzuri run=self_ok%3Dtrue%20val%3D77
+record SelfNode {
+    value: i64,
+    me: Rc.Weak<SelfNode>,
+}
+
+let node = Rc.new_cyclic (\weak -> SelfNode { value: 77, me: weak })
+let same =
+    match Rc.upgrade node.me with
+    | Maybe.Some strong -> Rc.ptr_eq node strong
+    | Maybe.None -> false
+$"self_ok={same} val={node.value}"
+```
+
 ## `Arc` による並行タスク間の状態共有
 
 `Arc<'a>` は `Rc<'a>` と同一の関数群を備え、参照カウントの増減をアトミックに行います。大きな読み取り専用配列を複製せずに複数の `tzroutine` へ配布する場面や、`Arc<Atomic<T>>`・`Arc<Mutex<T>>` で共有状態を保護する場面で使用します。
@@ -154,7 +172,7 @@ let moved = original
 
 `Rc` や `Arc` 単体では格納値を後から書き換えられないため、構築時に循環参照が生じることはありません。ただし `Arc` の内部に `Mutex` や `RwMutex` を配置すると、後から相互参照を書き込んで強参照のサイクルを作ることができます。Tsuzuri にはサイクルコレクタがないため、強参照が循環したブロックは解放されません。
 
-双方向リンクを持つ木構造などで親への逆参照が必要な場合は、親から子へは強参照（`Rc` / `Arc`）、子から親へは弱参照（`Rc.Weak` / `Arc.Weak`）とすることで所有の向きを一方向に保ちます。
+双方向リンクを持つ木構造などで親への逆参照が必要な場合は、親から子へは強参照（`Rc` / `Arc`）、子から親へは弱参照（`Rc.Weak` / `Arc.Weak`）とすることで所有の向きを一方向に保ちます。自動参照外し、`let ... else`、およびオプショナル射影 `?.` を組み合わせることで簡潔に走査できます。
 
 ```tsuzuri run=before%3D10%20after%3D-1
 record TreeNode {
@@ -165,23 +183,16 @@ record TreeNode {
 
 def parent_id :: ref Arc<TreeNode> -> i64
 fn parent_id node =
-    match (Arc.get node).parent with
-    | Maybe.Some weak ->
-        match Arc.upgrade weak with
-        | Maybe.Some p -> (Arc.get (ref p)).id
-        | Maybe.None -> -1
-    | Maybe.None -> 0
+    let Maybe.Some weak = node.parent else return 0
+    Maybe.default_value (-1) ((Arc.upgrade weak)?.id)
 
 let root = Arc.new (TreeNode { id: 10, parent: Maybe.None, children: Mutex.create (Vec.empty()) })
-let leaf = Arc.new (TreeNode { id: 20, parent: Maybe.Some (Arc.downgrade (ref root)), children: Mutex.create (Vec.empty()) })
-let leaf_ref = ref leaf
-Mutex.with_lock (ref (Arc.get (ref root)).children) (\kids -> {
-    let prev = Vec.empty();
-    deref kids = Vec.push_owned (Arc.share leaf_ref) prev
-})
-let before = parent_id (ref leaf)
+let leaf = Arc.new (TreeNode { id: 20, parent: Maybe.Some (Arc.downgrade root), children: Mutex.create (Vec.empty()) })
+let leaf_copy = Arc.share leaf
+Mutex.with_lock root.children (\kids -> Vec.push leaf_copy kids)
+let before = parent_id leaf
 Owned.drop root
-$"before={before} after={parent_id (ref leaf)}"
+$"before={before} after={parent_id leaf}"
 ```
 
 任意の有向グラフや双方向連結リストのように、親子の上下関係が定まらない構造やノードの追加・削除が頻繁に発生する構造では、`Arc` + `Mutex` よりも世代付きハンドルを用いる [Arena](./arena.md) が適しています。
@@ -199,13 +210,14 @@ $"before={before} after={parent_id (ref leaf)}"
 
 ## API リファレンス
 
-以下の表は `Rc` モジュールの全公開関数です。`Arc` モジュールにも、`Rc` を `Arc`（`Rc.Weak` を `Arc.Weak`）に置き換えた同一シグネチャの 9 関数が提供されています。
+以下の表は `Rc` モジュールの全公開関数です。`Arc` モジュールにも、`Rc` を `Arc`（`Rc.Weak` を `Arc.Weak`）に置き換えた同一シグネチャの 10 関数が提供されています。
 
 ### 生成・複製・参照取得
 
 | 関数 | 型シグネチャ | 説明 |
 | --- | --- | --- |
 | `Rc.new` / `Arc.new` | `'a -> Rc<'a>` / `'a -> Arc<'a>` | 所有値を新しい参照カウントブロックへ格納して返す |
+| `Rc.new_cyclic` / `Arc.new_cyclic` | `(Rc.Weak<'a> -> 'a) -> Rc<'a>` / `(Arc.Weak<'a> -> 'a) -> Arc<'a>` | 先行発行した弱参照を初期化関数へ渡し、循環弱参照を含むブロックを 1 回の確保で構築する |
 | `Rc.share` / `Arc.share` | `ref Rc<'a> -> Rc<'a>` / `ref Arc<'a> -> Arc<'a>` | 強参照カウントを 1 増やし、同じブロックを指す新しい所有ハンドルを返す |
 | `Rc.get` / `Arc.get` | `ref Rc<'a> -> ref 'a` / `ref Arc<'a> -> ref 'a` | 格納されている値への共有借用を返す |
 | `Rc.try_unwrap` / `Arc.try_unwrap` | `Rc<'a> -> Result<'a, Rc<'a>>` / `Arc<'a> -> Result<'a, Arc<'a>>` | 強参照カウントが `1` なら所有値を `Ok` で取り出し、他にあれば元のハンドルを `Error` で返す |
