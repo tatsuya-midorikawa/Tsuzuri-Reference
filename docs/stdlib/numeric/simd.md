@@ -9,11 +9,12 @@
 - レーン比較（`Simd.eq`, `Simd.lt` 等）は単一の `bool` ではなく対応幅のマスク型を返し、`Simd.select` による分岐なし選択や `Simd.all` / `Simd.any` による集約と組み合わせます。
 - `Simd.to_bitmask` はマスクのレーン `i` を第 `i` ビットに対応させた `i32u` を返します。`Int.trailing_zeros` と組み合わせると、最初に一致したレーンの位置をスカラーの残りループなしで求められます。
 - `Simd.sum_lanes` はベクトル幅によらず必ずレーン `0` から昇順（`((v0 + v1) + v2) + ...`）に加算するため、浮動小数点でも丸め順序が変化しません。整数ベクトルの加算はレーンのビット幅で折り返すので、どの順序で加算しても結果は同一です（ネイティブではレーン数 8 以上の整数ベクトルの和が 1 回の水平加算命令になります。[整数ベクトルの水平和](#整数ベクトルの水平和)）。
+- 整数ベクトル型（`SimdInt<'a>`）向けにレーン単位の飽和加減算（`saturating_add` / `saturating_sub`）・最小最大（`min` / `max`）と水平最小最大縮約（`reduce_min` / `reduce_max`）を、また並列バイトテーブル引き向けに決定論的なゼロ化規則を持つ 16B / 256 ビット 2×16B シャッフル（`swizzle` / `swizzle_lanes16`）および 128 ビット連結シフト（`alignr`）を備えています。
 - 関数属性 `@cpu ["avx2"]` 等と併用することで、単一バイナリ内で実行時の CPU 機能に応じた命令セットのマルチバージョニング（multiversioning）を行えます。
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)において、`Simd` はハードウェア数値プリミティブの免除カテゴリに属し、LLVM の組込ベクトル操作と対応する順序（`Simd.load array offset`、`Simd.store mut_slice offset vec`、`Simd.extract vec index`、`Simd.replace vec index scalar`、`Simd.select mask on_true on_false`）を取ります。
+[標準ライブラリの設計規約](../conventions.md)において、`Simd` はハードウェア数値プリミティブの免除カテゴリに属し、LLVM の組込ベクトル操作と対応する順序（`Simd.load array offset`、`Simd.store mut_slice offset vec`、`Simd.extract vec index`、`Simd.replace vec index scalar`、`Simd.select mask on_true on_false`、`Simd.swizzle table indices`、`Simd.swizzle_lanes16 table indices`、`Simd.alignr prev curr offset`）を取ります。
 
 ## ベクトル型とマスク型一覧
 
@@ -40,9 +41,9 @@
 
 ベクトル型には `Eq` / `Ord` インスタンスは定義されません（`v1 == v2` はコンパイルエラー）。レーン比較には `Simd.eq` 等を使用します。
 
-## 組み込み関数一覧（全 21 関数）
+## 組み込み関数一覧（全 30 関数）
 
-`Simd.splat` や `Simd.load` のように入力引数だけでは 128 ビット版か 256 ビット版かが定まらない関数は、`let v: i32x4 = Simd.load (ref xs) 0` のように呼び出し側で具体型を確定させます。
+`Simd.splat` や `Simd.load` のように入力引数だけでは 128 ビット版か 256 ビット版かが定まらない関数は、`let v: i32x4 = Simd.load (ref xs) 0` のように呼び出し側で具体型を確定させます。また、整数ベクトル専用のマーカー型クラス **`SimdInt<'a>`**（128 ビットおよび 256 ビットの符号付き `i8x16`〜`i64x4`・符号なし `i8ux16`〜`i64ux4` の全 16 型）および 128 ビット数値ベクトル専用の **`SimdNumeric128<'a>`**（`i8x16`〜`i64ux2`・`f16x8`・`f32x4`・`f64x2` の全 11 型）によって対象型が静的に制約されます。
 
 ### 構築・レーン操作・メモリアクセス（10 関数）
 
@@ -70,6 +71,22 @@
 | `Simd.any` | `'mask -> bool` | 少なくとも 1 レーンが真のとき `true` |
 | `Simd.to_bitmask` | `SimdMask<'mask> => 'mask -> i32u` | レーン `i` が真なら第 `i` ビットが 1。レーン数（2・4・8・16・32）以上の上位ビットは常に 0 |
 | `Simd.sum_lanes` | `'v -> 'lane` | レーン `0` から末尾レーンまで左結合で順に加算したスカラー値（整数はレーンのビット幅で折り返す） |
+
+### 整数飽和算術・最小最大・連結シフト・バイトシャッフル（9 関数）
+
+以下の 9 関数はいずれもアロケーション・コピー・トラップ・非停止を一切伴わず、`pure`・`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` の関数から呼び出せます。
+
+| 関数 | シグネチャ | 制約・コンパイル時検査 | 説明 |
+| --- | --- | --- | --- |
+| `Simd.saturating_add` | `SimdInt<'a> => 'a -> 'a -> 'a` | 整数ベクトル以外で `E1005` | レーンの符号性に従い最小値・最大値で飽和する加算 |
+| `Simd.saturating_sub` | `SimdInt<'a> => 'a -> 'a -> 'a` | 整数ベクトル以外で `E1005` | レーンの符号性に従い最小値・最大値で飽和する減算 |
+| `Simd.min` | `SimdInt<'a> => 'a -> 'a -> 'a` | 浮動小数点ベクトルは `E1005` | レーンごとの最小値（NaN・`-0.0` 差異のある浮動小数点は対象外） |
+| `Simd.max` | `SimdInt<'a> => 'a -> 'a -> 'a` | 浮動小数点ベクトルは `E1005` | レーンごとの最大値 |
+| `Simd.reduce_min` | `SimdInt<'a> => 'a -> Lane<'a>` | 浮動小数点ベクトルは `E1005` | 全レーンの最小値を水平縮約してスカラーレーン型で返す |
+| `Simd.reduce_max` | `SimdInt<'a> => 'a -> Lane<'a>` | 浮動小数点ベクトルは `E1005` | 全レーンの最大値を水平縮約してスカラーレーン型で返す |
+| `Simd.swizzle` | `i8ux16 -> i8ux16 -> i8ux16` | なし | `Simd.swizzle table indices`：`0..16` は `table[idx]`、`16..=255` は全ターゲット共通で `0i8u` を返す |
+| `Simd.swizzle_lanes16` | `i8ux32 -> i8ux32 -> i8ux32` | なし | 上下 16B の独立レーン（`base = (i / 16) * 16`）ごとに並列テーブル参照（`16..=255` は `0i8u`） |
+| `Simd.alignr` | `SimdNumeric128<'a> => 'a -> 'a -> i64 -> 'a` | 非定数・範囲外 `offset`、部分適用、関数値化は `E1005` | `Simd.alignr prev curr offset`：連結列 `[prev, curr]` から定数レーン位置 `0 <= offset <= L` 起点の連続 `L` レーンを返す |
 
 ```tsuzuri run=sum4%3D14%20picked%3D%5B10%2C%202%2C%2030%2C%204%5D%20stored%3D111
 let src = [1i32, 2i32, 3i32, 4i32]
@@ -107,6 +124,31 @@ $"first={first} count={count} either={either} none={none}"
 ```
 
 `Simd.any (Simd.eq v cr) || Simd.any (Simd.eq v lf)` は `||` の短絡評価のために分岐が残ります。1 回の判定にまとめたいときは、上の例のようにマスクのビット演算（`|||`・`&&&`・`~~~`）で合成してから `Simd.any`・`Simd.to_bitmask` を呼びます。
+
+`Simd.swizzle` と `Simd.swizzle_lanes16` は、UTF-8 検証・JSON 文字分類・Base64 変換などの並列ルックアップテーブル処理で使用します。x86 の素の `pshufb`（最上位ビットのみでゼロ化）とは異なり、`16..=255` のすべての範囲外インデックスが決定論的に `0i8u` へゼロ化されるため、全ネイティブターゲットおよび WebAssembly でビット単位まで同一の結果が得られます。
+
+```tsuzuri run=sat%3D255%2C0%20rmin%3D-7%20rmax%3D40%20swz%3D130%2C0%20lanes%3D10%2C210%2C0%20aln%3D40%2C100
+let u_a: i8ux16 = Simd.splat 250ubyte
+let u_b: i8ux16 = Simd.splat 20ubyte
+let sat_hi = Simd.extract (Simd.saturating_add u_a u_b) 0
+let sat_lo = Simd.extract (Simd.saturating_sub u_b u_a) 0
+
+let v1: i32x4 = Simd.of_lanes4 (-7i32) 15i32 40i32 3i32
+let v2: i32x4 = Simd.of_lanes4 2i32 (-3i32) 25i32 12i32
+let rmin = Simd.reduce_min (Simd.min v1 v2)
+let rmax = Simd.reduce_max (Simd.max v1 v2)
+let shifted = Simd.alignr v1 (Simd.of_lanes4 100i32 200i32 300i32 400i32) 2
+
+let tbl_arr = Array.init 16 (\i -> (100 + i * 10) as ubyte)
+let idx_arr = Array.init 16 (\i -> if i == 0 then 3ubyte else 20ubyte)
+let swz = Simd.swizzle (Simd.load (ref tbl_arr) 0) (Simd.load (ref idx_arr) 0)
+
+let tbl32_arr = Array.init 32 (\i -> if i < 16 then (10 + i) as ubyte else (200 + (i - 16) * 10) as ubyte)
+let idx32_arr = Array.init 32 (\i -> if i == 0 then 0ubyte else (if i == 16 then 1ubyte else 16ubyte))
+let swz32 = Simd.swizzle_lanes16 (Simd.load (ref tbl32_arr) 0) (Simd.load (ref idx32_arr) 0)
+
+$"sat={sat_hi},{sat_lo} rmin={rmin} rmax={rmax} swz={Simd.extract swz 0},{Simd.extract swz 1} lanes={Simd.extract swz32 0},{Simd.extract swz32 16},{Simd.extract swz32 17} aln={Simd.extract shifted 0},{Simd.extract shifted 2}"
+```
 
 ## load・store の境界検査の除去
 
@@ -170,6 +212,7 @@ $"bytes={Simd.sum_lanes bytes} mixed={Simd.sum_lanes mixed} wide={Simd.sum_lanes
 - **`@cpu` による実行時ディスパッチ**: 関数宣言に `@cpu ["avx2"]` などの属性を付与すると、移植可能なベースライン版に加えて指定命令セット向けの特殊化コードが同一バイナリ内に生成され、実行時の CPU 機能検出によって自動選択されます（受理される機能名は x86-64 の `"sse4.2"`, `"avx2"`, `"avx512"` および AArch64 Linux の `"sve"`, `"sve2"`。x86-64 の `"avx2"`・`"avx512"` 版は実行時 CPUID で FMA3 も併せて検査し、`Math.fma` をハードウェア命令へ展開します。なお、引数または戻り値のシグネチャ自体に 256 ビットベクトル型が現れる関数には `@cpu` を付与できず `E1005` となるため、配列スライスを引数に取るカーネル関数へ `@cpu` を付与します）。詳細は[契約と属性](../../expressions/contracts-and-attributes.md)を参照してください。
 - **WebAssembly**: 既定の `wasm32` 出力ではスカラー命令列へ展開され、`--wasm-feature simd128` を明示したビルドでのみ WebAssembly `v128` 命令が出力されます（`relaxed-simd` は使用しません）。
 - **マスクの縮約とビットマスク**: `Simd.all`・`Simd.any` は LLVM のベクトル縮約（`@llvm.vector.reduce.and`・`@llvm.vector.reduce.or`）1 回へ展開され、AArch64 では水平縮約命令、x86-64 では `pmovmskb` と比較、`simd128` の WebAssembly では `v128.any_true` などになります。`Simd.to_bitmask` は `bitcast <L x i1> to iL` へ展開され、x86-64 では `pmovmskb`・`movmskps` など、`simd128` の WebAssembly では `i8x16.bitmask` など、AArch64 では定数の重みとの `and` と `addp`／`addv` による数命令、`simd128` のない WebAssembly ではレーンごとのスカラー比較とシフトになります（`simd128` の `mask8x32` は、LLVM の WebAssembly バックエンドが 2 つの半分を逆順に結合する不具合を避けるため、半分ずつ `i8x16.bitmask` で求めて結合します）。
+- **整数飽和・最小最大・シャッフル・連結シフトの命令選択**: `saturating_add` / `saturating_sub` は `@llvm.{s,u}{add,sub}.sat`、`min` / `max` は `@llvm.{s,u}{min,max}`、`reduce_min` / `reduce_max` は `@llvm.vector.reduce.{s,u}{min,max}` へ単一展開されます。`Simd.swizzle` は AArch64 で NEON `tbl.16b` 1 命令、WebAssembly `simd128` で `i8x16.swizzle` 1 命令、x86-64 の `@cpu ["sse4.2" | "avx2" | "avx512"]` 版および `--cpu native`（SSSE3 対応機）で飽和加算 `@llvm.uadd.sat(indices, 112)` + `pshufb` の 2 命令へローワリングされます。`Simd.swizzle_lanes16` は x86-64 AVX2/AVX-512 版で `vpaddusb ymm` + `vpshufb ymm` の 2 命令、AArch64 と WebAssembly `simd128` で上下 16B ごとの `tbl.16b` / `i8x16.swizzle` × 2 命令になります。`Simd.alignr` は連続マスクの `shufflevector` 1 命令へ展開され、AArch64 `ext`、x86 `palignr` / `vpalignr`、WebAssembly `i8x16.shuffle` が選択されます。
 
 ## 関連項目
 

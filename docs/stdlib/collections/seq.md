@@ -1,6 +1,8 @@
 # Seq
 
-`Seq<'a>` は、要求された要素だけをオンデマンドで順次計算する同期的・**1回消費型（single-use）**の遅延シーケンス型です。中間配列をヒープに一括確保したくない変換パイプライン、上限が動的に決まるストリーム処理、および各標準コレクションに対する借用イテレータの共通表現として使用します。
+`Seq<'a>` は、要求された要素だけをオンデマンドで順次計算する同期的・**1回消費型（single-use）**の遅延シーケンス型です。生産者ごとの具体型を単一の型 `Seq<'a>` へ型消去できるため、条件分岐で異なる遅延ストリームを返す関数、上限が動的に決まる無限列、および各標準コレクションに対する借用イテレータの共通表現として使用します（`Seq` は常時利用可能な予約標準モジュール `std/Seq.tz` であり、同名のユーザーモジュールは `E1011` となります）。
+
+一方、ヒープクロージャのアロケーションを一切行わずスタック上の状態を単相化（モノモーフィゼーション）でインプレース更新したい場合は、組み込みプロトコル `Iterator<Self, Item>` と [`Iter`](./iter.md) モジュールを使用します。
 
 ## 要点
 
@@ -9,8 +11,9 @@
 - `Seq.map` と `Seq.filter` は計算を即座に実行せず、終端操作（`for ... in`、`Seq.next`、`Seq.to_array`）が呼ばれた時点で1要素ずつ評価を進めます。
 - `for ... in` ループの途中で `break` して脱出した場合でも、未消費の先頭要素およびクロージャ環境が保持するリソースはデストラクタによって安全に解放されます。
 - `Map`・`Set`・`HashMap`・`HashSet`・`Vec` の `iter`、および `Array.to_seqr`・`List.to_seqr` はすべて要素への共有参照を列挙する `Seq` を返します。
+- ゼロアロケーションかつインプレース状態更新で高速に走査・変換したいホットパスや文字列・バイト列分割には、スタック値イテレータの [`Iter`](./iter.md) が適しています。
 
-## 生成とステップ進行
+## 基本的な使い方
 
 ### 単一要素・空・遅延ステップからの生成
 
@@ -36,9 +39,9 @@ $"single={first} powers={powers}"
 
 コンパイラ組み込み関数 `Seq.next` は現在の `Seq<'a>` を所有権ごと消費し、`(残りの Seq<'a> * Maybe<'a>)` のタプルを返します。終端に到達すると第2要素が `Maybe.None` になります。
 
-## 引数の順序と遅延パイプライン
+## 引数の順序
 
-`Seq` を受け取る変換関数（`Seq.map`、`Seq.filter`、`Seq.to_array`）はすべて対象の `Seq` を**最後の引数**にとります（[標準ライブラリの設計規約と引数の順序](../conventions.md)）。`Seq.unfold` は状態遷移関数を第1引数、初期状態を第2引数にとります。
+[引数の順序](../conventions.md)の原則に従い、`Seq` を受け取る操作関数（`Seq.next`・`Seq.map`・`Seq.filter`・`Seq.to_array`）はすべて対象の `Seq<'a>` を**最後の引数**にとります。生成関数の `Seq.unfold` は状態遷移コールバックを第1引数、初期状態を第2引数にとります（`Seq.empty()` は0引数、`Seq.once`・`Seq.defer` は1引数関数です）。
 
 ```tsuzuri run=result%3D%5B0%2C%206%2C%2012%2C%2018%5D%20sum%3D36
 let result =
@@ -93,6 +96,40 @@ for w in Array.to_seqr words do
 $"total_len={total_len}"
 ```
 
+## `Seq` と `Iter`（`Iterator`）の使い分け
+
+Tsuzuri にはクロージャベースの `Seq<'a>` と、スタック値プロトコル `Iterator<Self, Item>` に基づく [`Iter`](./iter.md) の 2 種類の遅延反復機構があります。用途に応じて次のように選択します。
+
+| 観点 | `Iterator<Self, Item>` / [`Iter`](./iter.md) | `Seq<'a>` |
+| --- | --- | --- |
+| 状態の配置とアロケーション | スタック上の具体レコード（**ヒープアロケーション 0 回**、`@no_alloc` 対応） | `Seq.defer` による遅延クロージャ環境をステップごとにヒープ確保 |
+| 進行プロトコルとディスパッチ | `Iterator.next :: ref mut Self -> Maybe<Item>` をインプレース更新し、具体型へ単相化（間接呼び出しなし） | `Seq.next :: own Seq<'a> -> (Seq<'a> * Maybe<'a>)` で所有権を移動し、クロージャを間接呼び出し |
+| 型の統一（型消去） | アダプタごとに具体型（`Take`・`MapIter`・`Filter` 等）が異なり、`dyn Iterator` は不可（`E1028`） | 生産者の種類やアダプタ段数にかかわらず単一の型 `Seq<'a>` に統一される |
+| 部分消費後の再開 | `for x in ref mut iter` で `break` 後も元の変数から残りを読み進められる | `for x in seq` は所有権を消費（ステップ単位の保持には手動の `Seq.next` ループを使用） |
+| 主な適所 | ホットループ、短文の文字列・バイト列分割（`Iter.lines_bytes` 等）、正規表現の順次検索（`Regex.find_*_iter`）、豊富なアダプタ合成 | 分岐ごとに異なる生産者を同じ `Seq<'a>` 型で返す API、`Map.iter` / `HashMap.iter` 等の標準コレクション走査、再帰的な遅延列定義 |
+
+```tsuzuri run=erased=[10,%2020]%20in_place=20
+// 条件分岐で異なるパイプラインを単一の戻り値型 Seq<i64> に型消去する例（Seq が適する）
+def choose_seq :: own bool -> Seq<i64>
+fn choose_seq non_empty =
+    if non_empty then
+        Seq.unfold (\n -> if n <= 2 then Maybe.Some (n, n + 1) else Maybe.None) 1
+        |> Seq.map (\x -> x * 10)
+    else
+        Seq.empty()
+
+// スタック上で静的な @no_alloc のままインプレース集計する例（Iter が適する）
+@no_alloc
+def sum_even_squares :: own i64 -> i64
+fn sum_even_squares limit =
+    let mut total = 0
+    for n in Iter.step_by 2 (Iter.range 2 limit) do
+        total += n * n
+    total
+
+$"erased={Seq.to_array (choose_seq true)} in_place={sum_even_squares 5}"
+```
+
 ## 公開関数一覧（全7公開関数 + 1組み込み関数）
 
 `std/Seq.tz` の7公開関数およびコンパイラ組み込み関数 `Seq.next` の仕様は次のとおりです。
@@ -111,6 +148,7 @@ $"total_len={total_len}"
 ## 関連項目
 
 - [標準ライブラリの設計規約と引数の順序](../conventions.md)
+- [Iter](./iter.md)
 - [Array](./array.md)
 - [Vec](./vec.md)
 - [List](./list.md)

@@ -1,16 +1,17 @@
 # Bytes
 
-`Bytes` は、バイト列 `[ubyte]` の任意の位置にある 2・4・8 バイトの符号なし整数をリトルエンディアン（`_le`）またはビッグエンディアン（`_be`）のバイト順で読み書きし、同じ整数を `Vec<ubyte>` の末尾へ追記し、バイト列から 1〜3 種類のバイトや部分列を検索し、さらにバイトスライス上でヒープ確保なしに ASCII 10 進・16 進整数のパース・桁数取得・直接書出しやゼロコピーの分割・プレフィックス／サフィックス判定と除去・ASCII 空白トリム・SIMD 大文字小文字非依存 ASCII 比較を行う予約モジュールです。ワード読み書き（D18）・追記（C16）・検索（D25）はコンパイラ組み込みとして、ASCII 整数パース・フォーマット（D20）およびゼロコピー部分スライス操作・ASCII 比較（D30）はオプトイン標準モジュール `std/Bytes.tz` として提供されます。
+`Bytes` は、バイト列 `[ubyte]` の任意の位置にある 2・4・8 バイトの符号なし整数をリトルエンディアン（`_le`）またはビッグエンディアン（`_be`）のバイト順で読み書きし、同じ整数を `Vec<ubyte>` の末尾へ追記し、LZ77 伸長向けの短距離周期重複コピーを行い、バイト列から 1〜3 種類のバイトや部分列を検索し、さらにバイトスライス上でヒープ確保なしに ASCII 10 進・16 進整数のパース・桁数取得・直接書出しやゼロコピーの分割・プレフィックス／サフィックス判定と除去・ASCII 空白トリム・SIMD 大文字小文字非依存 ASCII 比較を行う予約モジュールです。ワード読み書き（D18）・追記（C16）・周期重複コピー（D24）・検索（D25）はコンパイラ組み込みとして、ASCII 整数パース・フォーマット（D20）およびゼロコピー部分スライス操作・ASCII 比較（D30）はオプトイン標準モジュール `std/Bytes.tz` として提供されます。
 
-圧縮・暗号・ハッシュ・バイナリ形式・RESP・HTTP・JSON・CSV などのワイヤプロトコル処理では、バイト列と整数の相互変換、区切りや行末（`\r\n`）の探索、ヘッダ名の大文字小文字非依存比較、空白トリム、ASCII 数値ヘッダの解析・書出しが頻繁に現れます。`Bytes` の関数は、UTF-16 `string` 経由のヒープ確保や、バイトごとのシフトと論理和・ベクトル走査・オーバーフロー安全な桁処理を手で書く代わりに、1 回の呼び出しで高速かつ安全に処理します（検索は C の `memchr`・`memrchr`・`memmem` に相当します）。
+圧縮・暗号・ハッシュ・バイナリ形式・RESP・HTTP・JSON・CSV などのワイヤプロトコル処理では、バイト列と整数の相互変換、LZ77 履歴の周期反復展開、区切りや行末（`\r\n`）の探索、ヘッダ名の大文字小文字非依存比較、空白トリム、ASCII 数値ヘッダの解析・書出しが頻繁に現れます。`Bytes` の関数は、UTF-16 `string` 経由のヒープ確保や、バイトごとのシフトと論理和・ベクトル走査・オーバーフロー安全な桁処理を手で書く代わりに、1 回の呼び出しで高速かつ安全に処理します（検索は C の `memchr`・`memrchr`・`memmem` に相当します）。
 
 ## 要点
 
-- 読み取り 6 関数（`load_u16_le` 〜 `load_u64_be`）、書き込み 6 関数（`store_u16_le` 〜 `store_u64_be`）、`Vec<ubyte>` の末尾への追記 6 関数（`push_u16_le` 〜 `push_u64_be`）、検索 7 関数（`find_byte`・`find_byte_from`・`find_byte2`・`find_byte3`・`rfind_byte`・`find_slice`・`rfind_slice`）、ゼロ確保 ASCII 整数変換 13 関数（`parse_*_ascii` 3 関数・`read_*_ascii` 3 関数・`ascii_digits_*` / `ascii_hex_digits_u64` 3 関数・`write_*_ascii` 4 関数）、およびゼロコピー部分スライス操作・SIMD ASCII 比較 12 関数（`split_once_byte`・`rsplit_once_byte`・`split_once`・`starts_with`・`ends_with`・`strip_prefix`・`strip_suffix`・`trim_ascii_start`・`trim_ascii_end`・`trim_ascii`・`eq_ignore_ascii_case`・`starts_with_ignore_ascii_case`）の**計 50 関数**です。ワード読み書きと追記の値は同じ幅の符号なし整数（`i16u`・`i32u`・`i64u`）です。
+- 読み取り 6 関数（`load_u16_le` 〜 `load_u64_be`）、書き込み 6 関数（`store_u16_le` 〜 `store_u64_be`）、`Vec<ubyte>` の末尾への追記 6 関数（`push_u16_le` 〜 `push_u64_be`）、LZ77 周期重複コピー 2 関数（`copy_within_repeat`・`extend_repeat_within`）、検索 7 関数（`find_byte`・`find_byte_from`・`find_byte2`・`find_byte3`・`rfind_byte`・`find_slice`・`rfind_slice`）、ゼロ確保 ASCII 整数変換 13 関数（`parse_*_ascii` 3 関数・`read_*_ascii` 3 関数・`ascii_digits_*` / `ascii_hex_digits_u64` 3 関数・`write_*_ascii` 4 関数）、およびゼロコピー部分スライス操作・SIMD ASCII 比較 12 関数（`split_once_byte`・`rsplit_once_byte`・`split_once`・`starts_with`・`ends_with`・`strip_prefix`・`strip_suffix`・`trim_ascii_start`・`trim_ascii_end`・`trim_ascii`・`eq_ignore_ascii_case`・`starts_with_ignore_ascii_case`）の**計 52 関数**です。ワード読み書きと追記の値は同じ幅の符号なし整数（`i16u`・`i32u`・`i64u`）です。
 - ワード位置に整列の要求はなく、奇数の位置も読み書きできます。
 - ワード読み書きは、すべての引数を評価した後にワード全体が範囲内か（幅を `W` として `W <= length` かつ `0 <= position <= length - W`）を 1 回だけ検査し、範囲外ならトラップします（`index out of bounds`）。負の位置や `i64` の最大値付近の位置が、加算の折り返しで範囲内に見えることはありません。
-- 書き込み（`store_*` および `write_*_ascii`）は検査の後に行うので、範囲外の書き込みは 1 バイトも書き換えません。
-- 読み書きは確保も複製もせず、効果は `trap` だけです。追記は容量が不足すれば `Vec` を拡張するので効果は `alloc` だけで、トラップする検査を持ちません。
+- 書き込み（`store_*`・`copy_within_repeat`・`write_*_ascii`）は検査の後に行うので、範囲外の書き込みは 1 バイトも書き換えません。
+- 読み書きは確保も複製もせず、効果は `trap` だけです。追記（`push_*`）は容量が不足すれば `Vec` を拡張するので効果は `alloc` だけで、トラップする検査を持ちません。
+- 周期重複コピー（`copy_within_repeat`・`extend_repeat_within`）は、`Array.copy_within` のスナップショット `memmove` とは異なり、書き込んだ出力自身を後続バイトが参照する前方 LZ77 反復コピーを単一境界検査と 16 バイト SIMD シャッフル倍増展開（境界外の野生読み書きゼロ）で実行します。
 - 位置と幅が範囲内とコンパイラが証明できるワード読み書きの呼び出しでは、検査を生成しません（[境界検査の除去](#境界検査の除去)）。
 - 生成コードは 1 回の非整列のロード・ストアで、`_be` だけがバイト順の入れ替え（`@llvm.bswap`）を 1 回加えます。追記は、容量が十分なら容量との比較 1 回・非整列のストア 1 回・長さのストア 1 回です。
 - 検索は最初（`rfind_*` は最後）に一致した位置を `Maybe<i64>` で返し、一致がなければ `None` です。16 バイトのベクトル（simd128 のない WebAssembly では 8 バイトのワード）でバイト列を走査し、境界の検査もトラップも確保もしません。`find_slice`・`rfind_slice` は最悪でも線形時間です（Two-Way 法）。
@@ -19,7 +20,7 @@
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、バイト列が最後の引数です。位置（`i64`）が先頭で、書き込みでは値が続きます（`Bytes.load_u32_le position bytes`、`Bytes.store_u32_le position value bytes`、`Bytes.write_i64_ascii position value bytes`）。追記は値が先頭で、追記先の `ref mut Vec<ubyte>` が最後です（`Bytes.push_u32_le value out`）。検索・分割・プレフィックス／サフィックス・ASCII 比較でも、探すバイト・区切り・プレフィックス／サフィックス・比較相手が先で、対象となるバイトスライス `bytes` が最後です（`Bytes.find_byte value bytes`、`Bytes.find_slice needle bytes`、`Bytes.split_once delimiter bytes`、`Bytes.strip_prefix prefix bytes`、`Bytes.eq_ignore_ascii_case other bytes`）。双方が同じ型 `ref [ubyte]` を取る関数ではこの順序で役割を区別します（`String.find needle text` と同じ順です）。`split_once`・`strip_prefix`・`strip_suffix` は名前付き領域 `{ r }` によって返却スライスが最終引数 `bytes` のみから借用することを契約するため、第 1 引数に `": "B` や `"GET "B` のような一時リテラルを渡しても `E1013` になりません。ASCII 整数パースは `Bytes.parse_i64_ascii bytes` が対象バイト列の 1 引数、`Bytes.read_i64_ascii start bytes` が開始位置 `start`・対象バイト列の順、空白トリム（`trim_ascii*`）は対象バイト列の 1 引数です。桁数取得（`ascii_digits_i64`・`ascii_digits_u64`・`ascii_hex_digits_u64`）は整数値のみを取る 1 引数関数です。
+[標準ライブラリの設計規約](../conventions.md)に従い、バイト列が最後の引数です。位置（`i64`）が先頭で、書き込みでは値が続きます（`Bytes.load_u32_le position bytes`、`Bytes.store_u32_le position value bytes`、`Bytes.write_i64_ascii position value bytes`）。追記は値が先頭で、追記先の `ref mut Vec<ubyte>` が最後です（`Bytes.push_u32_le value out`）。周期重複コピーは `Bytes.copy_within_repeat target_index distance count bytes` および `Bytes.extend_repeat_within distance count out` の順で、書き込み対象のスライスまたは `ref mut Vec<ubyte>` が最後です。検索・分割・プレフィックス／サフィックス・ASCII 比較でも、探すバイト・区切り・プレフィックス／サフィックス・比較相手が先で、対象となるバイトスライス `bytes` が最後です（`Bytes.find_byte value bytes`、`Bytes.find_slice needle bytes`、`Bytes.split_once delimiter bytes`、`Bytes.strip_prefix prefix bytes`、`Bytes.eq_ignore_ascii_case other bytes`）。双方が同じ型 `ref [ubyte]` を取る関数ではこの順序で役割を区別します（`String.find needle text` と同じ順です）。`split_once`・`strip_prefix`・`strip_suffix` は名前付き領域 `{ r }` によって返却スライスが最終引数 `bytes` のみから借用することを契約するため、第 1 引数に `": "B` や `"GET "B` のような一時リテラルを渡しても `E1013` になりません。ASCII 整数パースは `Bytes.parse_i64_ascii bytes` が対象バイト列の 1 引数、`Bytes.read_i64_ascii start bytes` が開始位置 `start`・対象バイト列の順、空白トリム（`trim_ascii*`）は対象バイト列の 1 引数です。桁数取得（`ascii_digits_i64`・`ascii_digits_u64`・`ascii_hex_digits_u64`）は整数値のみを取る 1 引数関数です。
 
 バイト列は最後に借用されるので、その前の引数は同じバイト列を読めます（`Bytes.store_u32_le 0 (Bytes.load_u32_be 4 (ref bytes)) (ref mut bytes)`、`Bytes.write_i64_ascii 0 (bytes[0] as i64) (ref mut bytes)`、`Bytes.push_u16_le (Vec.length (ref out) as i16u) (ref mut out)`）。パイプライン `ref mut bytes |> Bytes.store_u16_le 0 value` や `ref mut bytes |> Bytes.write_i64_ascii 0 value` はバイト列を先に借りるので、後ろの引数で同じバイト列を読むと `E1014` です。検索やパースはバイト列を共有で借用するだけなので、前の引数で同じバイト列を読めます（`Bytes.rfind_byte line[0] (ref line[1..])`）。パイプライン（`ref line |> Bytes.find_byte line[0]`、`ref line |> Bytes.parse_i64_ascii`）でも `E1014` になりません。
 
@@ -71,6 +72,31 @@ $"length={Vec.length (ref out)} capacity={Vec.capacity (ref out)} tag={tag} size
 - 容量が不足するときだけ、`Vec.extend_slice` と同じ規則（現在の容量の 2 倍、空なら 4、それでも不足なら必要な長さ）で容量を拡張してから書きます。長さの合計が `i64` を超えるときはどの容量にも収まらず、確保の大きさの検査でトラップします。
 - 長さに整列の要求はなく、奇数の長さからも追記できます。追記の後の長さは、ちょうど `W` だけ増加します。
 - 追記先は `ref mut Vec<ubyte>` です。`let mut` の `Vec` はそのまま渡しても排他借用になります。`Vec.as_slice` などのスライスが生きている間の追記は、`Vec` を拡張しうるので `E1014` です。
+
+## LZ77 周期重複コピー（`copy_within_repeat`・`extend_repeat_within`）
+
+DEFLATE・LZ4・Zstd・Brotli などの LZ77 系伸長では、「直前 `distance` バイト前の履歴を `count` バイト分、書き込んだ出力自身を後続バイトが参照しながら周期的に繰り返して複写する」操作が頻出します。[`Array.copy_within`](../collections/array.md) はコピー元全体を先に読んだスナップショット（`memmove`）を書き込むため重複時の意味が異なりますが、`Bytes.copy_within_repeat` と `Bytes.extend_repeat_within` は前方逐次コピー（`for i in 0 ..< count do dst[target + i] = dst[target - distance + i]`）と完全に同一の結果を一括生成します。
+
+- **`Bytes.copy_within_repeat target_index distance count bytes`**（`i64 -> i64 -> i64 -> ref mut [ubyte..] -> unit`）:
+  - 排他スライス `bytes` に対し、`distance >= 1 && count >= 0 && target_index >= distance && target_index + count <= bytes.length` を単一の符号なし境界比較で検査します。違反時は **1 バイトも書き換えずに** `BoundsCheck`（`index out of bounds`）でトラップします。
+  - `count == 0` は上記の境界検査を通過した後に無操作（no-op）となります。アロケーションもコピーも発生せず、`@no_alloc`・`@no_copy`・`@terminates` の関数から呼び出せます。
+- **`Bytes.extend_repeat_within distance count bytes`**（`i64 -> i64 -> ref mut Vec<ubyte> -> unit`）:
+  - `Vec<ubyte>` の現在長を `len` として `distance >= 1 && count >= 0 && distance <= len` を事前検査し、違反時は再確保も書き込みも一切行わずに `BoundsCheck` でトラップします。
+  - 容量が不足する場合のみ `Vec.extend_slice` と同一規則で拡張し、未初期化の余剰容量 `[len ..< len + count]` へ直前 `distance` バイトの周期反復列を直接書き込んで長さを更新します（`count == 0` は容量不変の無操作、`@no_copy`・`@terminates` 適合）。
+- **16 バイト SIMD シャッフル倍増展開と厳格な境界遵守**: `distance >= count` では `@llvm.memcpy`、`distance == 1`（RLE）では `@llvm.memset`、`distance >= 16` では 16 バイト非整列チャンク複写、`2 <= distance < 16` では初期 `distance` バイトのみから構築した 16 バイト周期シャッフル表（AArch64 NEON `tbl.16b`、x86-64 SSSE3/AVX2 `pshufb`、WebAssembly `simd128` `i8x16.swizzle`、および汎用ターゲットでの倍増展開）へローワリングされます。いずれの経路も `[target_index - distance ..< target_index + count]` の外を 1 バイトたりとも読み書きしません（範囲超過の wild copy なし）。
+
+```tsuzuri run=slice%3Dabcabcab%20vec%3Dxyzxyzxyzx
+let mut buf: [ubyte] = "abc_____"B
+Bytes.copy_within_repeat 3 3 5 (ref mut buf)
+Bytes.copy_within_repeat 8 1 0 (ref mut buf)
+
+let mut stream: Vec<ubyte> = Vec.of_array "xyz"B
+Bytes.extend_repeat_within 3 7 (ref mut stream)
+
+let s1 = Maybe.get (Utf8String.from_slice (ref buf))
+let s2 = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref stream)))
+$"slice={s1} vec={s2}"
+```
 
 ## 検索
 
@@ -249,7 +275,7 @@ let is_bearer = Bytes.starts_with_ignore_ascii_case "Bearer "B (ref auth)
 $"start=[{s1}] end=[{s2}] both=[{both_str}] eq={eq_ok},{eq_sym} bearer={is_bearer}"
 ```
 
-## 関数一覧（全 50 関数）
+## 関数一覧（全 52 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -271,6 +297,8 @@ $"start=[{s1}] end=[{s2}] both=[{both_str}] eq={eq_ok},{eq_sym} bearer={is_beare
 | `Bytes.push_u32_be` | `i32u -> ref mut Vec<ubyte> -> unit` | 値の 4 バイトをビッグエンディアンで末尾へ追記する |
 | `Bytes.push_u64_le` | `i64u -> ref mut Vec<ubyte> -> unit` | 値の 8 バイトをリトルエンディアンで末尾へ追記する |
 | `Bytes.push_u64_be` | `i64u -> ref mut Vec<ubyte> -> unit` | 値の 8 バイトをビッグエンディアンで末尾へ追記する |
+| `Bytes.copy_within_repeat` | `i64 -> i64 -> i64 -> ref mut [ubyte..] -> unit` | `target_index - distance` からの履歴を `count` バイト分、前方 LZ77 周期反復で書き込む |
+| `Bytes.extend_repeat_within` | `i64 -> i64 -> ref mut Vec<ubyte> -> unit` | 末尾から `distance` バイト前の履歴を `count` バイト分、周期反復で `Vec` 末尾へ追記する |
 | `Bytes.find_byte` | `ubyte -> ref [ubyte] -> Maybe<i64>` | バイトが最初に現れる位置 |
 | `Bytes.find_byte_from` | `i64 -> ubyte -> ref [ubyte] -> Maybe<i64>` | 開始位置以降でバイトが最初に現れる位置 |
 | `Bytes.find_byte2` | `ubyte -> ubyte -> ref [ubyte] -> Maybe<i64>` | 2 種類のバイトのどれかが最初に現れる位置 |
@@ -338,7 +366,7 @@ let bad: [ubyte] = [79, 75, 10]
 $"{has (ref crlf) (ref good)} {has (ref crlf) (ref bad)}"
 ```
 
-追記（`push_*`）は容量が不足すれば確保するので、効果は `alloc` です。論理のトラップを持たない（確保の失敗は資源の枯渇で、`trap` の効果に数えません）ので、`@no_trap`・`@no_copy`・`@terminates` の関数から呼べます。`@no_alloc` の関数からの呼び出しは `E1031` です。
+追記（`push_*`）は容量が不足すれば確保するので、効果は `alloc` です。論理のトラップを持たない（確保の失敗は資源の枯渇で、`trap` の効果に数えません）ので、`@no_trap`・`@no_copy`・`@terminates` の関数から呼べます。`@no_alloc` の関数からの呼び出しは `E1031` です。一方、周期重複コピーのうち `copy_within_repeat` は効果 `trap` のみで `@no_alloc`・`@no_copy`・`@terminates` から呼べ、`extend_repeat_within` は効果 `alloc` と `trap` を持ち `@no_copy`・`@terminates` から呼べます。
 
 ```tsuzuri run=15432
 @no_alloc @no_copy @terminates

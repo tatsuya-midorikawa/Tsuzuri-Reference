@@ -46,15 +46,20 @@ $"first={numbers[0]} squares={squares} zeros={zeros}"
 
 ### インライン固定長配列 `[T; N]` と `FixedArray.init`
 
-要素数 `N`（`0 <= N <= 1024` のコンパイル時整数定数。上限超過は `E1010`）を型に含む `[T; N]` は、ヒープ確保を行わず値そのものの中に要素をインライン保持します。期待型が `[T; N]` である位置では、リテラルまたは組み込み関数 `FixedArray.init` で初期化できます（型が定まらない場合は `E1015`）。
+要素数 `N`（`0 <= N <= 65,536` のコンパイル時整数定数。要素数上限 `65,536` または要素ストライド × `N` が値レイアウト上限 `64 KiB` を超える場合は `E1010`）を型に含む `[T; N]` は、ヒープ確保を行わず値そのものの中に要素をインライン保持します。`N` には接尾辞なし 10 進整数リテラル、非負整数へ評価される `i64` 型 `const` 定数（算術・ビット演算・`const def` 呼び出しを含む）、括弧付きの定数整数式（`[ubyte; (HEADER_LEN + 16)]`）、または定数長さパラメータを指定できます（定数評価中のトラップや循環は `E1026`、負値や `i64` 以外の定数は `E1005`）。期待型が `[T; N]` である位置では、リテラルまたは組み込み関数 `FixedArray.init` で初期化できます（型が定まらない場合は `E1015`）。
 
-```tsuzuri run=sum%3D160
+```tsuzuri run=sum%3D190%20mutated%3D99
+const BASE_LEN: i64 = 2
+
 let triple: [i64; 3] = [10, 20, 30]
-let generated: [i64; 4] = FixedArray.init (\i -> (i + 1) * 10)
-$"sum={Array.sum triple + Array.sum generated}"
+let mut generated: [i64; (BASE_LEN * 2)] = FixedArray.init (\i -> (i + 1) * 10)
+Array.write 0 40 generated
+let slot = ref mut generated[3]
+deref slot = 99
+$"sum={Array.sum triple + Array.sum generated - 59} mutated={generated[3]}"
 ```
 
-束縛名・レコードフィールド・参照外しなどの場所表現を持つ `[T; N]` は、`ref [T]` を受け取る関数へ `Array.sum triple` のように直接渡して共有スライスへ暗黙変換できます（`ref triple` と書くと `ref [T; N]` 型になるため `ref` は付けません）。なお `[T; N]` に対して直接の `for x in triple`、排他スライス取得、パターン分解を行うことはできません（添字ループ `for i in 0 ..< triple.length` を使用します）。
+束縛名・レコードフィールド・参照外しなどのプレース表現を持つ `[T; N]` は、`ref [T]` を受け取る関数へ `Array.sum triple` のように直接渡して共有スライスへゼロコピー変換できます（`ref triple` と書くと `ref [T; N]` 型になるため全体スライス変換では `ref` を付けません）。同様に、可変な `[T; N]`（`let mut` 束縛、Edition 2027 以降の可変レコードフィールド、`ref mut [T; N]` の参照外し）からは、明示的スライス `ref mut generated[1..<3]`、全体スライス `let s: ref mut [i64..] = ref mut generated`、および `ref mut [T..]` を受け取る関数への直接渡しによって、アロケーションなしで排他スライスを作成できます（一方、配列全体の差し替えを許す `ref mut [T]` への変換は `E1003` です）。また Edition 2027 以降では添字代入 `generated[i] = v` や要素の排他借用 `ref mut generated[i]` も使用できます（なお `[T; N]` 自体に対する直接の `for x in triple` やパターン分解は行えないため、`for x in ref triple[0..]` または添字ループ `for i in 0 ..< triple.length` を使用します）。
 
 ### 配列生成の最適化（`@calloc`／`@llvm.memset` ローワリングとスタック `alloca` 自動昇格）
 
@@ -180,9 +185,9 @@ $"half={half} closed={closed} init={init} sum={Array.sum half_slice}"
 
 配列スライスは連続メモリを表すため、ステップ付き範囲（`ref xs[0..2..4]`）は `E1005` となります。多次元添字やストライド付きビューが必要な場合は [Matrix](../numeric/matrix.md) や [Tensor](../numeric/tensor.md) を使用します。
 
-### 排他スライス `ref mut` とインプレース更新・関数的更新
+### 排他スライス `ref mut`・要素排他借用・固定長配列ビュー
 
-`let mut` で束縛された配列は、添字代入 `xs[i] = v`、または排他スライス `ref mut xs[start..<end]`（配列全体なら `ref mut xs[0..]`、または `ref mut [T..]` を受け取る関数への直接渡し）によってその場で要素を書き換えられます。
+可変な配列 `[T]` および可変な固定長配列 `[T; N]`（`let mut` 束縛、Edition 2027 以降の可変レコードフィールド、`ref mut` 参照）は、添字代入 `xs[i] = v`、またはゼロコピーの排他スライス `ref mut xs[start..<end]`（全体なら `ref mut xs[0..]`、`let s: ref mut [T..] = ref mut xs`、または `ref mut [T..]` を受け取る関数への直接渡し）によってインプレースで要素を書き換えられます（不変値・共有参照・`const` 定数・一時値は `E1014` / `E1013`、固定長配列から `ref mut [T]` への変換は `E1003`）。
 
 ```tsuzuri run=target%3D%5B12%2C%2013%2C%202%2C%20100%2C%20100%2C%209%5D%20sorted%3D%5B30%2C%2020%2C%2010%5D
 let mut target = [0, 1, 2, 3, 4, 5]
@@ -195,7 +200,43 @@ Array.sort_in_place_by (\x -> -x) words
 $"target={target} sorted={words}"
 ```
 
-`Array.split_at_mut index slice` は排他スライスを2つの非重複な排他スライス `(left, right)` に分割します。ただし片方をさらに部分スライスとして再借用している間にもう片方へアクセスすると借用検査エラー `E1014` となるため、再借用スコープを分けて順次処理します。
+さらに、単一要素への排他借用と、スライスから固定長配列参照へのゼロコピー切り出しもサポートされています。
+
+- **要素単位の排他借用（`ref mut xs[i]`・`Array.at_mut`・`Array.try_at_mut`）**:
+  - Edition 2027 以降では、可変な `[T]`・`ref mut [T..]`・`[T; N]` に対してプレース構文 `ref mut xs[index]`（および後続フィールド射影 `ref mut xs[index].field`）で単一要素を直接排他借用できます。`index` の評価中はベース `xs` が共有ガードされるため、`ref mut xs[mutate (ref mut xs)]` のような自己変更は `E1014` で拒否されます（なお、`List`・`Vec` 添字・タプル成分には直接の `ref mut` 要素借用はありません）。
+  - 全エディション共通の組み込み関数として、排他スライスから 1 要素を借りる `Array.at_mut :: own i64 -> ref mut ['a..] -> ref mut 'a`（範囲外は `BoundsCheck` トラップ、`@no_alloc`・`@no_copy`）および `Array.try_at_mut :: own i64 -> ref mut ['a..] -> Maybe<ref mut 'a>`（範囲外はトラップせず `None`、`@no_alloc`・`@no_copy`・`@no_trap`）も提供されます。
+  - 1 要素の排他借用が生きている間は配列全体が排他借用状態となります。同一配列内の異なる 2 要素を同時に排他借用する場合は `Array.split_at_mut index slice` で非重複な排他スライス `(left, right)` に分割します（分割後の片方をさらに再借用している間にもう片方へアクセスしないよう注意します）。
+- **スライスからの固定長配列参照ビューのゼロコピー切り出し（`try_as_fixed*`・`sub_fixed*`）**:
+  - `Array.try_as_fixed :: ref ['a] -> Maybe<ref ['a; N]>` / `Array.try_as_fixed_mut :: ref mut ['a..] -> Maybe<ref mut ['a; N]>` は、`slice.length == N` のときのみ `Some` を返します。
+  - `Array.sub_fixed :: own i64 -> ref ['a] -> Maybe<ref ['a; N]>` / `Array.sub_fixed_mut :: own i64 -> ref mut ['a..] -> Maybe<ref mut ['a; N]>` は、`0 <= start && start + N <= slice.length` のとき区間 `[start ..< start + N]` を指す `Some` を返し、範囲外はトラップせず `None` を返します。
+  - 4 関数すべてが `pure`・`@no_alloc`・`@no_copy`・`@no_trap` であり、最終引数に対象スライスを取ります。長さ `N` は戻り値の型注釈や `Some (hdr: ref [ubyte; 4])` のようなパターン型注釈から推論されます（未確定時は `E1015` / `E1005`）。切り出した `ref ['a; N]` / `ref mut ['a; N]` に対する定数添字 `0..<N` は境界検査 0 回でアクセスできます。
+  - 標準ライブラリの `Maybe<ref mut T>`（`T` がさらに排他参照を含まないもの）は非 `Copy` の値として元の排他借用と格納借用追跡をそのまま引き継ぎます。
+
+```tsuzuri run=cells%3D%5B15%2C%2029%2C%2030%5D%20hdr%3D258%20out_none%3Dtrue
+record Cell { score: i64 }
+
+let mut cells = [Cell { score: 10 }, Cell { score: 20 }, Cell { score: 30 }]
+let first_score = ref mut cells[0].score
+deref first_score = deref first_score + 5
+match Array.try_at_mut 1 (ref mut cells) with
+| Some c -> c.score = c.score + 9
+| None -> ()
+let out_none = match Array.try_at_mut 9 (ref mut cells) with
+    | Some _ -> false
+    | None -> true
+
+let mut packet: [ubyte] = [0xAAubyte, 0x01ubyte, 0x02ubyte, 0x00ubyte, 0x00ubyte]
+let hdr = match Array.sub_fixed 1 (ref packet) with
+    | Some (view: ref [ubyte; 2]) -> ((view[0] as i64) <<< 8) ||| (view[1] as i64)
+    | None -> -1
+match Array.sub_fixed_mut 3 (ref mut packet) with
+| Some (dst: ref mut [ubyte; 2]) ->
+    dst[0] = 0xFEubyte
+    dst[1] = 0xFFubyte
+| None -> ()
+
+$"cells=[{cells[0].score}, {cells[1].score}, {cells[2].score}] hdr={hdr} out_none={out_none}"
+```
 
 元の配列を変更せず更新後の新しい配列を得るには、`Array.update_at`・`Array.update`・`Array.swap`・`Array.insert_at`・`Array.remove_at` を使用します。`update_at`・`update`・`swap` は所有配列を受け取り、呼び出し後に元の局所変数が使われないことをコンパイラが確認できた場合は内部バッファをコピーなしで再利用します。
 
@@ -328,7 +369,7 @@ $"updated={items} folded={folded}"
 
 ## 公開関数一覧
 
-以下の表は `std/Array.tz` の全156公開関数に加え、コンパイラ組み込み関数（`Array.update`、`Array.swap`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write`、`Array.concat`、`Array.to_list`、`FixedArray.init`、および `_owned` 入口）を機能別に網羅しています。
+以下の表は `std/Array.tz` の全156公開関数に加え、コンパイラ組み込み関数（`Array.at_mut`、`Array.try_at_mut`、`Array.try_as_fixed`、`Array.try_as_fixed_mut`、`Array.sub_fixed`、`Array.sub_fixed_mut`、`Array.update`、`Array.swap`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write`、`Array.concat`、`Array.to_list`、`FixedArray.init`、および `_owned` 入口）を機能別に網羅しています。
 
 ### 長さ・要素取得
 
@@ -340,6 +381,8 @@ $"updated={items} folded={folded}"
 | `Array.item` | `Copy<'a> => own i64 -> ref ['a] -> 'a` | `Array.get` と同一 |
 | `Array.try_item` | `Copy<'a> => own i64 -> ref ['a] -> Maybe<'a>` | 指定位置の要素を `Some` で返し、範囲外なら `None` を返す |
 | `Array.at` | `own i64 -> ref ['a] -> ref 'a` | 指定位置の要素への共有参照を返す（非 `Copy` 対応、範囲外はトラップ） |
+| `Array.at_mut` | `own i64 -> ref mut ['a..] -> ref mut 'a` | 排他スライスの指定位置の要素への排他参照を返す（範囲外は `BoundsCheck` トラップ。組み込み） |
+| `Array.try_at_mut` | `own i64 -> ref mut ['a..] -> Maybe<ref mut 'a>` | 排他スライスの指定位置の要素への排他参照を `Some` で返し、範囲外なら `None` を返す（組み込み） |
 | `Array.head` | `Copy<'a> => ref ['a] -> 'a` | 先頭要素を返す（空配列はトラップ） |
 | `Array.try_head` | `Copy<'a> => ref ['a] -> Maybe<'a>` | 先頭要素を `Some` で返し、空配列なら `None` を返す |
 | `Array.last` | `Copy<'a> => ref ['a] -> 'a` | 末尾要素を返す（空配列はトラップ） |
@@ -375,6 +418,10 @@ $"updated={items} folded={folded}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Array.sub` | `Copy<'a> => own i64 -> own i64 -> ref ['a] -> ['a]` | `start` から `count` 個の部分配列を複製して返す（範囲外はトラップ） |
+| `Array.try_as_fixed` | `ref ['a] -> Maybe<ref ['a; N]>` | `slice.length == N` のときのみゼロコピーの固定長配列参照を `Some` で返す（組み込み） |
+| `Array.try_as_fixed_mut` | `ref mut ['a..] -> Maybe<ref mut ['a; N]>` | `slice.length == N` のときのみゼロコピーの排他固定長配列参照を `Some` で返す（組み込み） |
+| `Array.sub_fixed` | `own i64 -> ref ['a] -> Maybe<ref ['a; N]>` | `0 <= start && start + N <= slice.length` のとき `[start ..< start + N]` の固定長配列参照をゼロコピーで返す（組み込み） |
+| `Array.sub_fixed_mut` | `own i64 -> ref mut ['a..] -> Maybe<ref mut ['a; N]>` | `0 <= start && start + N <= slice.length` のとき `[start ..< start + N]` の排他固定長配列参照をゼロコピーで返す（組み込み） |
 | `Array.tail` | `Copy<'a> => ref ['a] -> ['a]` | 先頭要素を除いた残りの配列を返す（空配列はトラップ） |
 | `Array.take` | `Copy<'a> => own i64 -> ref ['a] -> ['a]` | 先頭 `count` 個を複製して返す（負数または長さ超過はトラップ） |
 | `Array.skip` | `Copy<'a> => own i64 -> ref ['a] -> ['a]` | 先頭 `count` 個を除いた残りを返す（長さ超過はトラップ、負数は `0` 扱い） |
@@ -542,7 +589,7 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 
 ## 計算量
 
-以下の表は `std/Array.tz` の構造化タグ `@complexity` から自動生成された各関数の時間計算量です。`n` は主入力の要素数、`m` は副入力の要素数、`k` は出力要素数（または指定個数）を表し、コールバック・比較・ハッシュ・1要素コピーを $O(1)$ として換算しています。また構文・組み込み操作の `xs[i]`、`xs.length`、`ref xs[a..<b]`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write` はいずれも $O(1)$、`Array.concat`・`Array.to_list` は $O(k)$ / $O(n)$ です。
+以下の表は `std/Array.tz` の構造化タグ `@complexity` から自動生成された各関数の時間計算量です。`n` は主入力の要素数、`m` は副入力の要素数、`k` は出力要素数（または指定個数）を表し、コールバック・比較・ハッシュ・1要素コピーを $O(1)$ として換算しています。また構文・組み込み操作の `xs[i]`、`xs.length`、`ref xs[a..<b]`、`ref mut xs[i]`、`Array.at_mut`、`Array.try_at_mut`、`Array.try_as_fixed`、`Array.try_as_fixed_mut`、`Array.sub_fixed`、`Array.sub_fixed_mut`、`Array.write`、`Array.swap_in`、`Array.split_at_mut`、`Array.prefetch_read`、`Array.prefetch_write` はいずれも $O(1)$、`Array.concat`・`Array.to_list` は $O(k)$ / $O(n)$ です。
 
 <!-- generated:complexity:Array -->
 | 関数 | 計算量 | 導入版 | 関連 |

@@ -1,23 +1,24 @@
 # ループと反復
 
-Tsuzuri は、コレクションや整数範囲を走査する `for ... in`、両端を含む整数カウンタループ `for ... = ... to / downto`、および条件が成り立つ間繰り返す `while ... do` の 3 種類の反復構文を備えています。すべてのループ式は評価結果として `unit`（`()`）を返し、`break` と `continue` による制御およびアフィン所有権の安全性検査が統一的に適用されます。
+Tsuzuri は、コレクションやイテレータ・整数範囲を走査する `for ... in`、両端を含む整数カウンタループ `for ... = ... to / downto`、および条件やパターン一致が成り立つ間繰り返す `while ... do`・`while let ... do` の反復構文を備えています。すべてのループ式は評価結果として `unit`（`()`）を返し、`break` と `continue` による制御およびアフィン所有権の安全性検査が統一的に適用されます。
 
 ## 要点
 
-- 3 種類のループ構文すべての本体と式全体の評価型は `unit`（`()`）です。集計結果を作る場合はループの外側で `let mut` 変数を宣言して更新します。
-- `for pat in source do` は配列・スライス・リスト・`Vec`・文字列・整数範囲・`Seq`・受信チャネルを直接走査し、配列やリストは複製せず共有借用します。
+- すべてのループ構文の本体と式全体の評価型は `unit`（`()`）です。集計結果を作る場合はループの外側で `let mut` 変数を宣言して更新します。
+- `for pat in source do` は配列・スライス・リスト・`Vec`・文字列・整数範囲・`Seq`・組み込み型クラス `Iterator<Self, Item>` の実装型（値渡しおよび `ref mut` インプレース前進）・受信チャネルを直接走査し、配列やリストは複製せず共有借用します。
 - Edition 2028 の整数範囲は、半開区間 `a ..< b`、閉区間 `a ..= b` および `a .. b`、左開区間 `a <.. b`、開区間 `a <..< b`、ならびにステップ指定 `a .. step ..= b` などをサポートします。
 - 末尾相対位置 `^k`（`^0` が末尾要素）は添字・スライス専用であり、配列の末尾基準で反復する場合はスライス借用 `for x in ref xs[1 ..< ^0] do` または `xs.length - k` を用います。
 - `for i = a to b do` / `downto` は任意の整数型に対応し、型の最大値・最小値（符号なし型の `0` を含む）が終点であってもオーバーフローによる無限ループを起こさず安全に停止します。
+- `while let パターン = 式 [when 条件] do 本体` は、パターン（および任意のガード）が一致する限り反復を続ける条件付きパターン束縛ループであり、反駁不可能パターンや未更新ローカル変数による意図しない無限ループには警告 `W1003` が出ます。
 - ループの外側で宣言した非 Copy 変数をループ本体内でムーブしたまま次の反復へ進むコードは `E1012` で拒否されます（反復末尾までの再代入、または直後の `break` で回復します）。
 
-## 3 つのループ構文の比較
+## 3 系統のループ構文の比較
 
 | 構文 | 主な対象・用途 | ループ変数の束縛 | ステップ幅 |
 | --- | --- | --- | --- |
-| `for pat in source do` | コレクション要素の走査、ステップ付きや半開区間の整数範囲、`Seq`、チャネル受信 | 反駁不可能なパターン `pat`（不変） | 範囲では任意の整数ステップ（既定 `1`） |
+| `for pat in source do` | コレクション要素の走査、ステップ付きや半開区間の整数範囲、`Iterator`、`Seq`、チャネル受信 | 反駁不可能なパターン `pat`（不変） | 範囲では任意の整数ステップ（既定 `1`） |
 | `for i = a to b do`<br/>`for i = a downto b do` | 両端を含む単純な昇順・降順の整数カウンタ | 単一の識別子 `i`（不変） | `+1`（`to`）または `-1`（`downto`）固定 |
-| `while cond do` | 反復回数が事前に定まらない状態駆動ループ | なし（外側の `let mut` を更新） | 任意 |
+| `while cond do`<br/>`while let pat = expr [when g] do` | 反復回数が事前に定まらない状態駆動ループ・パターン一致駆動ループ | `while` はなし、`while let` は反駁可能パターン `pat` | 任意 |
 
 ---
 
@@ -52,11 +53,13 @@ weighted
 | `string` | `i16u`（UTF-16 コード単位） | 文字列を共有借用（`.length` と同じ 16 ビット単位。サロゲートペアは 2 回） |
 | `utf8string` | `ubyte`（UTF-8 バイト） | バイト列を共有借用（8 ビット単位） |
 | 整数範囲（`0 ..< n` 等） | 境界と同じ整数型 | 値を 1 つずつ生成 |
+| `Iterator<Self, Item>` 実装型（値 `iter`） | `Item` | 非 Copy イテレータの所有権を消費し、ループ終了時（`break` を含む）にデストラクタ（`Drop`）を 1 回だけ実行 |
+| `ref mut Self`（`Self : Iterator<Item>`） | `Item` | 呼び出し元のイテレータをインプレースで前進（`break` 後に残りの要素を継続取得可能。共有参照 `ref Self` は `E1005`） |
 | `Seq<'a>` | `'a` | **ワンショット消費**（`Seq` 自体がムーブされ再利用不可 `E1012`） |
 | `Channel<T>`、`ReceiveOnly<T>`（および `ref`） | `T`（受信した所有値） | チャネルが閉じて空になるまで `Channel.recv` で待機・受信 |
 
-- **連想コレクションと利用者定義型**: `Map`・`Set`・`HashMap`・`HashSet` や利用者定義型を直接 `for ... in` に渡すと `E1005` になります。`Map.iter (ref m)` のように明示的に `Seq` へ変換してから走査します。
-- **固定長配列 `[T; N]`**: 直接は反復できないため（`E1005`）、`for i in 0 ..< N do` のように添字範囲で走査します。
+- **連想コレクションの走査**: `Map`・`Set`・`HashMap`・`HashSet` は直接 `for ... in` に渡すと `E1005` になるため、`Map.iter (ref m)` のように明示的に反復ストリームへ変換してから走査します。
+- **固定長配列 `[T; N]`**: 直接は反復できないため（`E1005`）、`for i in 0 ..< N do` のように添字範囲で走査するか、`ref values[0 ..< N]` などのスライスとして渡します。
 - **走査中の保護と要素借用**: 配列・リスト・`Vec`・文字列の走査中は元のコレクションが共有借用されるため、ループ内で元のコレクションへ代入・ムーブ・排他借用を行うと `E1014` になります。また `for unit in text do` で得られる `string` のコード単位 `unit` は反復ごとの一時値であるため、`ref unit` を反復の外へ持ち出すことはできません（`E1013`）。配列要素への `ref` は配列自体の生存期間に従います。
 
 ```tsuzuri run=42
@@ -68,6 +71,41 @@ for (key, value) in Map.iter (ref scores) do
         found = deref value
 
 found
+```
+
+### 値型 `Iterator<Self, Item>` とインプレース反復
+
+利用者定義のイテレータは、遅延クロージャによる `Seq<'a>` に加えて、スタック上の状態レコードや共用体をヒープアロケーションなしでインプレース更新する組み込み型クラス **`Iterator<Self, Item>`**（メソッド `Iterator.next :: ref mut Self -> Maybe<Item>`）によって定義できます。
+
+- **単相化による直接呼び出し**: イテレータ型 `Self` が要素型 `Item` を一意に決定し（重複する `Self` インスタンスや配列・文字列など組み込み反復対象型の上書きは `E1016`）、関数や条件付きインスタンスでは `Iterator<'it, 'a> => ...`（または `@'it : Iterator<'a>`）で制約できます。`dyn Iterator` による動的ディスパッチは行わず（`E1028`）、すべてコンパイル時に具体型の `next` 関数への直接呼び出しへ単相化されます。
+- **値消費（`for x in iter`）と部分消費（`for x in ref mut iter`）**: 値渡し `for x in iter do ...` は非 Copy イテレータを消費し、完走時・`break` 脱出時のいずれでも終了時にデストラクタ（`Drop`）を 1 回だけ実行します。一方、`for x in ref mut iter do ...` は呼び出し元のイテレータ状態をその場で進めるため、`break` で抜けた直後に `Iterator.next (ref mut iter)` や別の `for` ループで残りの要素を引き続き読み進められます（共有参照 `ref iter` は状態を進められないため `E1005` で拒否されます）。
+- **効果と借用寿命**: 利用者定義の `Iterator` は無限列も表現できるため `while` と同じく `diverge` 効果を持ちます（`@terminates` の対象外）が、`next` とループ本体がヒープ確保を行わなければ **`@no_alloc` をそのまま満たします**。共有借用フィールドを持つイテレータ（標準モジュール `Iter` の `Iter.lines_bytes`・`Iter.split_byte` や `Regex.find_iter`・`Regex.find_bytes_iter` など）では、各反復の `ref mut` 借用と元バッファの共有借用領域が分離されるため、取り出したスライスを集約しつつ元バッファの生存中の書き換え（`E1014`）やスコープ外漏出（`E1013`）が静的に防止されます。
+
+```tsuzuri run=sum%3D6%20next%3D4
+record Counter { current: i64, finish: i64 }
+
+instance Iterator<Counter, i64> {
+    fn next self =
+        if self.current > self.finish then Maybe.None
+        else
+            let v = self.current
+            self.current = v + 1
+            Maybe.Some v
+}
+
+@no_alloc
+def partial_sum :: unit -> (i64 * i64) = \() ->
+    let mut it = Counter { current: 1, finish: 5 }
+    let mut sum = 0
+    for x in ref mut it do
+        sum = sum + x
+        if x == 3 then
+            break
+    let next_val = Maybe.default_value (-1) (Iterator.next (ref mut it))
+    (sum, next_val)
+
+let (sum, next_val) = partial_sum ()
+$"sum={sum} next={next_val}"
 ```
 
 ---
@@ -158,13 +196,42 @@ value
 ```
 
 - 条件式は厳密に `bool` 型でなければならず（`E1003`）、各反復の開始前に毎回評価されます。初回から `false` であれば本体は 1 度も実行されません。
-- `while true do` と `break` を組み合わせて本体途中に脱出条件を持つループを書けます。なお、静的効果検査 `@terminates` において `while` ループは停止保証の対象外（`diverge`）と判定されます。
+- `while true do` と `break` を組み合わせて本体途中に脱出条件を持つループを書けます。なお、静的効果検査 `@terminates` において `while` および `while let` ループは停止保証の対象外（`diverge`）と判定されます。
+
+### 条件付きパターン束縛ループ（while let）
+
+全エディションにおいて、`if let` と対称な条件付きパターン束縛ループ **`while let <パターン> = <式> [when <ガード式>] do <本体>`**（および波括弧形式 `while let <パターン> = <式> [when <ガード式>] { <本体> }`）を使用できます。
+
+```text
+while true do
+    match <式> with
+    | <パターン> [when <ガード式>] -> <本体>
+    | _ -> break
+```
+
+`while let` は上記の `while` + `match` と **100% 同一**の意味論・評価順序・所有権移動・借用ビュー束縛（`ref mut` 共用体に対する可変ペイロード束縛を含む）・デストラクタ（`Drop`）解放順序・`break` / `continue` の挙動・`const def` でのコンパイル時評価・コンピュテーション式対応（`IO { ... }` での直接ループ展開およびカスタム `.tc` ビルダーでの `While` / `Combine` / `Delay` / `Zero` 展開）・効果解析（`diverge` 効果）・生成 LLVM IR を持ちます。
+
+- **不一致時の一時所有値の確定解放**: `<式>` が非 Copy の所有値を返す場合、パターン不一致または `when` ガード不成立でループを終了する経路でも、その一時所有値のデストラクタが確実に実行されてからループを抜けます。
+- **`continue` と `break`**: 本体内の `continue` は次の反復の `<式>` の再評価へ進み、`break` はパターン束縛変数と内側の活性スコープを宣言の逆順（LIFO）に解放してループを終了します。
+- **意図しない無限ループを防ぐ静的警告（`W1003`）**:
+  1. `when` ガードを持たない `<パターン>` が反駁不可能である場合（例: `while let (a, b) = next_pair () do ...` のように終了分岐が到達不能になる場合）に `W1003` が報告されます。
+  2. `<式>` が単純なローカル変数 `v`（またはその共有借用 `ref v`）であり、`<ガード式>` と `<本体>` の中で `v` への再代入も `ref mut v` による排他借用も行われず、`break` や早期 `return` による脱出も存在しない場合（`if let` と書き間違えた `while let Maybe.Some x = opt do ...` など）にも `W1003` が報告されます。
+
+```tsuzuri run=60
+let mut stack = Vec.of_array [5, 10, 20, 30]
+let mut total = 0
+
+while let Maybe.Some top = Vec.pop_mut (ref mut stack) when top >= 10 do
+    total = total + top
+
+total
+```
 
 ---
 
 ## break と continue
 
-3 種類のループすべてにおいて、`break` と `continue` を使用できます。両者とも評価型は `unit` です。
+すべてのループ構文において、`break` と `continue` を使用できます。両者とも評価型は `unit` です。
 
 ```tsuzuri run=12
 let mut sum = 0

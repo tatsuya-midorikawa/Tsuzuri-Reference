@@ -8,12 +8,12 @@
 
 - 対象となる型クラス制約は `Integer<'a>`（8 / 16 / 32 / 64 / 128 ビットの符号付き・符号なし全 10 型）、`SignedInteger<'a>`（符号付き 5 型）、`UnsignedInteger<'a>`（符号なし 5 型）です。
 - オーバーフロー時の契約を目的に応じて **通常の演算子 / `Int.wrapping_*`**（2 の補数折り返し）、**`Int.checked_*`**（`Maybe.None` 返却）、**`Int.saturating_*`**（最小値・最大値への飽和）、**`@checked` 式**（`OverflowException` 送出）の 4 通りから明示的に選択できます。
-- 固定幅整数はすべて `Copy` 値型であり、ヒープ確保を伴わず LLVM の対応命令・組込関数（intrinsic）へ直接展開されます。
+- 固定幅整数はすべて `Copy` 値型であり、ヒープ確保を伴わず LLVM の対応命令・組込関数（intrinsic）へ直接展開されます。条件分岐なしの値選択には単一の `select` 命令（`csel` / `cmov` / WASM `select`）へローワリングされる `Int.select` を使用できます。
 - ビット計測結果、循環シフト量、および `wrapping_pow` / `checked_pow` の指数はオペランドの幅によらず `i64` 型で統一されています。
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)において、`Int` モジュールは数式・数値演算の免除カテゴリに属し、オペランドは数式どおり左から右の順序（`Int.checked_sub left right`、`Int.clamp value low high`、`Int.rotate_left value amount`、`Int.checked_pow base exp`）で受け取ります。
+[標準ライブラリの設計規約](../conventions.md)において、`Int` モジュールは数式・数値演算の免除カテゴリに属し、オペランドは数式どおり左から右の順序（`Int.select cond when_true when_false`、`Int.checked_sub left right`、`Int.clamp value low high`、`Int.rotate_left value amount`、`Int.checked_pow base exp`）で受け取ります。
 
 ## オーバーフロー処理モデルの選択
 
@@ -29,12 +29,13 @@ $"clamp={clamped} sat={sat} wrap={wrap as i64} chk={chk}"
 
 通常の二項演算子 `+`・`-`・`*` は折り返し動作ですが、`tsuzuri test` や `--overflow-report` 有効時には意図せぬ折り返しとして検出・報告されます。ハッシュ計算や乱数生成のように折り返し自体が仕様である箇所には `Int.wrapping_*` を用いることで、意図を明示しつつ `--overflow-report` の警告対象から除外できます。一方、スコープ内で例外として捕捉したい場合は `@checked (x + y)` を使用します（[エラー処理と例外](../../expressions/error-handling.md)参照）。
 
-## 組み込み関数一覧（全 36 関数）
+## 組み込み関数一覧（全 37 関数）
 
-### 選択・絶対値・数論・床除算（12 関数）
+### 選択・絶対値・数論・床除算（13 関数）
 
 | 関数 | シグネチャ | 失敗・境界動作 | 説明 |
 | --- | --- | --- | --- |
+| `Int.select` | `Integer<'a> => bool -> 'a -> 'a -> 'a` | なし（全 3 引数を左から右へ正格評価） | 基本ブロック分割なしで `cond` が `true` なら第 2 引数、`false` なら第 3 引数を選択 |
 | `Int.min` | `Integer<'a> => 'a -> 'a -> 'a` | なし | 小さい方の値を返す |
 | `Int.max` | `Integer<'a> => 'a -> 'a -> 'a` | なし | 大きい方の値を返す |
 | `Int.clamp` | `Integer<'a> => 'a -> 'a -> 'a -> 'a` | `low > high` でトラップ | `value` を閉区間 `[low, high]` に収める |
@@ -48,15 +49,24 @@ $"clamp={clamped} sat={sat} wrap={wrap as i64} chk={chk}"
 | `Int.div_floor` | `Integer<'a> => 'a -> 'a -> 'a` | `0` 除算および `MIN / -1` でトラップ | 負の無限大方向へ丸める床除算（通常の `/` はゼロ方向切り捨て） |
 | `Int.rem_floor` | `Integer<'a> => 'a -> 'a -> 'a` | `0` 除算および `MIN % -1` でトラップ | 床除算に対応する剰余（除数と同じ符号または `0`） |
 
+`Int.select cond when_true when_false` は `cond`・`when_true`・`when_false` の 3 引数をすべて左から右へ正格評価したのち、条件分岐を作らず単一の LLVM `select` 命令（AArch64 `csel`、x86-64 `cmov`、WebAssembly `select`）へローワリングします。ホットループ内の分岐予測ミス回避に適しており、`pure`・`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`・`const def` および `tsuzuri prove` のすべてに対応します（選ばれない側の式がトラップや副作用を起こし得る場合は通常の `if ... then ... else ...` を使用します）。
+
 `unsigned_abs`・`abs_diff`・`widening_mul` は入力型から一意に対応する出力型を決定するため、呼び出し箇所で具体的な整数幅が確定している必要があります（未確定の型変数のままでは `E1015`）。
 
-```tsuzuri run=abs_min%3D128%20diff%3D255%20gcd%3D6%20fdiv%3D-4%20frem%3D1
+```tsuzuri run=sel%3D42%20const_sel%3D9%20abs_min%3D128%20diff%3D255%20gcd%3D6%20fdiv%3D-4%20frem%3D1
+@no_alloc @no_copy @no_trap @terminates
+const def step_or :: bool -> i64 -> i64 -> i64 = \cond hi lo ->
+    Int.select cond hi lo
+
+const PICKED: i64 = step_or false 100 9
+
+let sel = Int.select (3 < 5) 42i32 10i32
 let abs_min = Int.unsigned_abs (-128i8)
 let diff = Int.abs_diff (-128i8) 127i8
 let g = Int.gcd (-18) 24
 let fd = Int.div_floor (-7) 2
 let fr = Int.rem_floor (-7) 2
-$"abs_min={abs_min} diff={diff} gcd={g} fdiv={fd} frem={fr}"
+$"sel={sel} const_sel={PICKED} abs_min={abs_min} diff={diff} gcd={g} fdiv={fd} frem={fr}"
 ```
 
 ### ビット計測・ビット操作（8 関数）

@@ -5,7 +5,7 @@ Tsuzuri は式指向の静的型付け言語であり、ブロックや制御構
 ## 要点
 
 - 変数束縛は既定で不変（`let`）であり、再代入が必要なローカル変数にのみ `let mut` を明示します。
-- 再代入には `=`、等値比較には `==` を用います。代入式そのものの評価値は `unit`（`()`）です。
+- 再代入には `=`、等値比較には `==` を用います。既存の可変プレース群に対するタプル一括代入 `(p1, p2, ...) = expr`（一時変数なしの交換 `(a, b) = (b, a)` や `_` 破棄を含む）もサポートされており、代入式の評価値はいずれも `unit`（`()`）です。
 - `let` の左辺にはタプルやレコードなどの反駁不可能な分解パターンを記述できます（反駁可能なパターンは `E1021`）。
 - 同一スコープ内でのシャドーイング（同名での再束縛）が可能であり、異なる型への束縛し直しも許されます。
 - `const` は明示的な具体型注釈を伴うコンパイル時定数です。ループや分岐・再帰・局所 `Vec` 構築・文字列走査・`Unicode` 分類を伴う定数生成には `const def` を併用でき、Copy な静的対象データの定数は実行ファイル内の読み取り専用静的データ（`.rodata`）を直接参照します。
@@ -106,7 +106,35 @@ current.points = current.points + 10
 current.points + current.bonus
 ```
 
-関数越しに呼び出し元の値を書き換える場合は、`mut T` 引数または排他借用 `ref mut` を使用します。なお、外側の `let mut` 変数をラムダ式（クロージャ）が捕捉した場合、クロージャ内部では捕捉時点の値のスナップショットとして不変に保持され、外側の変数へ再代入することはできません（`E1014`）。
+関数越しに呼び出し元の値を書き換える場合は、`mut T` 引数または排他借用 `ref mut` を使用します。なお、再利用可能な第一級関数値として束縛するラムダ式が外側の `let mut` 変数を捕捉した場合、クロージャ内部では捕捉時点の値のスナップショットとして不変に保持されます（外側の `let mut` を直接更新できるスコープ付き直列コールバックについては[ラムダ式とクロージャ](./lambdas.md)を参照）。
+
+### タプル一括代入（`(p1, p2, ...) = expr`）
+
+すでに存在する 2 つ以上の可変プレースの組に対して、タプルを返す式の結果を **`(p1, p2, ...) = expr`** で一括代入できます（式の評価型は `unit`）。入れ子のタプル `(a, (b, c)) = expr` や、不要な要素を捨てるワイルドカード `_` も自由に組み合わせられます。
+
+- **左辺に指定できる可変プレース**: 単一代入で有効なすべての可変プレース——`let mut` ローカル変数、Edition 2027 以降の可変レコードフィールド `r.f`、配列・固定長配列・`Vec`・リストの要素添字 `a[idx]`、`IndexMut` を実装した型の添字 `m[i, j]`、および排他参照の逆参照 `deref p`（`ref mut arr[i]` 等を含む）——とワイルドカード `_` を記述できます（不変の `let` 変数は `E1014`、反駁可能なパターン `Some x = expr` は不可）。
+- **右辺先行評価と左から右への順次格納**: まず右辺 `expr` を完全に先行評価して一時タプル値を得た後、左辺の各プレース（添字式を含む）を左から右へ順番に評価・格納します。右辺の読み取りがすべて完了してから書き込みが始まるため、**`(a, b) = (b, a)` のような値の交換が一時変数なしで安全に動作**します（`string` や利用者定義 `Drop` 型などの非 Copy 値でも同様です）。
+- **デストラクタ（`Drop`）の確定的解放**: 左辺で上書きされる古い所有値、および `_` で破棄されるタプル要素のデストラクタは、漏れや二重解放を起こすことなくちょうど 1 回だけ実行されます。
+- **重複・重なり合うプレースの禁止（`E1014`）と格納借用検査（`E1013`）**: 同一の一括代入内で同じ場所や包含関係にある場所へ複数回書き込む記述——同一ローカル変数 `(x, x) = ...`、親とフィールド `(r, r.f) = ...`、同一添字 `(a[0], a[0]) = ...` / `(a[i], a[i]) = ...`、およびエイリアスする排他参照 `(deref p, x) = ...`——はすべてコンパイル時に **`E1014`** で拒否されます。また、短命な借用を外側の可変プレースへ格納しようとする違反は単一代入と同じく **`E1013`** で拒否されます。
+
+```tsuzuri run=right%3Aleft%3A21%3A109
+record Cursor { pos: i64 }
+
+let mut a = "left"
+let mut b = "right"
+(a, b) = (b, a)
+
+let mut prev = 0
+let mut curr = 1
+for _ in 0 ..< 8 do
+    (prev, curr) = (curr, prev + curr)
+
+let mut cur = Cursor { pos: 0 }
+let mut buf = [0, 0]
+(cur.pos, (buf[1], _)) = (10, (99, "discarded"))
+
+$"{a}:{b}:{prev}:{cur.pos + buf[1]}"
+```
 
 ## シャドーイング
 
@@ -259,7 +287,7 @@ IndexTable.codes.length * 1000 + IndexTable.codes[0] + (IndexTable.ascii_flags[6
 
 - **シグネチャの型**: 引数と戻り値はすべて具体型の値型（数値、`bool`、`unit`、`char`、`utf8char`、`string`、`utf8string`、`[T]`、`[T; N]`、およびそれらからなるタプル・レコード・共用体）に限られます。型変数、参照 `ref`、関数型、連結リスト、`Vec`、`Drop` 型は指定できません（`E1026`）。`Vec<T>` は `const def` 実行フレーム内の局所値としてのみ保持でき、最終戻り値では `Vec.to_array` によって不変配列 `[T]` へ凍結します。また `pure def` や `@cpu` との併用はできません。
 - **本体で使える構文と標準 API**:
-  - 制御と局所更新: `let`、`let mut` への再代入、局所 `let mut` をルートとする配列・固定長配列・`Vec` 要素およびレコードフィールドへの代入・複合代入（`arr[i] = v`、`v[i] = x`、`rec.f = v` 等）、`if`、`match`（ガードを含む）、`while`、範囲・配列・`Vec`・共有スライス・文字列の `for`、`break`、`continue`、共有スライス読み取り（`ref xs[a..<b]`・`deref`）、パイプライン `|>`、`xs[i]`、`new [T](n, f)`、`FixedArray.init f`、および他の `const def` の完全適用が使用できます。
+  - 制御と局所更新: `let`、`let mut` への再代入、タプル一括代入 `(a, b) = expr`、局所 `let mut` をルートとする配列・固定長配列・`Vec` 要素およびレコードフィールドへの代入・複合代入（`arr[i] = v`、`v[i] = x`、`rec.f = v` 等）、`if`（`if let` を含む）、`match`（ガードを含む）、`while`・`while let`、範囲・配列・`Vec`・共有スライス・文字列の `for`、`break`、`continue`、早期リターン `return`、共有スライス読み取り（`ref xs[a..<b]`・`deref`）、パイプライン `|>`、`xs[i]`、`new [T](n, f)`、`FixedArray.init f`、および他の `const def` の完全適用が使用できます。
   - 局所 `Vec` 操作: `Vec.empty`、`Vec.with_capacity`、`Vec.of_array`、`Vec.to_array`、`Vec.push`／`Vec.push_mut`／`Vec.push_owned`、`Vec.pop`、`Vec.length`、`Vec.capacity`、`Vec.is_empty`、`Vec.get`、`Vec.set`、`Vec.swap`、`Vec.reserve`、`Vec.truncate`、`Vec.clear`、`Vec.clone`、および `v[i]`・`v[i] = x`・`for x in v` が使用できます。
   - 文字列・文字走査と `Unicode` 分類: `String`／`Utf8String` の読み取り・変換関数（`length`、`slice`、`sub`、`decode_at`、`char_count`、`chars`、`find_from`、`rfind`、`to_code_units`、`from_code_units`、`to_bytes`、`as_bytes`、`from_bytes`、`from_slice`、`from_slice_lossy`、`is_valid`、`valid_up_to`、`compare`、`from_utf8`、`from_utf8_lossy`、`try_from_utf8_slice`、`from_string`、`is_well_formed`、`to_well_formed`、`clone`）、`Char`／`Utf8Char` 変換・ASCII 判定（`Utf8Char.to_u32`、`Utf8Char.of_u32`、`Utf8Char.of_u32_unchecked`、`Utf8Char.is_ascii_*` 等）、`Unicode` モジュールの純粋分類・テーブル参照関数（`version`、`category`、`is_alphabetic`、`is_whitespace`、`is_cased`、`is_case_ignorable`、`is_join_control`、`simple_case_fold`、`simple_case_folding`、`property_ranges`）、および `Int.*`・`not`・`Bool.likely`・`Bool.unlikely` を呼び出せます。コンパイル時のみ `Unicode` を参照した場合、実行時バイナリには Unicode ランタイムテーブルがリンクされません。
   - 禁止される構文（`E1026`）: 連結リスト `[|...|]`、文字列補間、`@checked`、`try`、許可された読み取り・局所 `Vec` 更新以外の借用束縛や排他スライス、上記以外の関数・型クラスメソッド・`extern` の呼び出し、および `Vec<T>` を `const` や `const def` の引数・最終戻り値として使用する記述は `E1026` です。

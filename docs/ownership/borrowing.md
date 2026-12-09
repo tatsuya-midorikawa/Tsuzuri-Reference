@@ -10,8 +10,8 @@
 - 借用の有効期間はブロック終端ではなく参照の**最終使用位置**（NLL: Non-Lexical Lifetimes 相当）で終了する。
 - 局所プレースでない値式に対する明示的共有借用 `ref expr` は包含する文の終端まで生存する一時スロットへ自動昇格し（文外への持ち出しは `E1013`）、直接の完全適用呼び出しでは先行する `ref mut` 実引数の**2段階借用**（予約期間中の後続引数による一時共有読み取り）が機能する。
 - スコープ付き同期・非エスケープ直列コールバックに直接渡す無名ラムダ式では、排他参照 `ref mut T` や外側の `let mut` 変数を捕捉して更新できる（再利用・エスケープ・並列文脈での排他捕捉は `E1005` / `E1013`）。
-- Edition 2027 以降では、可変レコードの独立したフィールドパスに対する排他借用（`ref mut r.field`、`ref mut r.xs[0..]`）を同時に保持できる。
-- 配列スライス（`ref xs[a..<b]` / `ref mut xs[a..<b]`）や `Tensor`・`Matrix` のビュー返却添字（`ref m[0..<2, ..]`）には `ref` の明示が必須であり、省略すると `E1042`（または範囲ウィンドウ構文で `E0002`）となる。
+- Edition 2027 以降では、可変レコードの独立したフィールドパスに対する排他借用（`ref mut r.field`、`ref mut r.xs[0..]`）を同時に保持できるほか、可変な配列 `[T]`・排他スライス `ref mut [T..]`・固定長配列 `[T; N]` の要素に対する排他借用（`ref mut xs[index]`、`ref mut xs[index].field`）および固定長配列から排他スライスへのゼロコピー変換も可能である。
+- 配列スライス（`ref xs[a..<b]` / `ref mut xs[a..<b]`）、スライスから固定長配列参照を切り出す `Array.sub_fixed*` / `Array.try_as_fixed*`、および `Tensor`・`Matrix` のビュー返却添字（`ref m[0..<2, ..]`）により、アロケーションなしで部分領域を安全に参照・更新できる（ビュー添字で `ref` を省略すると `E1042` または `E0002`）。
 
 ## 共有借用（`ref`）と排他借用（`ref mut`）
 
@@ -96,7 +96,8 @@ total + out[0] + out[1]
 | --- | --- | --- |
 | `ref T`（または既定借用引数） | 所有値 `x: T` | `ref x`（共有借用） |
 | `ref T`（または既定借用引数） | `r: ref T` または `ref mut T` | `ref r`（共有再借用） |
-| `ref mut T`（または `mut T`） | 可変な所有値 `x: T` / 可変フィールドパス | `ref mut x` / `ref mut r.f`（排他借用） |
+| `ref mut T`（または `mut T`） | 可変な所有値 `x: T` / 可変フィールド・配列要素パス | `ref mut x` / `ref mut r.f` / `ref mut xs[i]`（排他借用） |
+| `ref mut [T..]` | 可変な `[T]`・`[T; N]`、`ref mut [T]`・`ref mut [T; N]` | 全体排他スライス `ref mut xs[0..]` へのゼロコピー変換（`[T; N]` から `ref mut [T]` への変換は `E1003`） |
 | `ref mut T`（または `mut T`） | `r: ref mut T` | `ref mut r`（排他再借用） |
 | 値型 `T`（`Copy` 型のみ） | `r: ref T` または `ref mut T` | `deref r`（自動参照外し） |
 
@@ -205,11 +206,11 @@ deref r1
 
 ## レコードフィールドパスへの排他借用と要素代入（Edition 2027+）
 
-Edition 2027 以降では、`let mut` で束縛された所有者または `ref mut` 参照を起点とし、途中の経路がすべてレコードのフィールドである場所に対して、直接のフィールド代入（`b.x = 10`）および**フィールド単位の排他借用**（`ref mut b.x` や可変スライス `ref mut b.xs[0..]`）を行えます。
+Edition 2027 以降では、`let mut` で束縛された所有者または `ref mut` 参照を起点として、直接のフィールド代入（`b.x = 10`）・添字代入（`xs[i] = 10`）に加え、**フィールド単位の排他借用**（`ref mut b.x`、可変スライス `ref mut b.xs[0..]`）および可変な配列 `[T]`・排他スライス `ref mut [T..]`・固定長配列 `[T; N]` の**要素単位の排他借用**（`ref mut xs[i]`、`ref mut xs[i].field`）を行えます。
 
-異なるフィールドパス同士はメモリ領域が重ならないため、一方のフィールドを排他借用しながら別のフィールドを共有借用または排他借用できます。コンパイラはこれらの独立した参照に対して LLVM の `noalias` 属性を付与して最適化にも活用します。
+異なるレコードフィールドパス同士はメモリ領域が重ならないため、一方のフィールドを排他借用しながら別のフィールドを共有借用または排他借用できます。コンパイラはこれらの独立した参照に対して LLVM の `noalias` 属性を付与して最適化にも活用します。
 
-```tsuzuri run=45
+```tsuzuri run=55
 record State { total: i64, items: [i64] }
 record Outer { state: State, factor: i64 }
 
@@ -217,25 +218,26 @@ def accumulate :: ref mut i64 -> ref [i64] -> i64 -> unit = \dst xs factor ->
     deref dst = deref dst + Array.sum xs * factor
 
 let mut outer = Outer { state: State { total: 5, items: [1, 3] }, factor: 5 }
-let slice = ref mut outer.state.items[0..]
+let elem_ref = ref mut outer.state.items[0]
 let factor_ref = ref outer.factor
-Array.write 0 (deref factor_ref) slice
-// slice と factor_ref の使用が終わった後、state 内の独立した 2 フィールドを同時に借用
+deref elem_ref = deref factor_ref + 2
+// elem_ref と factor_ref の使用が終わった後、state 内の独立した 2 フィールドを同時に借用
 accumulate (ref mut outer.state.total) (ref outer.state.items) outer.factor
 outer.state.total
 ```
 
-フィールドパス借用に関する境界規則は次のとおりです。
+フィールドパスおよび要素排他借用に関する境界規則は次のとおりです。
 
-- **所有者全体との排他性**: いずれかのフィールドへの借用が生きている間、所有者全体（`outer` や `outer.state`）をムーブ・上書き・全体借用すると `E1014` となります。
-- **配列要素・共用体・タプル経由の排他借用禁止**: 配列やリストの要素、共用体のペイロード、タプル成分を途中に含む経路（`ref mut arr[0].total` など）は排他借用できません（`E1014`）。ただし、可変な配列・リスト・`Vec`・固定長配列に対する要素の上書き代入 `arr[i] = new_val` 自体は Edition 2027 以降でサポートされています（文字列の要素は不変）。`Vec` の 1 要素への排他参照は、`Vec` 全体を排他借用する関数 `Vec.at_mut index (ref mut v)` で得られます（[Vec](../stdlib/collections/vec.md)）。
+- **所有者全体との排他性**: いずれかのフィールドまたは要素への借用が生きている間、所有者全体（`outer` や `outer.state`、または同じ配列の別要素）をムーブ・上書き・全体借用すると `E1014` となります（同じ配列の異なる 2 要素を同時に排他借用する場合は後述の `Array.split_at_mut` を使用します）。
+- **添字評価中の共有ガード**: `ref mut values[index]` では `index` を評価している間ベース `values` が共有ガードされるため、`ref mut values[mutate (ref mut values)]` のように添字式内でベース自身を書き換えるコードは `E1014` で拒否されます。
+- **リスト・`Vec` 添字・タプル経由の直接排他借用禁止**: 連結リスト `[|T|]` や `Vec<T>` のブラケット添字、およびタプル成分に対する直接の `ref mut` 要素借用（`ref mut v[0]` など）はありません（`E1014`）。`Vec` の 1 要素への排他参照は `Vec.at_mut index (ref mut v)` で取得します（[Vec](../stdlib/collections/vec.md)。また、名前付き共用体の `ref mut U` に対する `match` / `if let` ではペイロードを `ref mut` として束縛できます）。
 - **一時値とオペーク型**: 一時値のフィールドへの借用 `ref mut (make ()).total` は `E1013`、標準ライブラリのオペークレコード（`Tensor` など）の内部フィールドへのアクセスは `E1022` となります。
 
 ## 配列スライスとビュー返却添字の借用
 
-### 共有スライス（`ref [T]`）と可変スライス（`ref mut [T..]`）
+### 共有スライス（`ref [T]`）・可変スライス（`ref mut [T..]`）・固定長配列ビュー
 
-配列 `[T]` の連続した部分範囲をコピーせずに参照するにはスライス構文を使用します。共有スライスの型は配列への共有参照と同じ `ref [T]` であり、要素をインプレースで書き換える可変スライスの型は `ref mut [T..]` です（配列全体の置換を許す `ref mut [T]` と区別されます）。
+配列 `[T]` およびインライン固定長配列 `[T; N]` の連続した部分範囲をコピーせずに参照するにはスライス構文を使用します。共有スライスの型は `ref [T]` であり、要素をインプレースで書き換える可変スライスの型は `ref mut [T..]` です（配列全体の置換を許す `ref mut [T]` と区別されます）。可変な `[T; N]`（`let mut` 束縛、Edition 2027+ の可変レコードフィールド、`ref mut [T; N]` の参照外し）も、`ref mut values[a..<b]`・全体 `let s: ref mut [T..] = ref mut values`・`ref mut [T..]` 仮引数への直接渡しによってゼロコピーで可変スライスへ変換できます（`[T; N]` から `ref mut [T]` への変換は `E1003`）。
 
 Edition 2028 では、スライスおよび `for` ループの範囲記法が統一されています。
 
@@ -254,10 +256,16 @@ let middle = ref values[1 ..< ^0]
 middle[0] + middle[1] + middle[2]
 ```
 
-可変スライス `ref mut [T..]` は要素単位の `ref mut xs[i]` を作らず、境界検査を備えた専用 API（または `xs[i] = v`）で安全に操作します。
+可変スライス `ref mut [T..]`（および共有スライス `ref [T]`）に対しては、Edition 2027+ の `xs[i] = v`・`ref mut xs[i]` に加え、以下のゼロコピー組み込み API が提供されています。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
+| `Array.at_mut` | `own i64 -> ref mut ['a..] -> ref mut 'a` | 指定位置の要素への排他参照を返す（範囲外は `BoundsCheck` トラップ、`@no_alloc`・`@no_copy`） |
+| `Array.try_at_mut` | `own i64 -> ref mut ['a..] -> Maybe<ref mut 'a>` | 指定位置の要素への排他参照を `Some` で返し、範囲外ならトラップせず `None` を返す（`@no_trap`） |
+| `Array.try_as_fixed` | `ref ['a] -> Maybe<ref ['a; N]>` | `slice.length == N` のときのみゼロコピーで `Some (ref ['a; N])` を返す（`pure`・`@no_trap`） |
+| `Array.try_as_fixed_mut` | `ref mut ['a..] -> Maybe<ref mut ['a; N]>` | `slice.length == N` のときのみゼロコピーで `Some (ref mut ['a; N])` を返す（`pure`・`@no_trap`） |
+| `Array.sub_fixed` | `own i64 -> ref ['a] -> Maybe<ref ['a; N]>` | `0 <= start && start + N <= slice.length` のとき `[start ..< start + N]` の固定長配列参照を返す（`pure`・`@no_trap`） |
+| `Array.sub_fixed_mut` | `own i64 -> ref mut ['a..] -> Maybe<ref mut ['a; N]>` | `0 <= start && start + N <= slice.length` のとき `[start ..< start + N]` の排他固定長配列参照を返す（`pure`・`@no_trap`） |
 | `Array.write` | `i64 -> 'a -> ref mut ['a..] -> unit` | 指定位置の要素を置換し、古い要素を破棄する（範囲外はトラップ） |
 | `Array.swap_in` | `i64 -> i64 -> ref mut ['a..] -> unit` | 2箇所の要素をインプレースで交換する |
 | `Array.copy_within` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref mut ['a..] -> unit` | 同じスライスの中で範囲をコピーする（範囲は重なってよい。範囲外はトラップ） |
@@ -265,14 +273,21 @@ middle[0] + middle[1] + middle[2]
 | `Array.split_at_mut` | `i64 -> ref mut ['a..] -> (ref mut ['a..] * ref mut ['a..])` | 重ならない前半・後半2つの可変スライスへ分割する |
 | `Array.prefetch_write` | `i64 -> ref mut ['a..] -> unit` | 指定位置の要素を書き込み用にキャッシュへプリフェッチするヒント（範囲外は何もしない） |
 
-```tsuzuri run=130
-let mut data = [4, 1, 3, 2]
-Array.sort_in_place (ref mut data[0..])
-match Array.split_at_mut 2 (ref mut data) with
+`try_as_fixed*`・`sub_fixed*` の固定長 `N` は期待型や `Some (chunk: ref mut [i64; 2])` のパターン型注釈から推論され（未確定時は `E1015` / `E1005`）、標準ライブラリの **`Maybe<ref mut T>`**（`T` がさらに排他参照を含まないもの）は非 `Copy` のアフィン値として元の排他借用および格納借用追跡をそのまま引き継ぎます。
+
+```tsuzuri run=145
+let mut fixed: [i64; 4] = [4, 1, 3, 2]
+Array.sort_in_place fixed
+match Array.split_at_mut 2 (ref mut fixed) with
 | (left, right) ->
-    Array.write 0 100 left
-    Array.write 1 30 right
-data[0] + data[3]
+    let p0 = Array.at_mut 0 left
+    deref p0 = 100
+    match Array.try_as_fixed_mut right with
+    | Some (pair: ref mut [i64; 2]) ->
+        pair[0] = 15
+        pair[1] = 30
+    | None -> ()
+fixed[0] + fixed[2] + fixed[3]
 ```
 
 [標準ライブラリの引数順序規約](../stdlib/conventions.md)により、`Array.write` のような書き込み関数は対象スライスを**最後の引数**に取ります。このため `Array.write 0 (part[1] * 10) part` のように前の引数で `part` を読み取ってから書き込む呼び出しは正当ですが、パイプライン `part |> Array.write 0 (part[1] * 10)` は先に `part` の排他借用が始まるため `E1014` になります。また、参照を含む値（借用を捕捉したクロージャや `ref string`）を可変スライスや `Mutex` 等へ書き込むと、その借用は書き込み先の所有者に引き継がれ、借用元より長く生き残ることはできません（`E1013` / `E1014`）。

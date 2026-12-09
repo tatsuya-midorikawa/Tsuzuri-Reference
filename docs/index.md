@@ -114,6 +114,7 @@
 - [PriorityQueue](./stdlib/collections/priority-queue.md) — 4 分木最小ヒープによる優先度キュー `PriorityQueue<'element, 'priority>` と複合操作 API
 - [List](./stdlib/collections/list.md) — チャンク連結構造を持つ不変リスト `[|'a|]` の関数型操作
 - [Seq](./stdlib/collections/seq.md) — 要素をオンデマンドに生成・変換・消費する遅延シーケンス `Seq<'a>`
+- [Iter](./stdlib/collections/iter.md) — 単相化・ヒープ確保ゼロで動作するスタック値イテレータプロトコル `Iterator<Self, Item>` とアダプタ・終端操作群
 - [Map](./stdlib/collections/map.md) — 昇順チャンク配列による順序付き不変連想マップ `Map<'k, 'v>`
 - [Set](./stdlib/collections/set.md) — 昇順チャンク配列による順序付き不変集合 `Set<'a>` と集合演算
 - [HashMap](./stdlib/collections/hashmap.md) — 挿入順序を保持する高速ハッシュマップ `HashMap<'k, 'v>`
@@ -182,6 +183,7 @@
 ### 入出力・OS・システム・ネットワーク (`docs/stdlib/sys/`)
 
 - [IO](./stdlib/sys/io.md) — 純粋計算と副作用を分離する遅延入出力モナド `IO<'a>` と標準入出力関数
+- [BufIo と ByteStream](./stdlib/sys/buf-io.md) — `File.Handle`・`Net.TcpStream`・インメモリバッファに共通対応するバッファ付きリーダー `BufReader`・ライター `BufWriter` と `ByteRead` / `ByteWrite` 型クラス
 - [File](./stdlib/sys/file.md) — ファイルのテキスト/バイナリ読み書き、既存バッファ直読み書き（`read_into` / `write_slice`）、5 ホスト共通標準ストリーム（`stdin` / `stdout` / `stderr`）、ストリームハンドル操作
 - [Dir](./stdlib/sys/dir.md) — ディレクトリの作成、一覧走査、再帰削除、存在確認
 - [Path](./stdlib/sys/path.md) — ホスト I/O を伴わない純粋なパス結合・正規化・拡張子/親ディレクトリ抽出

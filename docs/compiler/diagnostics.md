@@ -141,7 +141,7 @@ flowchart TD
 | `E1020` | パターン構文・分解の不備。共用体ケースのペイロード有無・形状不一致、OR パターン両辺での束縛変数不一致、固定長配列に対する可変長配列パターン、アクティブパターンのケース数・引数違反 |
 | `E1021` | パターンマッチの網羅性不足。`match` 式、関数ガード、単一パターン `let` 束縛、および Edition 2027 以降のラムダ引数・`for ... in`・計算式束縛における反駁可能パターンの不足ケース検出 |
 | `E1022` | 可視性とカプセル化の違反。他モジュールの `private` 宣言の参照、公開シグネチャでの `private` 型の使用（リーク）、`private export`、オペークな標準ライブラリレコード（`Map`・`HashMap`・`PriorityQueue`・`SmallBytes`・`SmallVec`・`Random.Pcg`・`Random.Pcg64`・`Random.SeedSequence`・`File.Handle`・`BigInt`・`Arena`・`Arena.Handle`・`BumpArena`・`Net.Address`・`Atomic`・`Mutex` 等）の直接構築・フィールド参照、標準ライブラリ内部専用プリミティブ（`Os.__*`・`Net.__*`・`Arena.__next_id`・`BumpArena.__*`・`Array.__blit`・`Array.__fill`・`Array.__copy_within` 等）の呼び出し |
-| `E1023` | ループ外または関数・`tzroutine`・ビルダー境界・`finally` 節を跨ぐ不正な `break` / `continue` |
+| `E1023` | ループ外または関数・`tzroutine`・ビルダー境界・`finally` 節を跨ぐ不正な `break` / `continue`、および関数外またはビルダー境界・`finally` 節・契約式内での不正な `return` |
 | `E1024` | 型宣言のパラメーター・命名規則違反。型名や共用体ケース名の小文字始まり、重複・未使用・未宣言の型パラメーターや定数長パラメーター、循環する型エイリアス |
 | `E1025` | `deriving` 自動導出の違反。導出非対応クラスや非対応フィールド型、停止しない再帰 `Default`、`Encode` / `Decode` を持たない型への `@json`、重複 `@json` 名、JSON トークン種別が衝突する匿名共用体の `Decode` |
 | `E1026` | コンパイル時定数（`const` / `const def`）の評価エラー。定数評価中のトラップ（ゼロ除算等）、循環参照、評価ステップ数または呼び出し深さ上限超過、`const def` で許可されない借用・関数値・副作用式、4 MiB を超える静的定数データ |

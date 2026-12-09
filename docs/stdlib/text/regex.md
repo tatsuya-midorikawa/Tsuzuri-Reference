@@ -10,6 +10,7 @@
 - 優先順位は Perl / RE2 / Rust `regex` と同じ **leftmost-first**（最左・選択順優先）であり、1 回の探索時間は $O(\text{命令数} \times \text{入力スカラー数})$ です。
 - 返却される一致区間 `(start, end)` は半開区間 `[start, end)` であり、`string` では UTF-16 コード単位、`utf8string` および `[ubyte]`（`*_bytes`）ではバイト単位です。
 - `*_bytes` 系関数は `ref [ubyte]` を UTF-8 検証コピーなしで直接ゼロコピー検索し、不正な UTF-8 バイトが含まれていてもトラップや無限ループを起こしません。また `find_all*_into` 系関数は呼び出し元の `ref mut Vec<(i64 * i64)>` バッファを再利用して一致区間を追記します。
+- `find_iter`・`find_utf8_iter`・`find_bytes_iter` は組み込みプロトコル `Iterator<Self, (i64 * i64)>` を実装するスタック値イテレータ（`Regex.Matches { r }` / `Regex.ByteMatches { r }`）を返し、出力配列や毎要素のヒープクロージャをアロケーションせずに `for (start, end) in ...` や [`Iter`](../collections/iter.md) アダプタで一致区間を順次走査できます。
 - 文字クラス `\d`・`\w`・`\s`・単語境界 `\b`・`i` フラグのケースフォールディングは既定で Unicode 17.0.0 に準拠し、`(?-u)` フラグで ASCII 限定に切り替えられます。
 - 線形時間保証を維持するため、後方参照（`\1` 等）・先読み / 後読み・名前付きグループ・アトミックグループはサポート外（`ErrorKind.Unsupported`）としています。
 
@@ -18,6 +19,7 @@
 [標準ライブラリの設計規約](../conventions.md)に従い、検索・置換・分割の対象となるテキストやバイトスライス（`ref string`・`ref utf8string`・`ref [ubyte]`・`ref 's`）は最後の引数です。ただし一致区間を既存ベクタへ書き込む `find_all_into`・`find_all_utf8_into`・`find_all_bytes_into` では、書き込み先である `output: ref mut Vec<(i64 * i64)>` が最後の引数になります。コンパイル済み `ref Regex` が第 1 引数、開始オフセットや置換テンプレートがその中間に置かれるため、パイプライン `|>` や関数合成 `>>` とそのまま組み合わせられます。
 
 - `Regex.find re text` / `Regex.find_at re start text` / `Regex.find_at_bytes re start bytes`
+- `Regex.find_iter re text` / `Regex.find_utf8_iter re text` / `Regex.find_bytes_iter re bytes`
 - `Regex.find_all_into re text (ref mut output)` / `Regex.find_all_bytes_into re bytes (ref mut output)`
 - `Regex.replace_all re replacement text`（`replacement` と `text` は同型のため順序に注意してください）
 
@@ -95,7 +97,43 @@ let nb = Vec.length (ref buf)
 $"hit={hit} first={first} at={at} all={all} caps={caps} reused={n16},{n8},{nb}"
 ```
 
-## 公開関数一覧（全 33 関数）
+### スタック値イテレータによる順次照合（`find_iter`・`find_utf8_iter`・`find_bytes_iter`）
+
+一致区間を 1 件ずつ処理したい場合や先頭数件で打ち切りたい場合は、出力配列 `[(i64 * i64)]` を一括確保する `find_all*` の代わりにスタック値イテレータ関数を使用します。
+
+- **`Regex.find_iter (ref re) (ref text)`**: オペークな `Regex.Matches { r }`（`Iterator<Regex.Matches, (i64 * i64)>` 実装）を返し、UTF-16 コード単位の半開区間 `(start, end)` を順に生成します。
+- **`Regex.find_utf8_iter (ref re) (ref text)`** / **`Regex.find_bytes_iter (ref re) (ref bytes)`**: オペークな `Regex.ByteMatches { r }`（`Iterator<Regex.ByteMatches, (i64 * i64)>` 実装）を返し、バイトオフセットの半開区間 `(start, end)` を順に生成します。
+
+いずれも結果格納用の `Vec` や毎ステップのクロージャをアロケーションせず、単相化された直接呼び出しループとして `for (start, end) in ...` や [`Iter`](../collections/iter.md) のアダプタとそのまま組み合わせられます。空一致の直後は 1 Unicode スカラー（`find_bytes_iter` で不正 UTF-8 バイト上にある場合は 1 バイト）だけ前進して次の一致を探索し、`break` や `Iter.take` で途中終了した時点で残りの入力走査は即座に打ち切られます。
+
+```tsuzuri run=u16_width=6%20u8_spans=[(3,%204),%20(5,%207)]%20first_two=2
+let re = Regex.compile "\\d+" |> Result.get
+
+let s16 = "1, 22, 333"
+let mut u16_width = 0
+for (a, b) in Regex.find_iter (ref re) (ref s16) do
+    u16_width += b - a
+
+let s8 = u8"é 7 89"
+let u8_spans = Regex.find_utf8_iter (ref re) (ref s8) |> Iter.to_array
+
+let raw = "id=10 id=20 id=30 id=40"B
+let first_two =
+    Regex.find_bytes_iter (ref re) (ref raw)
+    |> Iter.take 2
+    |> Iter.count
+
+$"u16_width={u16_width} u8_spans={u8_spans} first_two={first_two}"
+```
+
+## 公開関数一覧（全 36 関数）
+
+### 公開イテレータ型
+
+| 型 | 実装プロトコル | 説明 |
+| --- | --- | --- |
+| `Regex.Matches { r }` | `Iterator<Regex.Matches, (i64 * i64)>` | `Regex.find_iter` が返す `string` 上のオペークなスタック値イテレータ（直接構築・フィールド参照は `E1022`） |
+| `Regex.ByteMatches { r }` | `Iterator<Regex.ByteMatches, (i64 * i64)>` | `Regex.find_utf8_iter` / `Regex.find_bytes_iter` が返すバイト区間上のオペークなスタック値イテレータ（`E1022`） |
 
 ### コンパイル・エスケープ・メタ情報・診断（4 関数）
 
@@ -106,7 +144,7 @@ $"hit={hit} first={first} at={at} all={all} caps={caps} reused={n16},{n8},{nb}"
 | `Regex.group_count` | `ref Regex -> i64` | 全体一致（グループ 0）を除いた捕捉グループ `(...)` の総数 |
 | `Regex.search_steps` | `ref Regex -> ref string -> i64` | `find` 実行時の Pike VM ステップ数（線形時間特性の検証・計測用） |
 
-### `string` 向け照合・置換・分割（8 関数）
+### `string` 向け照合・置換・分割（9 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -115,11 +153,12 @@ $"hit={hit} first={first} at={at} all={all} caps={caps} reused={n16},{n8},{nb}"
 | `Regex.find_at` | `ref Regex -> own i64 -> ref string -> Maybe<(i64 * i64)>` | `start` 以降の最初の一致を返す（範囲外・サロゲートペア内部は `None`） |
 | `Regex.find_all` | `ref Regex -> ref string -> [(i64 * i64)]` | 左から重ならないすべての一致区間を返す |
 | `Regex.find_all_into` | `ref Regex -> ref string -> ref mut Vec<(i64 * i64)> -> unit` | 重ならないすべての一致コード単位区間を `output` の末尾へ追記する |
+| `Regex.find_iter` | `{ r } :: ref { r } Regex -> ref { r } string -> Regex.Matches { r }` | 重ならないすべての一致コード単位区間 `(start, end)` を順次返すスタック値イテレータ |
 | `Regex.captures` | `ref Regex -> ref string -> Maybe<[(i64 * i64)]>` | 要素 `0` に全体一致、要素 `k` に第 `k` グループ区間（不参加は `(-1, -1)`）を格納した配列を返す |
 | `Regex.replace_all` | `ref Regex -> ref string -> ref string -> string` | 全一致を置換テンプレート（`${n}` でグループ展開、`$$` で `$`）で置換 |
 | `Regex.split` | `ref Regex -> ref string -> [string]` | 一致箇所を区切りとして分割した部分文字列配列を返す |
 
-### `utf8string` 向け照合・置換・分割（8 関数）
+### `utf8string` 向け照合・置換・分割（9 関数）
 
 オフセットおよび区間の単位はすべて UTF-8 バイトです。`find_at_utf8` で `start` がマルチバイト文字の後続バイトを指す場合はトラップせず `None` を返します。
 
@@ -130,11 +169,12 @@ $"hit={hit} first={first} at={at} all={all} caps={caps} reused={n16},{n8},{nb}"
 | `Regex.find_at_utf8` | `ref Regex -> own i64 -> ref utf8string -> Maybe<(i64 * i64)>` | バイト位置 `start` 以降の最初の一致（非スカラー境界・範囲外は `None`） |
 | `Regex.find_all_utf8` | `ref Regex -> ref utf8string -> [(i64 * i64)]` | 重ならないすべての一致バイト区間 |
 | `Regex.find_all_utf8_into` | `ref Regex -> ref utf8string -> ref mut Vec<(i64 * i64)> -> unit` | 重ならないすべての一致バイト区間を `output` の末尾へ追記する |
+| `Regex.find_utf8_iter` | `{ r } :: ref { r } Regex -> ref { r } utf8string -> Regex.ByteMatches { r }` | 重ならないすべての一致 UTF-8 バイト区間 `(start, end)` を順次返すスタック値イテレータ |
 | `Regex.captures_utf8` | `ref Regex -> ref utf8string -> Maybe<[(i64 * i64)]>` | 全体一致と各捕捉グループのバイト区間配列 |
 | `Regex.replace_all_utf8` | `ref Regex -> ref utf8string -> ref utf8string -> utf8string` | `utf8string` の全一致を置換テンプレートで置換 |
 | `Regex.split_utf8` | `ref Regex -> ref utf8string -> [utf8string]` | 一致箇所で分割した `utf8string` 配列 |
 
-### `[ubyte]` 向けゼロコピー照合（6 関数）
+### `[ubyte]` 向けゼロコピー照合（7 関数）
 
 UTF-8 検証コピーを行わず `ref [ubyte]` を直接検索します。不正な UTF-8 バイトはトラップせず非一致の 1 バイトとして走査されます。
 
@@ -145,6 +185,7 @@ UTF-8 検証コピーを行わず `ref [ubyte]` を直接検索します。不�
 | `Regex.find_at_bytes` | `ref Regex -> own i64 -> ref [ubyte] -> Maybe<(i64 * i64)>` | バイト位置 `start` 以降の最初の一致（範囲外または妥当なマルチバイト文字内部は `None`） |
 | `Regex.find_all_bytes` | `ref Regex -> ref [ubyte] -> [(i64 * i64)]` | 重ならないすべての一致バイト区間 |
 | `Regex.find_all_bytes_into` | `ref Regex -> ref [ubyte] -> ref mut Vec<(i64 * i64)> -> unit` | 重ならないすべての一致バイト区間を `output` の末尾へ追記する |
+| `Regex.find_bytes_iter` | `{ r } :: ref { r } Regex -> ref { r } [ubyte] -> Regex.ByteMatches { r }` | 重ならないすべての一致バイト区間 `(start, end)` をゼロコピーで順次返すスタック値イテレータ |
 | `Regex.captures_bytes` | `ref Regex -> ref [ubyte] -> Maybe<[(i64 * i64)]>` | 全体一致と各捕捉グループのバイト区間配列 |
 
 ### `RegexText` 多相関数（7 関数）
@@ -202,5 +243,6 @@ $"{e1} {e2}"
 - [Utf8String](utf8string.md)
 - [Text](text.md)
 - [Unicode](unicode.md)
+- [Iter](../collections/iter.md)
 - [Result](../core/result.md)
 - [標準ライブラリの設計規約](../conventions.md)
