@@ -84,6 +84,18 @@ let b = Some 6 |> quarter |> Maybe.or_else (\() -> Some 0)
 $"{Maybe.default_value (-1) a} {Maybe.default_value (-1) b}"
 ```
 
+### オプショナルパイプライン `|?>` による連鎖
+
+`Maybe.bind`・`Maybe.map` にラムダ式を渡す連鎖は、オプショナルパイプライン `|?>` でも書けます。`m |?> f` は `m` が `None` なら `f` を評価せずに `None`、`Some v` なら `f v` で、`f` の結果が `Maybe` ならそのまま（`Maybe.bind` に相当）、それ以外なら `Some` に包みます（`Maybe.map` に相当）。右辺ではパイプトピック `$` で中身を任意の位置に書け、クロージャを作らずその場に展開されるため、参照越しの `Maybe` を借用のまま扱えます（詳細は [演算子と式](../../expressions/operators.md) を参照）。
+
+```tsuzuri run=30%20-1%207
+let halve = \n -> if n % 2 == 0 then Some (n / 2) else None
+let a = Some 12 |?> halve |?> halve |?> $ * 10
+let b = Some 6 |?> halve |?> halve |?> $ * 10
+let c = Some 20 |?> halve |?> $ - 3
+$"{Maybe.default_value (-1) a} {Maybe.default_value (-1) b} {Maybe.default_value (-1) c}"
+```
+
 ## コンピュテーション式 `Maybe { ... }`
 
 `std/Maybe.tc` は `Maybe` ビルダーを提供しており、`let!`・`and!`・`do!`・`match!`・`for`・`while`・`return`・`return!` を使用できます。途中の束縛が `None` になった時点で後続の継続はスキップされ、ブロック全体の結果が `None` になります。

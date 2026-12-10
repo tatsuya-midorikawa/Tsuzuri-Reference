@@ -4,12 +4,14 @@ Tsuzuri のすべての演算子は式として値を返し、16 段階の優先
 
 ## 要点
 
-- 演算子の優先順位は順位 1（最も弱いパイプライン `|>`）から順位 16（最も強い関数適用・フィールド参照・添字）までの 16 段階です。
+- 演算子の優先順位は順位 1（最も弱いパイプライン `|>`・`|?>`）から順位 16（最も強い関数適用・フィールド参照・添字）までの 16 段階です。
+- オプショナルパイプライン `lhs |?> rhs` は `Maybe.None` を短絡伝播し、パイプトピック `$` は段の右辺の任意の位置へ左辺の値を流し込みます（`10 |> Int.max $ 3`）。どちらもクロージャを作らずその場に展開されます。
 - 二項演算子のうちべき乗 `**` のみが右結合であり、その他の二項演算子はすべて左結合です。比較演算子は連鎖しません。
 - 整数演算は既定でビット幅に応じて折り返します（未定義動作はありません）。オーバーフローを例外として検出したい式には `@checked` を付与します。
 - 整数のゼロ除算、符号付き最小値の `-1` による除算、負の整数指数は `@checked` の有無によらず言語トラップとなります。
 - 算術・比較・ビット・論理演算子は参照オペランド（`(ref a) + (ref b)` や借用引数同士の演算）を直接受け付け、`string` や `BigInt` などを複製・消費せずに扱えます。
 - 添字とスライスは「基底 → 各キー成分（左から右）」の順に評価され、キー評価中の基底の変更は `E1014` で禁止されます。末尾相対位置 `^k`、範囲演算子群、多次元添字 `a[i, j]`、ビュー添字に対する `ref` 明示規則（`E1042`）、および `Maybe` を短絡伝播するオプショナル射影・添字（`?.field`・`?[key]`）が統一されています。
+- キーを左に置く後置ルックアップ `key@[container]`・`key?@[container]` は `container[key]`・`container?[key]` と同じ検索を「キー → コンテナ」の順に評価し、多段の間接参照を入れ子にせず左から右へ連鎖できます。
 
 ## 演算子の優先順位と結合性
 
@@ -17,7 +19,7 @@ Tsuzuri のすべての演算子は式として値を返し、16 段階の優先
 
 | 順位 | 演算子 | 結合性 | 分類・意味 | 記述例 |
 | --- | --- | --- | --- | --- |
-| 1 | `\|>` | 左結合 | パイプライン（左辺の値を右辺の関数へ渡す） | `xs \|> Array.sum` |
+| 1 | `\|>`, `\|?>` | 左結合 | パイプライン（左辺の値を右辺の関数へ渡す）<br/>オプショナルパイプライン（`Maybe.None` を短絡） | `xs \|> Array.sum`<br/>`opt \|?> parse` |
 | 2 | `>>`, `<<` | 左結合 | 関数合成（`>>` は前方合成、`<<` は後方合成） | `parse >> validate` |
 | 3 | `\|\|` | 左結合 | 短絡論理和 | `ready \|\| fallback` |
 | 4 | `&&` | 左結合 | 短絡論理積 | `valid && active` |
@@ -32,10 +34,10 @@ Tsuzuri のすべての演算子は式として値を返し、16 段階の優先
 | 13 | `**` | **右結合** | べき乗（指数演算） | `2 ** 3 ** 2` |
 | 14 | `as Type` | 左結合 | 明示的な数値型キャスト | `count as f64` |
 | 15 | `-`, `+`, `!`, `~~~`, `~`<br/>`ref`, `ref mut`, `deref` | 単項前置 | 符号反転、単項正、論理否定、ビット反転<br/>共有借用、排他借用、参照外し | `-x`, `!done`, `~~~mask`<br/>`ref xs`, `deref ptr` |
-| 16 | 空白適用 `f x`<br/>`.field`, `[index]`, `?.field`, `?[key]` | 左結合 | 関数呼び出し・部分適用<br/>フィールド参照・添字・スライス・オプショナル射影・オプショナル添字 | `add 10 20`<br/>`user.name`, `m[i, j]`, `opt?.id`, `g?[h]` |
+| 16 | 空白適用 `f x`<br/>`.field`, `[index]`, `?.field`, `?[key]`<br/>`@[container]`, `?@[container]` | 左結合 | 関数呼び出し・部分適用<br/>フィールド参照・添字・スライス・オプショナル射影・オプショナル添字<br/>後置ルックアップ・オプショナル後置ルックアップ | `add 10 20`<br/>`user.name`, `m[i, j]`, `opt?.id`, `g?[h]`<br/>`h@[g]`, `h?@[g]` |
 
 - **代入との優先関係**: 再代入 `=` は上記のどの二項演算子よりも弱く結合します。
-- **改行をまたぐ継続**: 二項演算子の直後で改行するか、次行の先頭に `|>`・`>>`・`<<`・`||`・`&&` を置くと、前の行の式への継続として解析されます。空白による関数適用は改行をまたぎません。
+- **改行をまたぐ継続**: 二項演算子の直後で改行するか、次行の先頭に `|>`・`|?>`・`>>`・`<<`・`||`・`&&` を置くと、前の行の式への継続として解析されます。空白による関数適用は改行をまたぎません。
 - **比較の非連鎖性**: `1 < x < 10` は `(1 < x) < 10` と解釈され、`bool` と整数の比較となるため `E1003` になります。範囲判定は `1 < x && x < 10` と記述します。
 - **借用・参照外しの正準記法**: 借用と参照外しにはキーワード `ref`・`ref mut`・`deref` を用います（記号 `&`・`&mut`・`*` は `E0004` になります）。後ろに別の引数が続く場合は `f (ref mut counter) 1` のように括弧で囲みます。
 
@@ -175,6 +177,63 @@ $"piped={piped} fwd={fwd} bwd={bwd}"
 - 優先順位は `>>`・`<<`（順位 2）が `|>`（順位 1）より強いため、`5 |> inc >> dbl` は `5 |> (inc >> dbl)` と解釈されます。
 - 標準ライブラリの関数は操作対象（コレクションや文字列など）を最後の引数に取る規約で統一されているため、`items |> Array.map f |> Array.sum` のように自然な左から右へのデータ変換パイプラインを記述できます。
 
+### パイプトピック `$`
+
+パイプラインの段（`|>` または `|?>`）の右辺の中では、`$` がその段へ流れてきた値を指します。最後の引数以外の位置へ値を渡したり、同じ値を複数回使ったりできます。
+
+```tsuzuri run=middle%3D7%20last%3D-7%20squared%3D49%20nested%3D16
+def sub :: i64 -> i64 -> i64 = \a b -> a - b
+
+let middle = 10 |> sub $ 3
+let last = 10 |> sub 3
+let squared = 7 |> ($ * $)
+let nested = 10 |> ($ + (2 |> $ * 3))
+$"middle={middle} last={last} squared={squared} nested={nested}"
+```
+
+- **省略時**: 右辺が `$` を含まない段は、従来どおり左辺を右辺の関数の最後の引数として適用します（`10 |> sub 3` は `sub 3 10`）。意味・評価順序・生成コードは `$` の導入前と同一です。
+- **束縛**: 右辺が `$` を含む段 `lhs |> rhs` は `{ let $ = lhs; rhs }` と同じ意味で、`lhs` を 1 回だけ評価して不変の値として束縛します。束縛は通常の `let` と同じなので、非 Copy の変数を左辺に置くとその変数はムーブされます（後で使うと `E1012`。残したいときは `(ref text) |> f $ 1` のように貸します）。非 Copy の `$` を `own` の引数へ 2 回渡すと `E1012` です。
+- **スコープ**: `$` は、それを右辺に含む最も内側の段のものです。入れ子の段では、内側の段の右辺の `$` は内側の値、内側の段の左辺の `$` は外側の値を指します（上の `nested` では `2 |> $ * 3` の `$` が `2`、外側の `$` が `10`）。ラムダ式の本体から捕捉することもできます。
+- **組み合わせ**: `$` は一次式なので、`$.field`・`$?.field`・`$[i]`・`$?[k]`・`$@[list]`・`f $ y` のように他の構文とそのまま組み合わせられます。
+- **誤り**: どの段の右辺にもない `$` は `E1005`（kind `pipe_topic_outside_pipeline`）です。`$0` のような番号付きの形はなく `E0002` になります。文字列補間 `$"..."`・`u8$"..."` は従来どおりです。
+
+### オプショナルパイプライン `|?>`
+
+`lhs |?> rhs` は `Maybe` を返す処理をつなぐパイプラインです。`lhs` が `Maybe.None` なら右辺を評価せずに `Maybe.None` を返し、`Maybe.Some v` なら `v` を右辺へ渡します。`Maybe.bind`・`Maybe.map` にラムダ式を渡す形と違い、クロージャを作らずその場に展開されるため、借用を保ったまま書けます。
+
+```tsuzuri run=parsed%3D12%20rejected%3D-1%20walk%3D30%20length%3D5
+record Step { value: i64, next: Maybe<Arena.Handle<Step>> }
+record Bag { label: string }
+
+def digit :: string -> Maybe<i64> = \text ->
+    if text.length == 1 then Maybe.Some (text[0] as i64 - 48) else Maybe.None
+
+def label_length :: ref Maybe<Bag> -> Maybe<i64> = \bag -> bag |?> $.label.length
+
+let parsed = Maybe.Some "4" |?> digit |?> (\n -> n + 8)
+let rejected = Maybe.Some "42" |?> digit |?> (\n -> n + 8)
+
+let mut list: Arena<Step> = Arena.empty()
+let h3 = Arena.insert (Step { value: 30, next: Maybe.None }) list
+let h2 = Arena.insert (Step { value: 20, next: Maybe.Some h3 }) list
+let h1 = Arena.insert (Step { value: 10, next: Maybe.Some h2 }) list
+let walk = list?[h1]?.next
+    |?> list?[$]?.next
+    |?> list?[$]?.value
+
+let bag = Maybe.Some (Bag { label: "hello" })
+let length = label_length (ref bag)
+$"parsed={Maybe.default_value (-1) parsed} rejected={Maybe.default_value (-1) rejected} walk={Maybe.default_value (-1) walk} length={Maybe.default_value (-1) length}"
+```
+
+- **左辺**: `lhs`（参照・`Rc`・`Arc` の自動参照外しの後）は `Maybe<T>` でなければなりません（それ以外は `E1003`）。1 回だけ評価されます。
+- **右辺**: 右辺が `$` を含むときは `$` を `v` に束縛して評価し、含まないときは `v` を右辺の関数の最後の引数として適用します（`m |?> f` は `m |?> f $`）。
+- **結果の型**: 右辺の型が `Maybe<U>`（またはその共有参照）ならそのまま結果になり（`Maybe.bind` に相当し、二重に包みません）、それ以外の型 `R` なら `Maybe.Some` に包んだ `Maybe<R>` になります（`Maybe.map` に相当）。`m |?> $` は中身の型を変えません（`Maybe<Rc<T>>` は `Maybe<Rc<T>>` のまま）。
+- **借用と所有**: 左辺が値（関数の結果など）か、`Maybe<T>` そのものを持つ変数のときは値として受け取り、`$` は `T` です（非 Copy の変数はムーブされます）。参照越しに読む `Maybe`（`ref Maybe<T>` の引数や `(ref m) |?> ...`、`Rc<Maybe<T>>`）と、フィールドや要素などほかの値の一部である `Maybe`（`bag.label |?> ...`、`xs[0] |?> ...`、`g[h].name |?> ...`）は借用のままで、`T` が非 Copy なら `$` は `ref T` になります。参照・`Rc`・`Arc` を通って届く非 Copy の場所式（`$.label` など）の結果は `Maybe<ref R>` として借用を保ちます（場所式の型が `Maybe<U>` なら `Maybe<ref U>`。一時値からの借用が外へ出ると `E1013`、借用中の変更は `E1014`、借用した `$` を `own` の引数へ渡すと `E1012`）。
+- **優先順位**: `|>` と同じ順位 1 の左結合で、`a |> b |?> c |> d` は `((a |> b) |?> c) |> d` です。行頭に置くと前の行の式を継続します。
+- **実引数**: 段の式は `ref`（読み取り）の仮引数の実引数にそのまま書けます（`Maybe.is_some (m |?> f)`）。
+- **対象**: `Maybe` 専用です。`Result` のエラー伝播には `Result { let! ... }` を使います。
+
 ## 参照オペランドへの対応
 
 算術演算子（`+`、`-`、`*`、`/`、`%`、`*`、`**`、単項 `-`）、比較演算子（`==`、`!=`、`<`、`<=`、`>`、`>=`）、ビット演算子（`&&&`、`|||`、`^^^`、`<<<`、`>>>`、単項 `~~~`）、および論理演算子（`&&`、`||`、`!`）では、被演算子の型が共有参照 `ref T` または排他参照 `ref mut T` であり、`T` の先頭の型構築子が確定している場合、自動的に参照を 1 段外した `T` の演算として解決されます（`ref ref T` の場合は 1 段だけ外して `ref T` になります）。
@@ -216,11 +275,13 @@ Tsuzuri のあらゆる複合式は左から右へ正格評価されます。
 | --- | --- |
 | 二項演算 `a + b` | 左辺 `a` → 右辺 `b`（`&&`・`\|\|` は短絡評価） |
 | 関数適用 `f a b` | 関数式 `f` → 引数 `a` → 引数 `b` |
-| パイプライン `x \|> f` | 左辺 `x` → 関数式 `f` → 適用 |
+| パイプライン `x \|> f` | 左辺 `x` → 関数式 `f` → 適用（右辺が `$` を含む段は、左辺 `x` を 1 回評価して `$` に束縛 → 右辺） |
+| オプショナルパイプライン `m \|?> f` | 左辺 `m` → `Maybe.None` なら右辺を評価せず `Maybe.None` → `Maybe.Some v` なら `$` を `v` に束縛して右辺 |
 | 配列・リスト・タプル | ソース上に記述された要素順（左から右へ 1 回ずつ） |
 | レコード構築・更新 `{ r with f = a, g = b }` | 元レコード `r` → 記述順の各フィールド式 `a`, `b`（型宣言順ではない） |
 | 代入 `target = rhs` | **右辺 `rhs` を先に評価** → 代入先 `target`（添字を含む）の評価 → 古い値の破棄と書き込み |
 | 添字・スライス `base[c1, c2, ...]` | **基底 `base`** → **キー成分 `c1`, `c2`, ... を左から右**（範囲成分内は 始点 → ステップ → 終点） → 境界検査と読み出し |
+| 後置ルックアップ `key@[container]` | **キー `key`** → **コンテナ `container`** → 境界検査と読み出し（代入 `key@[container] = rhs` は `rhs` → `key` → `container`） |
 
 添字やスライスのキー式を評価している間、基底 `base` は共有借用された状態になります。そのため `xs[xs.length - 1]` のようにキー式の中で基底を読み取ることは安全に行えますが、キーを評価する途中で基底へ再代入・ムーブ・排他借用（`ref mut`）を行うと借用競合エラー `E1014`（kind `borrow_conflict`）として静的に拒否されます。
 
@@ -295,6 +356,34 @@ let xs = [10, 20, 30]
 let hit = Maybe.default_value (-1) xs?[1]
 let miss = Maybe.default_value (-1) xs?[9]
 $"hit={hit} miss={miss}"
+```
+
+### 後置ルックアップ `key@[container]` とオプショナル後置ルックアップ `key?@[container]`
+
+添字 `container[key]` はコンテナを外側に書くため、ハンドルやキーを多段に辿ると `ring[ring[ring[h].next].next].value` のように内側から読む入れ子になります。後置ルックアップ `key@[container]`（英語の *key at container*）は同じ添字をキーを左・コンテナを右に置いて書き、`h@[ring].next@[ring].next@[ring].value` のように左から右へ連鎖できます。
+
+- **構文**: `@` は直前の式および直後の `[` と空白を挟まずに密着している場合だけ後置演算子になります（`?@[` は `?`・`@`・`[` の 3 文字がすべて密着）。空白や改行を挟んだ `@checked (...)` などの属性と、型付きホール `?`（`E1030`）の解釈は変わりません。順位 16 の左結合後置演算子であり、`ref h@[g]` は `ref (h@[g])`、`ref mut (h1, h2)@[g]` は `ref mut ((h1, h2)@[g])` です。関数の実引数の位置でも直前の項に結合し、`f (h1, h2)@[g]` は `f ((h1, h2)@[g])` です。角括弧の中はコンテナ式 1 個で、空の `x@[]` や `x@[a, b]` は `E0002` です。範囲はキーではないため、スライスは従来どおり `ref xs[0..3]` と書きます。
+- **`key@[container]`**: 型検査・境界検査・借用規則は `container[key]` と同一で、`container[key]` が受理するキー（配列・`Vec`・リスト・文字列の添字、`Arena` のハンドルおよびハンドル組、`Map`・`HashMap`・`Matrix`・`Tensor`、利用者定義の `Index`・`IndexMut`・`IndexBorrowMut`）をそのまま受理します。末尾からの位置 `^k` だけは角括弧の先頭でしか書けないため対象外で、`(^1)@[xs]` は `E0002` です（`xs[^1]` と書きます）。プレースとしても同一で、`h@[g] = v`・`h@[g].field += 1`・`(h1@[g], h2@[g]) = pair`・`ref h@[g]`・`ref mut h@[g]` が書けます。
+- **評価順序**: キーを先に 1 回評価し、その後にコンテナを評価します。キーの評価が先に終わるため、値を読む検索では、キーの式がコンテナを変更・差し替えてもかまいません（`(Arena.insert node (ref mut g))@[g].value`、`(grow (ref mut xs))@[xs]`、`ref (Arena.insert node (ref mut g))@[g]`、`Map`・`HashMap`・利用者定義の `Index` の検索は成立し、`g[Arena.insert node (ref mut g)]` は基底の借用が先行するため `E1014` です）。代入は `rhs` → `key` → `container`、複合代入は `key` → `container` → `rhs` の順です。
+- **`key?@[container]`**: キーを先に評価し（Copy のキーは値として、非 Copy の場所式のキーは共有借用として保持します）、キーが `Maybe.None` なら**コンテナを評価せずに** `Maybe.None` を返します。`Maybe.Some k`（または `Maybe` でないキー）のときだけコンテナを評価し、以降は `container?[key]` と同じ安全な検索（範囲外・無効キー・`Maybe.None` のコンテナは `Maybe.None`）を行います。
+- **制限**: 組み込みの配列・`Vec`・リスト・文字列の要素を場所のまま使う位置（代入の左辺・複合代入・`ref`・`ref mut`、および非 Copy の要素の読み取り）では、要素を場所に保つためにコンテナをキーより先に貸します。順序を入れ替えて評価することはなく、評価順が観測されうる組み合わせは次のように扱われます。(a) コンテナが変数・そのフィールド・不変の束縛が持つ参照の参照外しのときは受理され、キーの式がそのコンテナを変更すると `E1014` です。(b) それ以外のコンテナ（`let mut` の参照の参照外しのようにキーが付け替えうるもの、関数呼び出しやブロックを含む式）は `E1005`（kind `postfix_at_place_order`）です。キーが定数または不変の `let` の値だけを読む式（フィールド・長さ・組み込みの整数と真偽値の演算を含む）のとき、およびキーとコンテナの両方が作用のない読み取りのときは、順序が観測されないため (b) のコンテナでも受理されます（`k@[rows[i + 1]] = v`）。`E1005` になったときは、キーを不変の `let` に束縛してから `k@[...]` と書きます。Copy の要素を値として読む検索と、`Arena`・`Map`・`HashMap`・利用者定義の `Index` 系インスタンスにはこの制限はありません。
+
+```tsuzuri run=walk%3D30%20safe%3D-1%20cell%3D21%20trace%3D12
+record Step { value: i64, next: Maybe<Arena.Handle<Step>> }
+
+def note :: i64 -> ref mut i64 -> unit = \digit trace -> deref trace = deref trace * 10 + digit
+
+let mut list: Arena<Step> = Arena.empty()
+let h3 = Arena.insert (Step { value: 30, next: Maybe.None }) list
+let h2 = Arena.insert (Step { value: 20, next: Maybe.Some h3 }) list
+let h1 = Arena.insert (Step { value: 10, next: Maybe.Some h2 }) list
+let walk = Maybe.default_value (-1) (h1?@[list]?.next?@[list]?.next?@[list]?.value)
+let safe = Maybe.default_value (-1) (h3?@[list]?.next?@[list]?.value)
+h2@[list].value += 1
+let mut trace = 0
+let xs = [5, 6, 7]
+let _picked = { note 1 (ref mut trace); 2 }@[{ note 2 (ref mut trace); xs }]
+$"walk={walk} safe={safe} cell={h2@[list].value} trace={trace}"
 ```
 
 ## 関連項目

@@ -9,7 +9,7 @@
 - `Arena<'a>` は全ノードの所有権を一括保持する非 `Copy` のオペーク型であり、公開フィールドへの直接アクセスや構築は `E1022` で保護されている。
 - `Arena.Handle<'a>` はアリーナ ID・スロット番号・世代番号の 3 つの `i64` からなる軽量な `Copy` 値である。ハンドル自体は要素の寿命を延ばさないため、ハンドル同士が循環してもメモリリークは発生しない。
 - 正準操作 `Arena.insert`・`Arena.remove`・`Arena.update` は `ref mut Arena<'a>` をインプレース更新し、パイプライン向けの所有値消費版として `Arena.insert_owned`・`Arena.remove_owned`・`Arena.update_owned` も提供される。
-- 単一ハンドル添字 `g[h]`（フィールド読み書き `g[h].field = v`・`ref g[h]`・`ref mut g[h]`）、2〜4 要素の同時排他借用 `ref mut g[h1, h2]`、オプショナル添字 `g?[h]`、および `Maybe` 汚染なしで循環グラフを宣言構築する `Arena.cyclic` ブロック（内部プリミティブ `Arena.reserve`・`Arena.put`）をサポートする。
+- 単一ハンドル添字 `g[h]`（フィールド読み書き `g[h].field = v`・`ref g[h]`・`ref mut g[h]`）、2〜4 要素の同時排他借用 `ref mut g[h1, h2]`、オプショナル添字 `g?[h]`、同じ添字をハンドルを左に置いて左から右へ連鎖できる後置ルックアップ `h@[g]`・`h?@[g]`・`ref mut (h1, h2)@[g]`、および `Maybe` 汚染なしで循環グラフを宣言構築する `Arena.cyclic` ブロック（内部プリミティブ `Arena.reserve`・`Arena.put`）をサポートする。
 - `Arena.remove` で要素を削除するとスロットの世代番号が進むため、削除前の古いハンドル（ダングリングハンドル）はスロット再利用後も確実に無効と判定される。
 - 無効（または `Arena.reserve` 直後の未投入）ハンドルに対して `contains` は `false`、`get` / `get_mut`（および `g?[h]`）は `Maybe.None`、`remove` / `remove_owned` は無変更のまま `Maybe.None` を返し、`at` / `at_mut`（および `g[h]`）・`update` / `update_owned` はトラップする。
 - アリーナ自体の `Drop` は内部の密な配列を先頭から反復解放するため、深い循環グラフであってもスタックオーバーフローを起こさずに一括解放される。
@@ -68,6 +68,32 @@ let (h1, _h2, _h3) = Arena.cyclic ring {
 let step3 = ring[ring[ring[h1].next].next].next
 let back = ring[h1].prev
 $"loop={step3 == h1} last={ring[back].value}"
+```
+
+### 後置ルックアップ `h@[g]`・`h?@[g]` による左から右の走査
+
+`g[h]`・`g?[h]` はアリーナを外側に書くため、リンクを多段に辿ると内側から読む入れ子になります。後置ルックアップ `h@[g]`（`g[h]` と同じ添字）と `h?@[g]`（`g?[h]` と同じ添字）はハンドルを左に置き、辿る順に左から右へ書けます。プレースとしての扱い（フィールド代入・複合代入・`ref`・`ref mut`・ハンドル組による同時排他借用）も `g[h]` と同じです。評価順序は「ハンドル → アリーナ」で、`h?@[g]` はハンドルが `Maybe.None` のときアリーナ式を評価しません（詳細は [演算子と式](../../expressions/operators.md) を参照）。
+
+```tsuzuri run=step3%3Dtrue%20last%3D130%20pair%3D40
+record RingNode {
+    value: i64,
+    prev: Arena.Handle<RingNode>,
+    next: Arena.Handle<RingNode>,
+}
+
+let mut ring: Arena<RingNode> = Arena.with_capacity 3
+let (h1, h2, _h3) = Arena.cyclic ring {
+    let a = RingNode { value: 10, prev: c, next: b }
+    let b = RingNode { value: 20, prev: a, next: c }
+    let c = RingNode { value: 30, prev: b, next: a }
+    (a, b, c)
+}
+let step3 = h1@[ring].next@[ring].next@[ring].next
+h1@[ring].prev@[ring].value += 100
+let (first, second) = ref mut (h1, h2)@[ring]
+first.value = first.value + second.value
+second.value = first.value - second.value
+$"step3={step3 == h1} last={h1@[ring].prev@[ring].value} pair={h1@[ring].value + h2@[ring].value}"
 ```
 
 `Arena.cyclic` の各右辺評価中は対象アリーナが排他借用されているため、未投入スロットを誤って読み書きするコードは借用検査 `E1014` によりコンパイル時に拒否されます。
@@ -162,10 +188,10 @@ Maybe.default_value 0 (Channel.recv ch)
 | 関数 | 型シグネチャ | 計算量 | 説明 |
 | --- | --- | --- | --- |
 | `Arena.contains` | `own Arena.Handle<'a> -> ref Arena<'a> -> bool` | $O(1)$ | ハンドルがこのアリーナの生存要素を指していれば `true`、無効・予約中なら `false` |
-| `Arena.get` | `own Arena.Handle<'a> -> ref Arena<'a> -> Maybe<ref 'a>` | $O(1)$ | 有効ハンドルなら共有借用を `Some` で返し、無効・予約中なら `None`（`g?[h]` と等価） |
+| `Arena.get` | `own Arena.Handle<'a> -> ref Arena<'a> -> Maybe<ref 'a>` | $O(1)$ | 有効ハンドルなら共有借用を `Some` で返し、無効・予約中なら `None`（`g?[h]`・`h?@[g]` と等価） |
 | `Arena.get_mut` | `own Arena.Handle<'a> -> ref mut Arena<'a> -> Maybe<ref mut 'a>` | $O(1)$ | 有効ハンドルなら排他借用を `Some` で返し、無効・予約中なら `None` |
-| `Arena.at` | `own Arena.Handle<'a> -> ref Arena<'a> -> ref 'a` | $O(1)$ | 要素の共有借用を返す（無効・予約中はトラップ。`ref g[h]` と等価） |
-| `Arena.at_mut` | `own Arena.Handle<'a> -> ref mut Arena<'a> -> ref mut 'a` | $O(1)$ | 要素の排他借用を返す（無効・予約中はトラップ。`ref mut g[h]` と等価） |
+| `Arena.at` | `own Arena.Handle<'a> -> ref Arena<'a> -> ref 'a` | $O(1)$ | 要素の共有借用を返す（無効・予約中はトラップ。`ref g[h]`・`ref h@[g]` と等価） |
+| `Arena.at_mut` | `own Arena.Handle<'a> -> ref mut Arena<'a> -> ref mut 'a` | $O(1)$ | 要素の排他借用を返す（無効・予約中はトラップ。`ref mut g[h]`・`ref mut h@[g]` と等価） |
 | `Arena.iter` | `ref Arena<'a> -> Seq<(Arena.Handle<'a> * ref 'a)>` | 全体 $O(n)$ | 密な格納順で `(ハンドル, 要素の共有借用)` を遅延列挙する |
 
 ### 挿入・削除・更新・先行予約
