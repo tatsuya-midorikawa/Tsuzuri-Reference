@@ -60,7 +60,7 @@ flowchart TD
     G2 --> P2
     P1 --> M1["OS スレッド M0"]
     P2 --> M2["OS スレッド M1"]
-    G3 -.->|P を占有せず待機| Poller["netpoller (kqueue / epoll / WSAPoll)"]
+    G3 -.->|P を占有せず待機| Poller["netpoller (kqueue / io_uring・epoll / IOCP)"]
 ```
 
 ### スケジューラとスタック管理
@@ -79,7 +79,7 @@ flowchart TD
 
 ### OS ブロッキング呼び出しとソケット非同期 I/O の統合
 
-- **ソケット I/O（netpoller）**: tzroutine の内部で [`Net`](../stdlib/sys/net.md) モジュールの同期関数（`Net.accept`・`Net.connect`・`Net.read`・`Net.write` 等）を呼び出すと、ランタイム内部の netpoller（macOS は `kqueue`、Linux は `epoll`、Windows は `WSAPoll`）がその tzroutine のみを中断させ、OS スレッド（P）は即座に他の tzroutine の実行へ回されます。コールバックや `async`/`await` の色分けなしに、自然な直列コードで高並行サーバーを記述できます。
+- **ソケット I/O（netpoller）**: tzroutine の内部で [`Net`](../stdlib/sys/net.md) モジュールの同期関数（`Net.accept`・`Net.connect`・`Net.read`・`Net.write` 等）を呼び出すと、ランタイム内部の netpoller（macOS は `kqueue`、Linux は `io_uring`（`io_uring` 非対応環境または `TSUZURI_NETPOLL=epoll` 指定時は `epoll`）、Windows は `IOCP`（`\Device\Afd\Tsuzuri` の `IOCTL_AFD_POLL`。Windows の `tsuzuri test`・`bench` ランナーでは `WSAPoll` にフォールバックし、その間 P は解放されます））がその tzroutine のみを中断させ、OS スレッド（P）は即座に他の tzroutine の実行へ回されます。コールバックや `async`/`await` の色分けなしに、自然な直列コードで高並行サーバーを記述できます。
 - **ファイル・FFI 等の OS 待機**: `extern` 関数、`File` / `Dir`、`Process.run`、標準入出力などの OS 呼び出しが約 20 µs 以上ブロックした場合、監視スレッドがそのスレッドから P を切り離して別の OS スレッドへ引き継ぐため、残りの tzroutine の実行は停止しません。
 
 ### WebAssembly（JSPI）での動作

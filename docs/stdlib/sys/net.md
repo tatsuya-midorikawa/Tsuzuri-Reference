@@ -284,7 +284,7 @@ def main :: unit -> i32 = \() ->
 
 ## `tzroutine` との非ブロッキング統合
 
-`tzroutine { ... }` 内で `connect`・`accept`・`read`・`write`・`recv_from`・`send_to` を呼び出すと、ランタイムの netpoller（macOS は `kqueue`、Linux は `epoll`、Windows は `WSAPoll`）がソケットの準備完了まで当該 tzroutine のみをサスペンドし、ワーカースレッド上で他の tzroutine を実行し続けます。
+`tzroutine { ... }` 内で `connect`・`accept`・`read`・`write`・`recv_from`・`send_to` を呼び出すと、ランタイムの netpoller（macOS は `kqueue`、Linux は `io_uring`（`io_uring` 非対応環境または `TSUZURI_NETPOLL=epoll` 指定時は `epoll`）、Windows は `IOCP`（`\Device\Afd\Tsuzuri` の `IOCTL_AFD_POLL`。Windows の `tsuzuri test`・`bench` ランナーでは `WSAPoll` にフォールバックし、その間 P は解放されます））がソケットの準備完了まで当該 tzroutine のみをサスペンドし、ワーカースレッド上で他の tzroutine を実行し続けます。
 
 ```tsuzuri run=echoes:%203
 def main :: unit -> i32 = \() ->
