@@ -193,33 +193,33 @@ raw_input
 
 ## コンパイル時定数（const と const def）
 
-コンパイル時に値が確定する定数は `const` で宣言します。型推論は行われないため、コロン `:` に続けて具体型を明示する必要があります（省略すると `E0002`）。
+コンパイル時に値が確定する定数は `const` で宣言します。型推論は行われないため、コロン `:` に続けて具体型を明示する必要があります（省略すると `E0002`）。定数名には `UPPER_SNAKE_CASE`（例: `const MAX_SIZE: i64 = 100`）を推奨します（構文上の強制はなく、`const def` は関数のため `snake_case` を推奨します。詳細は [コーディングスタイル](../syntax/lexical-structure.md#コーディングスタイル) 参照）。
 
 ```text
-[private] const 名前: 型 = 定数式
+[private] const NAME: Type = 定数式
 ```
 
 ```tsuzuri run=42
-const Answer: i64 = Base + 2
-const Base: i64 = 40
+const ANSWER: i64 = BASE + 2
+const BASE: i64 = 40
 
-Answer
+ANSWER
 ```
 
 `const` 宣言には次の規則が適用されます。
 
-- **前方参照とモジュール間参照**: 同一ファイル内で後から宣言される定数を参照できます。既定で公開され、他モジュールからは `Module.Name` で参照します（非公開にする場合は `private const`）。
+- **前方参照とモジュール間参照**: 同一ファイル内で後から宣言される定数を参照できます。既定で公開され、他モジュールからは `Module.NAME` で参照します（非公開にする場合は `private const`）。
 - **常時検査**: どこからも参照されない定数であっても、コンパイル時に型検査と定数評価が行われます。
 - **名前空間と配置可能ファイル**: 関数と同じ値の名前空間に属し、同名の関数や定数との重複は `E1001` です。`.tz` および `.tc` ファイルのトップレベルに配置でき、型クラス定義ファイル `.tt` に置くと `E1018` になります。
 - **`@literal` 形式**: `@literal def PI :: f64 = 3.141592653589793` のように `@literal` 属性を付けた `def` でも、`const` とまったく同じコンパイル時定数を宣言できます（[契約と属性](./contracts-and-attributes.md)を参照）。
 
 ```tsuzuri project=ConstConfig file=Config.tz
-const MaxRetries: i64 = 3
-const TimeoutMs: i64 = 1500
+const MAX_RETRIES: i64 = 3
+const TIMEOUT_MS: i64 = 1500
 ```
 
 ```tsuzuri run=4500 project=ConstConfig file=Main.tz
-Config.MaxRetries * Config.TimeoutMs
+Config.MAX_RETRIES * Config.TIMEOUT_MS
 ```
 
 ### 定数式で使える構文と数値規則
@@ -246,13 +246,13 @@ Config.MaxRetries * Config.TimeoutMs
 - **静的対象データに該当しない型**: `string`、`utf8string`、連結リスト、`Vec`、または利用者定義の `Drop` を持つ型を含む定数は静的データ対象外であり、値として使用されるたびに複製が展開されます（なお、トップレベル `const` の最終型に `Vec<T>` を含めることはできず、`const def` 内で `Vec.to_array` により不変配列 `[T]` へ凍結します）。
 
 ```tsuzuri run=42
-const Primes: [i64] = [2, 3, 5, 7, 11, 13]
+const PRIMES: [i64] = [2, 3, 5, 7, 11, 13]
 
-def primes_table :: unit -> ref [i64] = \() -> ref Primes
+def primes_table :: unit -> ref [i64] = \() -> ref PRIMES
 
-def slice_window :: i64 -> i64 -> ref [i64] = \from until -> ref Primes[from..<until]
+def slice_window :: i64 -> i64 -> ref [i64] = \from until -> ref PRIMES[from..<until]
 
-Primes[0] + (primes_table ())[5] + Array.sum (slice_window 1 4) + Primes.length * 2
+PRIMES[0] + (primes_table ())[5] + Array.sum (slice_window 1 4) + PRIMES.length * 2
 ```
 
 静的データの定数に対する `ref C`、`ref C.field`、`C[i]`、`C.field[i]`、`C.length`、`C.field`、`ref C[a..<b]`、`for x in C` は、配列や構造体を複製せず実行時のヒープ確保 0 回でバイナリ内の `.rodata` を直接読み取ります。この共有借用はプログラムの実行全体にわたって有効なため、関数の戻り値として返したり、参照フィールドを持つレコードに格納したりしてもライフタイムエラー（`E1013`）にならず、複数 `tzroutine` からもロックなしで同時に読み取れます（ただし書き込みや `ref mut C` は `E1013` で拒否されます）。一方、`let copy = Primes`、`let t = C.field`、`deref (ref C)` のように所有値として束縛・複製した場合は新規ヒープ領域へ独立した複製が作られるため、スコープ終了時の解放処理（`@tz.free`）が `.rodata` 領域へ到達することはありません。

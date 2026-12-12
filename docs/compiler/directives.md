@@ -36,15 +36,15 @@ Tsuzuri ではプラットフォーム差や実行環境の違いをソーステ
 C の `#define` 定数や F# の `[<Literal>]` に相当するコンパイル時定数は、`const` 宣言（または互換属性 `@literal def`）で記述します。型検査を経た定数として評価され、ゼロ除算や循環参照はコンパイル時に `E1026` で検出されます。ループや再帰を伴うコンパイル時計算には `const def` を使用します。
 
 ```tsuzuri run=1024
-const BlockSize: i64 = 1 <<< 10
+const BLOCK_SIZE: i64 = 1 <<< 10
 
 const def align_up :: i64 -> i64 -> i64 = \size align ->
     ((size + align - 1) / align) * align
 
-align_up 900 BlockSize
+align_up 900 BLOCK_SIZE
 ```
 
-`@literal def Answer :: i64 = 42` の形式も `const Answer: i64 = 42` と同等に機能します。
+`@literal def ANSWER :: i64 = 42` の形式も `const ANSWER: i64 = 42` と同等に機能します（定数名は `UPPER_SNAKE_CASE` 推奨）。
 
 ### オーバーフロー検査付き算術（`@checked`）
 
