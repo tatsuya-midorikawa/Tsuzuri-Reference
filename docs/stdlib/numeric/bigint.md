@@ -4,7 +4,7 @@
 
 ## 要点
 
-- リテラルは `12345678901234567890I`（または `0xFFI`・`0b1010I`）のように接尾辞 `I` を付けて記述します。`bigint` が期待される文脈では接尾辞なしの整数リテラルも自動的に多倍長整数となります。
+- リテラルは `12345678901234567890n`（または `0xFFn`・`0b1010n`、旧来の `I` サフィックスも互換受理し `tsuzuri fmt` が `n` へ正規化）のようにサフィックス `n` を付けて記述します。`bigint` が期待される文脈ではサフィックスなしの整数リテラルも自動的に多倍長整数となります。
 - `let` 束縛などの型注釈では `bigint` と `BigInt` のどちらも使用できますが、`def` の型シグネチャ `::` 内ではレコード名である `BigInt` を記述します（`:: bigint` は `E1004`）。
 - 四則演算（`+`, `-`, `*`, `/`, `%`）・符号反転・累乗（`**`）・等値および順序比較（`==`, `<` 等）・`Display`・`Parse`・`Hash`・`Default` を備えています。
 - `BigInt` は `Copy` 型として振る舞いますが、内部表現として $10^9$ 基数の `i64` 桁配列を保持するため、読み取り専用の操作では `ref BigInt` による共有借用が効率的です。
@@ -16,11 +16,11 @@
 ## 基本的な使い方
 
 ```tsuzuri run=doubled%3D19999999999999999999999999999%20q%3D-3%20r%3D-1%20fits%3Dnone
-let price = 9999999999999999999999999999I
-let doubled = price * 2I + 1I
-let q = -7I / 2I
-let r = -7I % 2I
-let power = 2I ** 100
+let price = 9999999999999999999999999999n
+let doubled = price * 2n + 1n
+let q = -7n / 2n
+let r = -7n % 2n
+let power = 2n ** 100
 let fits = match BigInt.to_i64 (ref power) with
     | Some _ -> "some"
     | None -> "none"
@@ -55,15 +55,14 @@ $"doubled={doubled} q={q} r={r} fits={fits}"
 `BigInt.of_string`（および `Parse.parse`）が受理するのは先頭の `-`（任意）と連続する ASCII 数字 `'0'`〜`'9'` のみです。先頭の `+`、`0x` / `0b` プレフィックス、アンダースコア `_`、前後の空白文字を含む入力はいずれもトラップせず `None` を返します。
 
 ```tsuzuri run=sum%3D9223372036854775808%20parsed%3D-1200%20plus%3Dnone%20cmp%3D1
-def step_up :: BigInt -> BigInt
-fn step_up x = x + 1I
+def step_up :: BigInt -> BigInt = \x -> x + 1n
 
-let sum = step_up (BigInt.of_i64 9223372036854775807i64)
-let parsed = BigInt.of_string "-1200" |> Maybe.default_value 0I
+let sum = step_up (BigInt.of_i64 9223372036854775807il)
+let parsed = BigInt.of_string "-1200" |> Maybe.or 0n
 let plus = match BigInt.of_string "+12" with
     | Some _ -> "some"
     | None -> "none"
-let cmp = BigInt.compare (ref sum) 0I
+let cmp = BigInt.compare (ref sum) 0n
 $"sum={sum} parsed={parsed} plus={plus} cmp={cmp}"
 ```
 
