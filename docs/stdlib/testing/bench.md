@@ -31,7 +31,7 @@ bench "10万要素の合計（事前生成を除く）" =
     Bench.with_input (\() -> new [i64](100000, \i -> i)) (\xs -> sum_slice xs)
 
 bench "整数の文字列化" =
-    Bench.of (\() -> to_string 123456789)
+    Bench.of (\() -> str 123456789)
 ```
 
 - **`Bench.with_input setup run`**: 標本ごとに `setup ()` を 1 回だけ実行して入力値を構築し、その共有借用 `ref 'a` を `run` に `iterations` 回渡した合計ナノ秒を返します。`setup` の実行時間と入力値の解放（drop）時間は計測区間に入りません。

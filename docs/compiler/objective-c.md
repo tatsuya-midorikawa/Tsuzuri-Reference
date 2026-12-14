@@ -161,7 +161,7 @@ extern class NSMutableArray : NSObject {
 def churn :: i64 -> i64u = \rounds ->
     let mut total = 0i64u
     for _ in 1 ..= rounds do
-        total = total + ObjC.with_autorelease_pool (\() ->
+        total = total + ObjC.pool (\() ->
             let mut count = 0i64u
             for _ in 1 ..= 1000 do
                 let items = NSMutableArray.array ()
@@ -253,7 +253,7 @@ extern class NSTimer : NSObject {
 record Controller { timer: ObjC.Weak<NSTimer> }
 
 def stop :: ref Controller -> unit = \controller ->
-    match ObjC.load_weak (ref controller.timer) with
+    match ObjC.load (ref controller.timer) with
     | Maybe.Some timer -> NSTimer.invalidate (ref timer)
     | Maybe.None -> ()
 ```
@@ -287,7 +287,7 @@ def main :: unit -> i32 = \() ->
     match TzThrower.boom (ref thrower) with
     | Ok () -> 1
     | Error e ->
-        do! IO.writeln $"{ObjC.exception_name (ref e)}: {ObjC.exception_reason (ref e)}"
+        do! IO.puts $"{ObjC.exc_name (ref e)}: {ObjC.exc_reason (ref e)}"
         0
 ```
 

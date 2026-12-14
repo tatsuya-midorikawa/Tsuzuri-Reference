@@ -21,13 +21,13 @@ Tsuzuri では、`string` や `Vec<T>` などの標準メモリ資源は所有�
 record Guard { id: i64 }
 
 instance Drop<Guard> {
-    fn drop self = do! IO.writeln $"release {self.id}"
+    fn drop self = do! IO.puts $"release {self.id}"
 }
 
 def main :: unit -> i32 = \() ->
     let first = Guard { id: 10 }
     let second = Guard { id: 20 }
-    do! IO.writeln $"work: {first.id}, {second.id}"
+    do! IO.puts $"work: {first.id}, {second.id}"
     0
 ```
 
@@ -64,17 +64,17 @@ def main :: unit -> i32 = \() ->
 record Resource { id: i64 }
 
 instance Drop<Resource> {
-    fn drop self = do! IO.writeln $"drop {self.id}"
+    fn drop self = do! IO.puts $"drop {self.id}"
 }
 
 def main :: unit -> i32 = \() ->
     let early = Resource { id: 7 }
     let mut slot = Resource { id: 1 }
-    do! IO.writeln "step1"
+    do! IO.puts "step1"
     slot = Resource { id: 99 }
-    do! IO.writeln "step2"
+    do! IO.puts "step2"
     Owned.drop early
-    do! IO.writeln "step3"
+    do! IO.puts "step3"
     0
 ```
 
@@ -103,18 +103,18 @@ flowchart TD
 record Part { label: string }
 
 instance Drop<Part> {
-    fn drop self = do! IO.writeln $"field {self.label}"
+    fn drop self = do! IO.puts $"field {self.label}"
 }
 
 record Whole { a: Part, b: Part }
 
 instance Drop<Whole> {
-    fn drop _self = do! IO.writeln "outer drop"
+    fn drop _self = do! IO.puts "outer drop"
 }
 
 def main :: unit -> i32 = \() ->
     let _w = Whole { a: Part { label: "A" }, b: Part { label: "B" } }
-    do! IO.writeln "body end"
+    do! IO.puts "body end"
     0
 ```
 
@@ -131,7 +131,7 @@ Tsuzuri では、同一関数内の `try ... with ... finally` が捕捉する `
 record ScopeGuard { id: i64 }
 
 instance Drop<ScopeGuard> {
-    fn drop self = do! IO.writeln $"cleanup {self.id}"
+    fn drop self = do! IO.puts $"cleanup {self.id}"
 }
 
 def checked_step :: i32 -> i32 -> Result<i32, Exception> = \a b ->
@@ -145,7 +145,7 @@ def main :: unit -> i32 = \() ->
     let msg = match checked_step 2147483647 1 with
         | Result.Ok _ -> "ok"
         | Result.Error _ -> "caught overflow"
-    do! IO.writeln msg
+    do! IO.puts msg
     0
 ```
 
@@ -161,12 +161,12 @@ def main :: unit -> i32 = \() ->
 record Session { name: string }
 
 instance Drop<Session> {
-    fn drop self = do! IO.writeln $"close {self.name}"
+    fn drop self = do! IO.puts $"close {self.name}"
 }
 
 def main :: unit -> i32 = \() ->
     use s = Session { name: "session" }
-    do! IO.writeln $"using {s.name}"
+    do! IO.puts $"using {s.name}"
     0
 ```
 

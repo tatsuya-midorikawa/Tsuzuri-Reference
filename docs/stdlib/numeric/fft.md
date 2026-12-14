@@ -23,15 +23,15 @@
 ```tsuzuri run=dc%3D10%20bins%3D3%20back%3D[1,%202,%203,%204]
 let signal = Tensor.of_array [4] [1.0, 2.0, 3.0, 4.0]
 let dc =
-    match Fft.rfft (Tensor.view signal) with
+    match Fft.r2c (Tensor.view signal) with
     | Result.Ok spectrum ->
         let terms = Tensor.as_array spectrum
         $"dc={terms[0].re} bins={terms.length}"
     | Result.Error problem -> $"{problem}"
 let back =
-    match Fft.rfft (Tensor.view signal) with
+    match Fft.r2c (Tensor.view signal) with
     | Result.Ok spectrum ->
-        match Fft.irfft (Tensor.view spectrum) with
+        match Fft.c2r (Tensor.view spectrum) with
         | Result.Ok samples -> $"{Tensor.to_array samples}"
         | Result.Error problem -> $"{problem}"
     | Result.Error problem -> $"{problem}"
@@ -42,7 +42,7 @@ $"{dc} back={back}"
 
 ```tsuzuri run=true
 let x = Tensor.of_array [4] [Complex.of 1.0 0.0, Complex.of 1.0 0.0, Complex.of 1.0 0.0, Complex.of 1.0 0.0]
-match Fft.fft (Tensor.view x) with
+match Fft.fwd (Tensor.view x) with
 | Result.Ok y ->
     let s = Tensor.as_array y
     s[0].re == 4.0 && s[1].re == 0.0 && s[2].re == 0.0 && s[3].re == 0.0
@@ -65,7 +65,7 @@ match Fft.fft (Tensor.view x) with
 ```tsuzuri run=terms%3D4%20first%3D0.5
 let x = Tensor.of_array [2] [Complex.of 1.0 0.0, Complex.of 1.0 0.0]
 let opts = Fft.Options { axis: 0, n: Maybe.Some 4, norm: Fft.Norm.Forward }
-match Fft.fft_with opts (Tensor.view x) with
+match Fft.fwd_with opts (Tensor.view x) with
 | Result.Ok y ->
     let terms = Tensor.as_array y
     $"terms={terms.length} first={terms[0].re}"
@@ -109,7 +109,7 @@ match Fft.fft_with opts (Tensor.view x) with
 
 ```tsuzuri run=[2,%202,%202]
 let half = Tensor.of_array [2] [Complex.of 6.0 0.0, Complex.of 0.0 0.0]
-match Fft.irfft_len 3 (Tensor.view half) with
+match Fft.c2r_len 3 (Tensor.view half) with
 | Result.Ok samples -> $"{Tensor.to_array samples}"
 | Result.Error problem -> $"{problem}"
 ```
@@ -130,12 +130,12 @@ match Fft.irfft_len 3 (Tensor.view half) with
 
 ```tsuzuri run=[2,%203]%20true
 let image = Tensor.of_array [2, 4] [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
-match Fft.rfft2 (Tensor.view image) with
+match Fft.r2c2 (Tensor.view image) with
 | Result.Ok spectrum ->
     let view = Tensor.view spectrum
     let shape = Array.copy (Tensor.shape view)
-    match Fft.irfft2 view with
-    | Result.Ok back -> $"{shape} {Tensor.to_array back == Tensor.to_array (Tensor.to_tensor (Tensor.view image))}"
+    match Fft.c2r2 view with
+    | Result.Ok back -> $"{shape} {Tensor.to_array back == Tensor.to_array (Tensor.own (Tensor.view image))}"
     | Result.Error problem -> $"{problem}"
 | Result.Error problem -> $"{problem}"
 ```
@@ -156,8 +156,8 @@ match Fft.rfft2 (Tensor.view image) with
 > **引数順の注意**: `Fft.fftfreq spacing n` および `Fft.rfftfreq spacing n` は、標本間隔 `spacing` が第 1 引数、点数 `n` が第 2 引数です（NumPy の `np.fft.fftfreq(n, d)` とは逆順です）。
 
 ```tsuzuri run=[0,%200.25,%20-0.5,%20-0.25]%20[-0.5,%20-0.25,%200,%200.25]
-let frequencies = Fft.fftfreq 1.0 4
-let centered = Fft.fftshift (Tensor.view frequencies)
+let frequencies = Fft.freq 1.0 4
+let centered = Fft.shift (Tensor.view frequencies)
 $"{Tensor.as_array frequencies} {Tensor.as_array centered}"
 ```
 
@@ -184,7 +184,7 @@ let mut work = [Complex.of 0.0 0.0, Complex.of 0.0 0.0]
 let mut output = [Complex.of 0.0 0.0, Complex.of 0.0 0.0]
 match made with
 | Result.Ok plan ->
-    match Fft.execute_into plan input (ref mut work) (ref mut output) with
+    match Fft.exec_into plan input (ref mut work) (ref mut output) with
     | Result.Ok _ -> $"{Array.map (\z -> z.re) output}"
     | Result.Error problem -> $"{problem}"
 | Result.Error problem -> $"{problem}"
@@ -201,7 +201,7 @@ match made with
 
 ```tsuzuri run=true
 let x = Tensor.init [3, 4] (\i -> Complex.of (i as f64) 0.0)
-match (Fft.fft_parallel (Tensor.view x), Fft.fft (Tensor.view x)) with
+match (Fft.fwd_parallel (Tensor.view x), Fft.fwd (Tensor.view x)) with
 | (Result.Ok parallel, Result.Ok serial) -> parallel == serial
 | _ -> false
 ```
@@ -212,11 +212,11 @@ match (Fft.fft_parallel (Tensor.view x), Fft.fft (Tensor.view x)) with
 let empty: Tensor<Complex<f64>> = Tensor.of_array [0] []
 let line = Tensor.of_array [2] [Complex.of 1.0 0.0, Complex.of 2.0 0.0]
 let first =
-    match Fft.fft (Tensor.view empty) with
+    match Fft.fwd (Tensor.view empty) with
     | Result.Error problem -> $"{problem}"
     | Result.Ok _ -> "ok"
 let second =
-    match Fft.fft_axis 2 (Tensor.view line) with
+    match Fft.fwd_axis 2 (Tensor.view line) with
     | Result.Error problem -> $"{problem}"
     | Result.Ok _ -> "ok"
 $"{first} / {second}"

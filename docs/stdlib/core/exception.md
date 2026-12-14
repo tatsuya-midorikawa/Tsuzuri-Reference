@@ -50,7 +50,7 @@ def safe_add :: i32 -> i32 -> Result<i32, Exception> = \x y ->
     | e is OverflowException -> e
 
 match safe_add 2147483647 1 with
-| Ok value -> to_string (value as i64)
+| Ok value -> str (value as i64)
 | Error err -> Err.msg (ref err)
 ```
 
@@ -79,7 +79,7 @@ def checked_inc :: i32 -> Result<i32, CalcError> = \x ->
     | _ is OverflowException -> CalcError { code: 100 }
 
 match checked_inc 2147483647 with
-| Ok value -> to_string (value as i64)
+| Ok value -> str (value as i64)
 | Error err -> Err.msg (ref err)
 ```
 

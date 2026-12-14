@@ -20,7 +20,7 @@
 ```tsuzuri run=bytes%3D4%20sum%3D25%20pt%3D30%20after%3D0%20cap_kept%3Dtrue
 record Point { x: i64, y: f64 }
 
-let mut pool = BumpArena.with_capacity 256
+let mut pool = BumpArena.with_cap 256
 let raw = BumpArena.alloc_bytes 4 (ref pool)
 let nums = BumpArena.init_slice 4 (\i -> i + 1) (ref pool)
 let fives = BumpArena.fill_slice 3 5i64 (ref pool)
@@ -28,11 +28,11 @@ let pt = BumpArena.alloc (Point { x: 30, y: 1.5 }) (ref pool)
 let bytes_len = raw.length
 let sum = nums[0] + nums[1] + nums[2] + nums[3] + fives[0] + fives[1] + fives[2]
 let px = pt.x
-let cap_before = BumpArena.capacity (ref pool)
+let cap_before = BumpArena.cap (ref pool)
 // 切り出したすべてのスライス・参照の最終使用後なので reset できる
 BumpArena.reset (ref mut pool)
-let after = BumpArena.allocated_bytes (ref pool)
-let cap_kept = BumpArena.capacity (ref pool) == cap_before
+let after = BumpArena.used (ref pool)
+let cap_kept = BumpArena.cap (ref pool) == cap_before
 $"bytes={bytes_len} sum={sum} pt={px} after={after} cap_kept={cap_kept}"
 ```
 
@@ -43,14 +43,14 @@ $"bytes={bytes_len} sum={sum} pt={px} after={after} cap_kept={cap_kept}"
 `BumpArena` モジュールは[引数の順序](../conventions.md)の原則に従い、対象である **`BumpArena`（`ref {r} BumpArena` または `ref mut BumpArena`）を常に最後の引数**に取ります。これにより `|>` によるパイプライン表記で確保やリセットを記述できます。
 
 ```tsuzuri run=copied%3D6%20len%3D8%20reset%3D0
-let mut pool = BumpArena.with_capacity 128
+let mut pool = BumpArena.with_cap 128
 let src = [1i64, 2i64, 3i64]
 let copied = ref pool |> BumpArena.copy_slice (ref src)
 let buf = ref pool |> BumpArena.alloc_bytes 8
 let total = copied[0] + copied[1] + copied[2]
 let len = buf.length
 ref mut pool |> BumpArena.reset
-$"copied={total} len={len} reset={BumpArena.allocated_bytes (ref pool)}"
+$"copied={total} len={len} reset={BumpArena.used (ref pool)}"
 ```
 
 ## リージョン `{r}` による寿命束縛と借用安全性
@@ -124,7 +124,7 @@ test "reset 後のバッチ反復は追加のヒープ確保を行わない" =
         let copied = BumpArena.copy_slice (ref source[0 ..< len]) (ref pool)
         expected = expected + (copied[0] as i64) + (copied[len - 1] as i64)
     BumpArena.reset (ref mut pool)
-    Test.equal (ref 0) (ref (BumpArena.allocated_bytes (ref pool)))
+    Test.equal (ref 0) (ref (BumpArena.used (ref pool)))
 
     let start = Alloc.snapshot ()
     let mut total = 0i64
@@ -165,12 +165,12 @@ Tsuzuri の標準ライブラリには用途の異なる 2 種類のアリーナ
 ```tsuzuri run=6
 let ch: Channel<i64> = Channel.make 1
 let tx = Channel.share ch
-let pool = BumpArena.with_capacity 128
+let pool = BumpArena.with_cap 128
 tzroutine {
     let nums = BumpArena.init_slice 4 (\i -> i) (ref pool)
     Channel.send tx (nums[0] + nums[1] + nums[2] + nums[3])
 }
-Maybe.default_value 0 (Channel.recv ch)
+Maybe.or 0 (Channel.recv ch)
 ```
 
 ## API リファレンス（全 10 関数）

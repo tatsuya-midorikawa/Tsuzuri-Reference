@@ -204,20 +204,20 @@ instance Iterator<StepRange, i64> {
 def pump_once :: (ByteStream.ByteRead<'r>, ByteStream.ByteWrite<'w>) => ref mut 'r -> ref mut 'w -> i64
 fn pump_once src dst =
     let mut buf: [ubyte; 8] = FixedArray.init (\_ -> 0ubyte)
-    let n = ByteStream.ByteRead.read_into (ref mut buf[0..]) src |> Result.default_value 0
-    ByteStream.ByteWrite.write_some (ref buf[0 ..< n]) dst |> Result.default_value 0
+    let n = ByteStream.ByteRead.read_into (ref mut buf[0..]) src |> Result.or 0
+    ByteStream.ByteWrite.write_some (ref buf[0 ..< n]) dst |> Result.or 0
 
 let mut it = StepRange { cur: 0, stop: 5 }
 let mut sum = 0
 for x in ref mut it do
     if x == 3 then break
     sum = sum + x
-let rest = Maybe.default_value (-1) (Iterator.next (ref mut it))
+let rest = Maybe.or (-1) (Iterator.next (ref mut it))
 
 let mut cur = BufIo.cursor "hello"B
 let mut out: Vec<ubyte> = Vec.empty()
 let written = pump_once (ref mut cur) (ref mut out)
-$"sum={sum} rest={rest} io={written},{Vec.length (ref out)}"
+$"sum={sum} rest={rest} io={written},{Vec.len (ref out)}"
 ```
 
 ## 動的ディスパッチ `dyn C` と `Dyn.of`

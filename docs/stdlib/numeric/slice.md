@@ -37,7 +37,7 @@ let t = Tensor.init [3, 4] (\i -> i)
 let col_last = ref t[Slice.rest(), ^0]
 let crop = ref t[1 ..= 2, 0 ..< ^0]
 let rev_row = ref t[[Slice.at 0, Slice.rev()]]
-$"col_last={Tensor.to_array (Tensor.to_tensor (ref col_last))} crop={Tensor.to_array (Tensor.to_tensor (ref crop))} rev_row={Tensor.to_array (Tensor.to_tensor (ref rev_row))}"
+$"col_last={Tensor.to_array (Tensor.own (ref col_last))} crop={Tensor.to_array (Tensor.own (ref crop))} rev_row={Tensor.to_array (Tensor.own (ref rev_row))}"
 ```
 
 ## データ型定義

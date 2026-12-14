@@ -50,7 +50,7 @@ def calc_order :: i64 -> i64 -> Result<i64, string> = \unit_price qty ->
 
 def format_outcome :: own Result<i64, string> -> string = \res ->
     match res with
-    | Result.Ok amount -> to_string amount
+    | Result.Ok amount -> str amount
     | Result.Error err -> err
 
 $"{format_outcome (calc_order 120 3)} / {format_outcome (calc_order 120 0)}"
@@ -85,8 +85,8 @@ def safe_add :: i32 -> i32 -> Result<i32, Exception> = \x y ->
 
 def show_add :: i32 -> i32 -> string = \x y ->
     match safe_add x y with
-    | Result.Ok v -> to_string v
-    | Result.Error e -> clone_string (ref e.msg)
+    | Result.Ok v -> str v
+    | Result.Error e -> strdup (ref e.msg)
 
 $"{show_add 40i32 2i32} / {show_add 2147483647i32 1i32}"
 ```
@@ -104,21 +104,21 @@ def doubled :: i8 -> string = \x ->
     let outcome =
         try
             let v = @checked (x * 2i8)
-            do! IO.writeln "body-ok"
+            do! IO.puts "body-ok"
             v
         with
         | e is OverflowException ->
-            do! IO.writeln "handler"
+            do! IO.puts "handler"
             e
         finally
-            do! IO.writeln "finally"
+            do! IO.puts "finally"
     match outcome with
-    | Result.Ok n -> to_string n
+    | Result.Ok n -> str n
     | Result.Error _ -> "overflow"
 
 def main :: unit -> i32 = \() ->
-    do! IO.writeln (doubled 20i8)
-    do! IO.writeln (doubled 100i8)
+    do! IO.puts (doubled 20i8)
+    do! IO.puts (doubled 100i8)
     0
 ```
 

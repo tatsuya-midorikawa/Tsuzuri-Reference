@@ -56,12 +56,12 @@ let label = "ab" |> String.repeat 3
 let parsed =
     Maybe.Some 20
     |> Maybe.bind (\n -> if n > 10 then Maybe.Some (n * 2) else Maybe.None)
-    |> Maybe.default_value 0
+    |> Maybe.or 0
 
 let shout = String.trim >> String.repeat 2
 let shouted = "  hi " |> shout
 
-$"stock={HashMap.length stock} label={label} parsed={parsed} shouted={shouted}"
+$"stock={HashMap.len stock} label={label} parsed={parsed} shouted={shouted}"
 ```
 
 `String.trim >> String.repeat 2` は部分適用された関数同士を合成し、「文字列を受け取って前後空白を除去し2回繰り返す関数」を作ります。

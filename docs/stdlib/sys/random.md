@@ -23,19 +23,19 @@ OS エントロピーを参照する関数（`Random.bytes`・`Random.next_u64`�
 ```tsuzuri run=0%0A16%0Ainvalid%20input%0Aok
 def main :: unit -> i32 = \() ->
     let! empty = Random.bytes 0
-    do! IO.writeln (match empty with
+    do! IO.puts (match empty with
         | Result.Ok data -> $"{data.length}"
         | Result.Error error -> Os.message error)
     let! key = Random.bytes 16
-    do! IO.writeln (match key with
+    do! IO.puts (match key with
         | Result.Ok data -> $"{data.length}"
         | Result.Error error -> Os.message error)
     let! negative = Random.bytes (-1)
-    do! IO.writeln (match negative with
+    do! IO.puts (match negative with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     let! word = Random.next_u64 ()
-    do! IO.writeln (if Result.is_ok (ref word) then "ok" else "failed")
+    do! IO.puts (if Result.is_ok (ref word) then "ok" else "failed")
     0
 ```
 
@@ -64,13 +64,13 @@ fn two_u32 seed seq =
 
 def main :: unit -> i32 = \() ->
     let (a, b) = two_u32 42i64u 54i64u
-    do! IO.writeln $"{a} {b}"
+    do! IO.puts $"{a} {b}"
     let same = Random.pcg 42i64u 54i64u
     let (x, _) = Random.pcg_next_u32 same
     let (y, _) = Random.pcg_next_u32 same
-    do! IO.writeln $"{x == y}"
+    do! IO.puts $"{x == y}"
     let (wide, _) = Random.pcg_next_u64 (Random.pcg 42i64u 54i64u)
-    do! IO.writeln $"{wide}"
+    do! IO.puts $"{wide}"
     0
 ```
 
@@ -89,11 +89,11 @@ def main :: unit -> i32 = \() ->
     let rng = Random.pcg64 42i64u
     let (first, rng1) = Random.pcg64_next_u64 rng
     let (second, _) = Random.pcg64_next_u64 rng1
-    do! IO.writeln $"{first} {second}"
+    do! IO.puts $"{first} {second}"
     let (unit, _) = Random.pcg64_next_f64 rng
-    do! IO.writeln $"{unit}"
+    do! IO.puts $"{unit}"
     let (die, _) = Random.pcg64_next_i64_range 1 7 rng
-    do! IO.writeln $"{die}"
+    do! IO.puts $"{die}"
     0
 ```
 
@@ -104,7 +104,7 @@ def main :: unit -> i32 = \() ->
 ```tsuzuri run=true
 def main :: unit -> i32 = \() ->
     let! seeded = Random.pcg64_from_os ()
-    do! IO.writeln (match seeded with
+    do! IO.puts (match seeded with
         | Result.Ok rng ->
             let (unit, _) = Random.pcg64_next_f64 rng
             $"{unit >= 0.0 && unit < 1.0}"
@@ -135,11 +135,11 @@ fn first_output sequence =
 
 def main :: unit -> i32 = \() ->
     let combined = Random.seed_sequence [1i64u, 2i64u, 3i64u]
-    do! IO.writeln $"{first_output (ref combined)}"
+    do! IO.puts $"{first_output (ref combined)}"
     let (children, parent) = Random.seed_sequence_spawn 3 (Random.seed_sequence [2026i64u])
-    do! IO.writeln $"{first_output (ref children[0])} {first_output (ref children[1])} {first_output (ref children[2])}"
+    do! IO.puts $"{first_output (ref children[0])} {first_output (ref children[1])} {first_output (ref children[2])}"
     let (later, _) = Random.seed_sequence_spawn 1 parent
-    do! IO.writeln $"{first_output (ref later[0]) != first_output (ref children[0])}"
+    do! IO.puts $"{first_output (ref later[0]) != first_output (ref children[0])}"
     0
 ```
 
@@ -175,12 +175,12 @@ def main :: unit -> i32 = \() ->
     let (waiting, rng2) = Random.pcg64_exponential 2.0 rng1
     let (shape, rng3) = Random.pcg64_gamma 2.5 1.5 rng2
     let (share, rng4) = Random.pcg64_beta 2.0 5.0 rng3
-    do! IO.writeln $"{round3 normal} {round3 waiting} {round3 shape} {round3 share}"
+    do! IO.puts $"{round3 normal} {round3 waiting} {round3 shape} {round3 share}"
     let (successes, rng5) = Random.pcg64_binomial 1000 0.4 rng4
     let (events, rng6) = Random.pcg64_poisson 3.5 rng5
     let (trials, rng7) = Random.pcg64_geometric 0.2 rng6
     let (hit, _) = Random.pcg64_bernoulli 0.3 rng7
-    do! IO.writeln $"{successes} {events} {trials} {hit}"
+    do! IO.puts $"{successes} {events} {trials} {hit}"
     0
 ```
 
@@ -208,8 +208,8 @@ fn heads count generator =
     seen
 
 def main :: unit -> i32 = \() ->
-    do! IO.writeln $"{Math.round (mean_of_normals 10000 (Random.pcg64 7i64u) * 1000.0) / 1000.0}"
-    do! IO.writeln $"{heads 10000 (Random.pcg64 7i64u)}"
+    do! IO.puts $"{Math.round (mean_of_normals 10000 (Random.pcg64 7i64u) * 1000.0) / 1000.0}"
+    do! IO.puts $"{heads 10000 (Random.pcg64 7i64u)}"
     0
 ```
 
@@ -251,7 +251,7 @@ def main :: unit -> i32 = \() ->
 ```tsuzuri run=true
 def main :: unit -> i32 = \() ->
     let (sample, _) = Random.pcg64 42i64u |> Random.pcg64_uniform 5.0 6.0
-    do! IO.writeln $"{sample >= 5.0 && sample < 6.0}"
+    do! IO.puts $"{sample >= 5.0 && sample < 6.0}"
     0
 ```
 

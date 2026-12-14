@@ -54,8 +54,8 @@ $"stop1={stop1} stop2={stop2} reset_was_active={reset_was_active} fired={fired} 
 let ticker = Ticker.create (2 * Time.millisecond())
 let ticks = Ticker.channel (ref ticker)
 
-let t1 = Maybe.default_value 0 (Channel.recv ticks)
-let t2 = Maybe.default_value 0 (Channel.recv ticks)
+let t1 = Maybe.or 0 (Channel.recv ticks)
+let t2 = Maybe.or 0 (Channel.recv ticks)
 
 Ticker.stop (ref ticker)
 let after_stop =
@@ -64,7 +64,7 @@ let after_stop =
     | _ -> "stale"
 
 Ticker.reset (ref ticker) Time.millisecond()
-let t3 = Maybe.default_value 0 (Channel.recv ticks)
+let t3 = Maybe.or 0 (Channel.recv ticks)
 Ticker.stop (ref ticker)
 
 $"monotonic={t2 > t1} after_stop={after_stop} resumed={t3 >= t2}"
@@ -99,7 +99,7 @@ fn run_periodic _ =
         Channel.send report count
     }
 
-    let total = Maybe.default_value 0 (Channel.recv result_ch)
+    let total = Maybe.or 0 (Channel.recv result_ch)
     total >= 2
 
 $"ticks_ok={run_periodic ()}"

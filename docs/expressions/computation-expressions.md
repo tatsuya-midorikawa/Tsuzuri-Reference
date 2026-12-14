@@ -86,7 +86,7 @@ def checked_total :: i32 -> i32 -> i32 -> Result<i32, CalcErr> = \price qty fee 
 
 def show :: Result<i32, CalcErr> -> string = \r ->
     match r with
-    | Result.Ok n -> to_string n
+    | Result.Ok n -> str n
     | Result.Error err -> Err.msg err
 
 $"{show (checked_total 12i32 3i32 6i32)} / {show (checked_total 1000000i32 5000i32 0i32)}"
@@ -117,16 +117,16 @@ $"{show (checked_total 12i32 3i32 6i32)} / {show (checked_total 1000000i32 5000i
 def main :: unit -> i32 = \() ->
     let! total = IO {
         let! left = IO {
-            do! IO.writeln "left"
+            do! IO.puts "left"
             return 20
         }
         and! right = IO {
-            do! IO.writeln "right"
+            do! IO.puts "right"
             return 22
         }
         return left + right
     }
-    do! IO.writeln (to_string total)
+    do! IO.puts (str total)
     0
 ```
 
@@ -145,7 +145,7 @@ let resolved = Maybe {
     | (false, _) -> return 0
 }
 
-Maybe.default_value (-1) resolved
+Maybe.or (-1) resolved
 ```
 
 ---
@@ -163,7 +163,7 @@ def compute_bonus :: i64 -> Maybe<i64> = \base ->
     let! extra = if base > 0 then Maybe.Some 22 else Maybe.None
     return base + extra
 
-Maybe.default_value 0 (compute_bonus 20)
+Maybe.or 0 (compute_bonus 20)
 ```
 
 無修飾の `do expr`（`!` なし）は、`unit` 型の通常式を文として実行するだけで、束縛ではありません。`Main.tz` のトップレベルに無修飾の `do` があっても、`let!`・`do!` などの束縛が無ければ、末尾の式は `do` の無い同じコードと同じく入口の値になり、[終了コードとトップレベル式の評価](../stdlib/sys/io.md#終了コードとトップレベル式の評価)の規則で表示・実行されます。
@@ -187,7 +187,7 @@ def main :: unit -> i32 = \() ->
         let n = 41
         do Debug.print "x"
         n + 1
-    do! IO.writeln (to_string (f ()))
+    do! IO.puts (str (f ()))
     0
 ```
 
@@ -260,7 +260,7 @@ let collected = bag {
     }
 }
 
-let texts = Array.map (\n -> to_string n) collected
+let texts = Array.map (\n -> str n) collected
 String.join "," texts
 ```
 

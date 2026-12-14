@@ -101,7 +101,7 @@ classify_token "  42 "
 record EndpointRule { prefix: string, min_host_len: i64 }
 
 def (|MatchingHost|_|) :: ref EndpointRule -> string -> Maybe<string> = \rule url ->
-    if String.starts_with rule.prefix url then
+    if String.has_pfx rule.prefix url then
         Maybe {
             let! rest = String.slice rule.prefix.length url.length url
             if rest.length >= rule.min_host_len then
@@ -153,7 +153,7 @@ match target with
 ```tsuzuri run=port%3D8080%2Cmode%3Dprod
 def (|BlankOrComment|_|) :: string -> bool = \line ->
     let trimmed = String.trim line
-    trimmed.length == 0 || String.starts_with "#" trimmed
+    trimmed.length == 0 || String.has_pfx "#" trimmed
 
 def (|KeyValue|_|) :: string -> string -> Maybe<(string * string)> = \sep line ->
     Maybe {

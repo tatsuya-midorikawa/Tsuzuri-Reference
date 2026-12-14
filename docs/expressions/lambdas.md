@@ -98,7 +98,7 @@ let bonus = Maybe {
     return clamp raw - 90
 }
 
-Array.sum sanitized + Maybe.default_value 0 bonus
+Array.sum sanitized + Maybe.or 0 bonus
 ```
 
 ## 環境捕捉と Capture 制約
@@ -203,7 +203,7 @@ let bad = \x -> ticket.id + x
 record Ticket { id: i64 }
 
 instance Drop<Ticket> {
-    fn drop t = do! IO.writeln $"drop {t.id}"
+    fn drop t = do! IO.puts $"drop {t.id}"
 }
 
 def main :: unit -> i32 = \() ->
@@ -214,7 +214,7 @@ def main :: unit -> i32 = \() ->
         let second = Owned.call (ref calc) 3;
         first + second
     }
-    do! IO.writeln (to_string sum)
+    do! IO.puts (str sum)
     0
 ```
 

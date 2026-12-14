@@ -32,7 +32,7 @@ union Error = InteriorNul of i64         // Eq, Display を実装
 
 ```tsuzuri run=Tsuzuri%203
 let ok = match ZUtf8String.of u8"Tsuzuri" with
-    | Result.Ok z -> ZUtf8String.to_utf8string (ref z)
+    | Result.Ok z -> ZUtf8String.utf8 (ref z)
     | Result.Error _ -> u8"?"
 let bad = match ZUtf8String.of u8"abc\0d" with
     | Result.Ok _ -> -1
@@ -41,7 +41,7 @@ $"{ok} {bad}"
 ```
 
 ```tsuzuri run=hello
-ZUtf8String.to_utf8string (ZUtf8String.literal "hello")
+ZUtf8String.utf8 (ZUtf8String.literal "hello")
 ```
 
 ## ネイティブ `extern def` での利用

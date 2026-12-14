@@ -212,7 +212,7 @@ def double_all :: Higher.Functor<'f> => own 'f<i64> -> 'f<i64> = \container ->
     Higher.Functor.map (\x -> x * 2) container
 
 let r: Result<i64, string> = Ok 21
-let doubled = Result.default_value 0 (double_all r)
+let doubled = Result.or 0 (double_all r)
 let nums = [10, 20, 30]
 let total = Higher.Foldable.fold_sum (ref nums)
 $"{doubled}:{total}"

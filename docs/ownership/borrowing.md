@@ -276,7 +276,7 @@ middle[0] + middle[1] + middle[2]
 
 ```tsuzuri run=145
 let mut fixed: [i64; 4] = [4, 1, 3, 2]
-Array.sort_in_place fixed
+Array.sort_mut fixed
 match Array.split_at_mut 2 (ref mut fixed) with
 | (left, right) ->
     let p0 = Array.at_mut 0 left

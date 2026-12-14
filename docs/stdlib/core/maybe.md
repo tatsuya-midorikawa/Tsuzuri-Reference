@@ -81,7 +81,7 @@ let halve = \n -> if n % 2 == 0 then Some (n / 2) else None
 let quarter = Maybe.bind halve >> Maybe.bind halve
 let a = Some 12 |> quarter |> Maybe.map (\n -> n * 10)
 let b = Some 6 |> quarter |> Maybe.or_else (\() -> Some 0)
-$"{Maybe.default_value (-1) a} {Maybe.default_value (-1) b}"
+$"{Maybe.or (-1) a} {Maybe.or (-1) b}"
 ```
 
 ### オプショナルパイプライン `|?>` による連鎖
@@ -93,7 +93,7 @@ let halve = \n -> if n % 2 == 0 then Some (n / 2) else None
 let a = Some 12 |?> halve |?> halve |?> $ * 10
 let b = Some 6 |?> halve |?> halve |?> $ * 10
 let c = Some 20 |?> halve |?> $ - 3
-$"{Maybe.default_value (-1) a} {Maybe.default_value (-1) b} {Maybe.default_value (-1) c}"
+$"{Maybe.or (-1) a} {Maybe.or (-1) b} {Maybe.or (-1) c}"
 ```
 
 ## コンピュテーション式 `Maybe { ... }`
@@ -106,7 +106,7 @@ let total = Maybe {
     and! right = Some 22
     return left + right
 }
-Maybe.default_value 0 total
+Maybe.or 0 total
 ```
 
 - **`return expr`**: 関数からの早期脱出ではなく、`Some expr` を生成する式です。
@@ -120,7 +120,7 @@ let checked = Maybe {
         do! if n >= 0 then Some () else None
     return "ok"
 }
-Maybe.default_value "stopped" checked
+Maybe.or "stopped" checked
 ```
 
 ## 公開関数一覧（全25関数）
@@ -139,7 +139,7 @@ Maybe.default_value "stopped" checked
 
 ```tsuzuri run=true%2042
 let missing: Maybe<i64> = None
-let fallback = Maybe.default_with (\() -> 40 + 2) missing
+let fallback = Maybe.or_fn (\() -> 40 + 2) missing
 $"{Maybe.is_none missing} {fallback}"
 ```
 
@@ -160,7 +160,7 @@ $"{Maybe.is_none missing} {fallback}"
 let word = Some "tsuzuri"
 let len = Maybe.map_ref (\s -> s.length) word
 let kept = Maybe.filter (\n -> deref n >= 5) len
-$"{Maybe.default_value 0 kept} {Maybe.get word}"
+$"{Maybe.or 0 kept} {Maybe.get word}"
 ```
 
 ### `Result` との相互変換
@@ -178,7 +178,7 @@ let err_msg = match Maybe.to_result "missing" none_val with
     | Result.Ok _ -> "ok"
     | Result.Error msg -> msg
 let ok_val: Result<i64, string> = Result.Ok 5
-$"{err_msg} {Maybe.default_value 0 (Maybe.of_result ok_val)}"
+$"{err_msg} {Maybe.or 0 (Maybe.of_result ok_val)}"
 ```
 
 ### コンピュテーション式ビルダー操作

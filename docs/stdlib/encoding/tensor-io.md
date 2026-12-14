@@ -24,7 +24,7 @@ fn path_error error =
 let t = Tensor.of_array [2, 2] [1.0, 2.0, 3.0, 4.0]
 let view = Tensor.view t
 let! saved = TensorIO.save_npy "weights.npy" (ref view)
-do! IO.writeln (match saved with
+do! IO.puts (match saved with
     | Result.Ok _ -> "saved"
     | Result.Error error -> Display.display error)
 
@@ -33,8 +33,8 @@ let weights: Result<Tensor<f64>, TensorIO.Error> = loaded
 match weights with
 | Result.Ok tensor ->
     let read = Tensor.view tensor
-    do! IO.writeln $"{Tensor.shape read} {Tensor.as_array tensor}"
-| Result.Error error -> do! IO.writeln (Display.display error)
+    do! IO.puts $"{Tensor.shape read} {Tensor.as_array tensor}"
+| Result.Error error -> do! IO.puts (Display.display error)
 
 // 要素型の異なる複数のテンソルは Raw に変換して単一のアーカイブへ格納する
 let labels = Tensor.of_array [2] [7i64, 8i64]
@@ -44,15 +44,15 @@ let! opened = TensorIO.load_npz "model.npz"
 match opened with
 | Result.Ok archive ->
     let found: Result<Tensor<i64>, TensorCodec.Error> = TensorCodec.archive_get "labels" archive
-    do! IO.writeln $"{TensorCodec.archive_names archive} {Tensor.to_array (Result.get found)}"
-| Result.Error error -> do! IO.writeln (Display.display error)
+    do! IO.puts $"{TensorCodec.archive_names archive} {Tensor.to_array (Result.get found)}"
+| Result.Error error -> do! IO.puts (Display.display error)
 
 let! missing = TensorIO.load_npy_raw "missing.npy"
-let! _a = File.remove "weights.npy"
-let! _b = File.remove "model.npz"
+let! _a = File.rm "weights.npy"
+let! _b = File.rm "model.npz"
 match missing with
-| Result.Ok _ -> IO.writeln "ok"
-| Result.Error error -> IO.writeln (path_error error)
+| Result.Ok _ -> IO.puts "ok"
+| Result.Error error -> IO.puts (path_error error)
 ```
 
 - **要素型の決定**: `load_npy` や `load_csv` の要素型は受け取り側の型注釈（例: `Result<Tensor<f64>, TensorIO.Error>`）から決定され、ファイル側の `dtype` と異なる場合は `Codec (DtypeMismatch ...)` となります。事前に `dtype` が分からない `.npy` ファイルを読む際は `load_npy_raw` を使用します。
@@ -64,33 +64,33 @@ match missing with
 `TensorIO.open_mmap_npy path` は `.npy` ファイル全体を読み取り専用でメモリマップし（POSIX は `mmap`、Windows は `CreateFileMappingW` / `MapViewOfFile`）、要素データをコピーすることなくヘッダーのみを検証します。続く `TensorIO.view` により、マッピングされたメモリ領域を直接参照するゼロコピーの `Tensor.View` を取得できます。
 
 ```tsuzuri run=float64%20[2,%203]%2015%205%0Aexpected%20dtype%20float32,%20found%20float64%0A15
-let t = Tensor.init [2, 3] (\i -> to_float i)
+let t = Tensor.init [2, 3] (\i -> flt i)
 let view = Tensor.view t
 let! _saved = TensorIO.save_npy "big.npy" (ref view)
 
-let! opened = TensorIO.open_mmap_npy "big.npy"
+let! opened = TensorIO.mmap_npy "big.npy"
 match opened with
 | Result.Ok mapped ->
     // ビューは mapped を共有借用し、要素データのコピーは一切発生しない
     let elements: Tensor.View<f64> = TensorIO.view (ref mapped)
     let total = Tensor.fold (\sum value -> sum + value) 0.0 (ref elements)
-    do! IO.writeln $"{TensorCodec.dtype_name (TensorIO.mapped_dtype (ref mapped))} {TensorIO.mapped_shape (ref mapped)} {total} {deref (Tensor.at [1, 2] (ref elements))}"
-| Result.Error error -> do! IO.writeln (Display.display error)
+    do! IO.puts $"{TensorCodec.dtype_name (TensorIO.mapped_dtype (ref mapped))} {TensorIO.mapped_shape (ref mapped)} {total} {deref (Tensor.at [1, 2] (ref elements))}"
+| Result.Error error -> do! IO.puts (Display.display error)
 
 // オープン時に期待する dtype もあわせて検査する
-let! typed = TensorIO.open_mmap_npy_as TensorCodec.F32 "big.npy"
+let! typed = TensorIO.mmap_npy_as TensorCodec.F32 "big.npy"
 match typed with
-| Result.Ok _ -> do! IO.writeln "ok"
-| Result.Error error -> do! IO.writeln (Display.display error)
+| Result.Ok _ -> do! IO.puts "ok"
+| Result.Error error -> do! IO.puts (Display.display error)
 
 // IO 連鎖の途中では、スコープ内でマップとアンマップを完結させる with_mmap_npy が便利
 let! summed = TensorIO.with_mmap_npy "big.npy" (\mapped ->
     let elements: Tensor.View<f64> = TensorIO.view mapped
     Tensor.fold (\sum value -> sum + value) 0.0 (ref elements))
-let! _removed = File.remove "big.npy"
+let! _removed = File.rm "big.npy"
 match summed with
-| Result.Ok total -> IO.writeln total
-| Result.Error error -> IO.writeln (Display.display error)
+| Result.Ok total -> IO.puts total
+| Result.Error error -> IO.puts (Display.display error)
 ```
 
 ### メモリマップ可能なファイルの条件

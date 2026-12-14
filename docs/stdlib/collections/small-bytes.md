@@ -35,7 +35,7 @@ let text = match SmallBytes.to_utf8 reply with
     | Maybe.Some s -> $"{s}"
     | Maybe.None -> ""
 
-$"inline={SmallBytes.is_inline reply} len={SmallBytes.length reply} cap={SmallBytes.capacity reply} first={first} text={text}"
+$"inline={SmallBytes.is_inline reply} len={SmallBytes.len reply} cap={SmallBytes.cap reply} first={first} text={text}"
 ```
 
 ### インラインからヒープへの自動スピルと更新操作
@@ -50,12 +50,12 @@ let at30 = SmallBytes.is_inline (ref buf)
 
 SmallBytes.push_mut 33ubyte (ref mut buf)
 let at31 = SmallBytes.is_inline (ref buf)
-let cap31 = SmallBytes.capacity (ref buf)
+let cap31 = SmallBytes.cap (ref buf)
 
 for _k in 0 ..< 11 do
     let _ = SmallBytes.pop_mut (ref mut buf)
     ()
-let after_pop = SmallBytes.length (ref buf)
+let after_pop = SmallBytes.len (ref buf)
 let cloned = SmallBytes.clone (ref buf)
 let re_inlined = SmallBytes.is_inline (ref cloned)
 
@@ -65,7 +65,7 @@ $"at30={at30} at31={at31} cap31={cap31} after_pop={after_pop} re_inlined={re_inl
 内部に NUL バイトや不正な UTF-8 を含む任意バイト列もそのまま保持でき、`to_utf8` は妥当でないバイト列に対して `Maybe.None` を返します。
 
 ```tsuzuri run=valid%3Dfalse%20byte1%3D255
-let bin = SmallBytes.of_bytes [0ubyte, 255ubyte, 128ubyte]
+let bin = SmallBytes.of [0ubyte, 255ubyte, 128ubyte]
 let valid = Maybe.is_some (ref (SmallBytes.to_utf8 bin))
 let byte1 = SmallBytes.at 1 bin as i64
 $"valid={valid} byte1={byte1}"
@@ -83,8 +83,8 @@ let updated =
     |> SmallBytes.push 30ubyte
     |> SmallBytes.set 1 99ubyte
 
-let len = SmallBytes.length updated
-$"bytes={SmallBytes.to_bytes updated} len={len}"
+let len = SmallBytes.len updated
+$"bytes={SmallBytes.to_array updated} len={len}"
 ```
 
 ## 標準型クラスインスタンスと表現透過性
@@ -112,7 +112,7 @@ for _k in 0 ..< 30 do
 let eq = inline_key == spilled_key
 let hash_eq = Hash.hash (ref inline_key) == Hash.hash (ref spilled_key)
 let table = HashMap.empty() |> HashMap.insert spilled_key 42
-let lookup = HashMap.get_ref (ref inline_key) table |> Maybe.default_value 0
+let lookup = HashMap.get_ref (ref inline_key) table |> Maybe.or 0
 
 $"eq={eq} hash_eq={hash_eq} lookup={lookup}"
 ```

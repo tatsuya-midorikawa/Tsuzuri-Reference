@@ -76,7 +76,7 @@ let reads = Routine.scope (ref state) 4 (\s _idx -> {
 match state with
 | SharedInit { cache = cache, builds = builds } ->
     let count = Atomic.into_inner builds
-    let extracted = Maybe.default_value 0 (OnceValue.into_inner cache)
+    let extracted = Maybe.or 0 (OnceValue.into_inner cache)
     $"built={count} total={Array.sum (ref reads)} inner={extracted}"
 ```
 

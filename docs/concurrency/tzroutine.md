@@ -120,7 +120,7 @@ for i in 1 ..= 4 do
 
 let mut sum = 0i64
 for _ in 0 ..< 4 do
-    sum = sum + Maybe.default_value 0 (Channel.recv ch)
+    sum = sum + Maybe.or 0 (Channel.recv ch)
 sum
 ```
 

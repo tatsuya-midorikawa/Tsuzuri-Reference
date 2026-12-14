@@ -53,15 +53,15 @@ test "非エスケープの 1 KiB 以下定数長配列はスタックへ自動�
 外部の所有値を消費しない計算であれば、`Alloc.measure` で `(Alloc.Stats * 'a)` のタプルとして簡潔に受け取れます。戻り値 `'a` はタプルに格納されて返るため、戻り値のスコープ終了に伴う `frees` は `measure` の計測ウィンドウの外側になります。
 
 ```tsuzuri project=alloc_measure file=AllocMeasure.tz
-test "Vec.with_capacity で事前確保すれば push で再確保が起きない" =
+test "Vec.with_cap で事前確保すれば push で再確保が起きない" =
     let (used, items) = Alloc.measure (\() -> {
-        let mut v: Vec<i64> = Vec.with_capacity 16;
+        let mut v: Vec<i64> = Vec.with_cap 16;
         for i in 0i64 ..< 16i64 do
             v = Vec.push_owned i v;
         v
     })
     Test.is_true (used.allocs == 1 && used.reallocs == 0 && used.bytes == 128)
-    Test.equal (ref 16) (ref (Vec.length items))
+    Test.equal (ref 16) (ref (Vec.len items))
 ```
 
 > **計測時の注意**:

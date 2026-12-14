@@ -123,7 +123,7 @@ match parse_pair (Result.Ok 20) (Result.Ok 22) with
 ```tsuzuri run=order%2042
 def main :: unit -> i32 = \() ->
     let id = 42
-    do! IO.writeln $"order {id}"
+    do! IO.puts $"order {id}"
     0
 ```
 

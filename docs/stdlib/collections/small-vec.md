@@ -31,7 +31,7 @@ for i in 1 ..= 4 do
     SmallVec.push_mut (i * 10) (ref mut v)
 
 let inline4 = SmallVec.is_inline (ref v)
-let cap4 = SmallVec.capacity (ref v)
+let cap4 = SmallVec.cap (ref v)
 
 SmallVec.push_mut 50 (ref mut v)
 let inline5 = SmallVec.is_inline (ref v)

@@ -57,7 +57,7 @@ let code = Char.to_u16 'A'
 let back = Char.of_u16 code
 let surrogate = Char.to_u16 (Char.of_u16 0xD800i16u)
 let kana = Char.of_u16 0x3042i16u
-$"code={code} back={back} surrogate={surrogate} digit={Char.is_ascii_digit '7'} alpha={Char.is_ascii_alphabetic 'g'} upper={Char.to_ascii_upper 'g'} kana={Char.to_ascii_lower kana}"
+$"code={code} back={back} surrogate={surrogate} digit={Char.is_digit '7'} alpha={Char.is_alpha 'g'} upper={Char.upper 'g'} kana={Char.lower kana}"
 ```
 
 孤立サロゲートの `char` を `to_string` で文字列化すること自体は成功しますが、その文字列を標準出力（UTF-8）へ書き出すとトラップするため、サロゲート値の検査・印字は `Char.to_u16` で数値化して行います。
@@ -90,8 +90,8 @@ let scalar = Utf8Char.to_u32 u8'😀'
 let bad = match Utf8Char.of_u32 0xD800i32u with
     | Some _ -> "some"
     | None -> "none"
-let lower = Utf8Char.to_ascii_lower u8'Z'
-let upper = Utf8Char.to_ascii_upper u8'q'
+let lower = Utf8Char.lower u8'Z'
+let upper = Utf8Char.upper u8'q'
 let parsed: Maybe<utf8char> = Parse.parse "😀"
 let parsed_code = match parsed with
     | Some c -> Utf8Char.to_u32 c

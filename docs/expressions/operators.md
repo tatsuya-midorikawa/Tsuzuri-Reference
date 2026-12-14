@@ -229,8 +229,8 @@ let walk = list?[h1]?.next
     |?> list?[$]?.value
 
 let bag = Maybe.Some (Bag { label: "hello" })
-let length = Maybe.default_value 0 (bag |?> label_length) + Maybe.default_value 0 (bag |?> $.label.length)
-$"parsed={Maybe.default_value (-1) parsed} rejected={Maybe.default_value (-1) rejected} walk={Maybe.default_value (-1) walk} length={length}"
+let length = Maybe.or 0 (bag |?> label_length) + Maybe.or 0 (bag |?> $.label.length)
+$"parsed={Maybe.or (-1) parsed} rejected={Maybe.or (-1) rejected} walk={Maybe.or (-1) walk} length={length}"
 ```
 
 - **左辺**: `lhs`（参照・`Rc`・`Arc` の自動参照外しの後）は `Maybe<T>` でなければなりません（それ以外は `E1003`）。1 回だけ評価されます。
@@ -369,8 +369,8 @@ $"elem={elem} row_sum={ middle_row[0, 0] + middle_row[0, 1] + middle_row[0, 2] }
 
 ```tsuzuri run=hit%3D20%20miss%3D-1
 let xs = [10, 20, 30]
-let hit = Maybe.default_value (-1) xs?[1]
-let miss = Maybe.default_value (-1) xs?[9]
+let hit = Maybe.or (-1) xs?[1]
+let miss = Maybe.or (-1) xs?[9]
 $"hit={hit} miss={miss}"
 ```
 
@@ -393,8 +393,8 @@ let mut list: Arena<Step> = Arena.empty()
 let h3 = Arena.insert (Step { value: 30, next: Maybe.None }) list
 let h2 = Arena.insert (Step { value: 20, next: Maybe.Some h3 }) list
 let h1 = Arena.insert (Step { value: 10, next: Maybe.Some h2 }) list
-let walk = Maybe.default_value (-1) (h1?@[list]?.next?@[list]?.next?@[list]?.value)
-let safe = Maybe.default_value (-1) (h3?@[list]?.next?@[list]?.value)
+let walk = Maybe.or (-1) (h1?@[list]?.next?@[list]?.next?@[list]?.value)
+let safe = Maybe.or (-1) (h3?@[list]?.next?@[list]?.value)
 h2@[list].value += 1
 let mut trace = 0
 let xs = [5, 6, 7]

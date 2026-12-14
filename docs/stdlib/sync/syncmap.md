@@ -26,7 +26,7 @@ SyncMap.store (ref table) "beta" 200
 let _removed = SyncMap.delete (ref table) (ref "alpha")
 let s1 = match first with | (v, hit) -> $"{v}:{hit}"
 let s2 = match second with | (v, hit) -> $"{v}:{hit}"
-$"first={s1} second={s2} after_del={SyncMap.length (ref table)}"
+$"first={s1} second={s2} after_del={SyncMap.len (ref table)}"
 ```
 
 ### 非 `Copy` 値のゼロコピー参照（`with_value`）と全件走査（`for_each`）
@@ -48,14 +48,14 @@ WaitGroup.wait (ref wg)
 let map_ref = Arc.get (ref shared)
 SyncMap.store map_ref 1 "primary-api"
 
-let host_len = Maybe.default_value 0 (SyncMap.with_value map_ref (ref 1) (\s -> String.length s))
+let host_len = Maybe.or 0 (SyncMap.with_value map_ref (ref 1) (\s -> String.len s))
 let char_acc = Atomic.create 0i64
 let acc_ref = ref char_acc
-SyncMap.for_each map_ref (\_k v -> {
-    let _old = Atomic.fetch_add acc_ref (String.length v);
+SyncMap.each map_ref (\_k v -> {
+    let _old = Atomic.fetch_add acc_ref (String.len v);
     ()
 })
-$"host_len={host_len} entries={SyncMap.length map_ref} char_sum={Atomic.load (ref char_acc)}"
+$"host_len={host_len} entries={SyncMap.len map_ref} char_sum={Atomic.load (ref char_acc)}"
 ```
 
 ## 借用・再入・実装特性に関する注意点

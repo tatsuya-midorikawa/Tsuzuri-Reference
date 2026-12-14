@@ -196,7 +196,7 @@ Array.blit 0 0 2 [12, 13, 14] target
 target[^0] = 9
 
 let mut words = [30, 10, 20]
-Array.sort_in_place_by (\x -> -x) words
+Array.sort_by_mut (\x -> -x) words
 $"target={target} sorted={words}"
 ```
 

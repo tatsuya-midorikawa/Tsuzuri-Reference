@@ -22,13 +22,13 @@ let bytes = Result.get (TensorCodec.encode_npy (Tensor.view t))
 let decoded: Result<Tensor<f64>, TensorCodec.Error> = TensorCodec.decode_npy bytes
 let back = Result.get decoded
 let view = Tensor.view back
-do! IO.writeln $"{bytes.length} {Tensor.shape view} {Tensor.as_array back}"
+do! IO.puts $"{bytes.length} {Tensor.shape view} {Tensor.as_array back}"
 
 // ファイル側の dtype と期待型が一致しない場合は DtypeMismatch となる
 let wrong: Result<Tensor<i32>, TensorCodec.Error> = TensorCodec.decode_npy bytes
 match wrong with
-| Result.Ok _ -> IO.writeln "ok"
-| Result.Error error -> IO.writeln (Display.display error)
+| Result.Ok _ -> IO.puts "ok"
+| Result.Error error -> IO.puts (Display.display error)
 ```
 
 ## 対応要素型（`Dtype`）と型クラス `TensorElement`
@@ -64,9 +64,9 @@ describe (Tensor.view t)
 ```tsuzuri run=int16%20[2]%20[1,%200,%202,%201]%0A[1,%20258]
 let t = Tensor.of_array [2] [1i16, 258i16]
 let raw = TensorCodec.to_raw (Tensor.view t)
-do! IO.writeln $"{TensorCodec.dtype_name raw.dtype} {raw.shape} {raw.data}"
+do! IO.puts $"{TensorCodec.dtype_name raw.dtype} {raw.shape} {raw.data}"
 let again: Result<Tensor<i16>, TensorCodec.Error> = TensorCodec.of_raw raw
-IO.writeln (Tensor.to_array (Result.get again))
+IO.puts (Tensor.to_array (Result.get again))
 ```
 
 ## `.npy` フォーマットの読み書きとヘッダー検査
@@ -76,17 +76,17 @@ IO.writeln (Tensor.to_array (Result.get again))
 - **デコード（`decode_npy` / `decode_npy_raw`）**: ビッグエンディアン入力は要素単位（複素数は実部・虚部単位）でバイトスワップし、列優先（`fortran_order = true`）入力は行優先へ転置・再配置したうえで返します（データ領域末尾の余剰バイトは無視されます）。ヘッダー解析にはコード実行を伴わない専用パーサーを用い、`descr`・`fortran_order`・`shape` の 3 キーが各 1 回ずつ現れる辞書のみを受理します（`object` pickle・構造体 dtype・文字列・日時・128 ビット浮動小数点等は `UnsupportedDtype`）。
 
 ```tsuzuri run=float64%20[2,%203]%20128%0Aint16%20[2]
-let t = Tensor.init [2, 3] (\i -> to_float i)
+let t = Tensor.init [2, 3] (\i -> flt i)
 let bytes = Result.get (TensorCodec.encode_npy (Tensor.view t))
 match TensorCodec.inspect_npy bytes with
-| Result.Ok header -> do! IO.writeln $"{TensorCodec.dtype_name header.dtype} {header.shape} {header.data_offset}"
-| Result.Error error -> do! IO.writeln (Display.display error)
+| Result.Ok header -> do! IO.puts $"{TensorCodec.dtype_name header.dtype} {header.shape} {header.data_offset}"
+| Result.Error error -> do! IO.puts (Display.display error)
 
 let small = Tensor.of_array [2] [7i16, 9i16]
 let unknown = Result.get (TensorCodec.encode_npy (Tensor.view small))
 match TensorCodec.decode_npy_raw unknown with
-| Result.Ok raw -> IO.writeln $"{TensorCodec.dtype_name raw.dtype} {raw.shape}"
-| Result.Error error -> IO.writeln (Display.display error)
+| Result.Ok raw -> IO.puts $"{TensorCodec.dtype_name raw.dtype} {raw.shape}"
+| Result.Error error -> IO.puts (Display.display error)
 ```
 
 ## `.npz` と `Archive`
@@ -113,11 +113,11 @@ let packed = Result.get (TensorCodec.encode_npz_compressed tensors)
 let sizes = packed.length != plain.length
 
 let archive = Result.get (TensorCodec.decode_npz packed)
-do! IO.writeln (TensorCodec.archive_names archive)
+do! IO.puts (TensorCodec.archive_names archive)
 let first: Result<Tensor<f64>, TensorCodec.Error> = TensorCodec.archive_get "weights" archive
 let second: Result<Tensor<i64>, TensorCodec.Error> = TensorCodec.archive_get "labels" archive
-do! IO.writeln $"{Tensor.to_array (Result.get first)} {Tensor.to_array (Result.get second)}"
-IO.writeln sizes
+do! IO.puts $"{Tensor.to_array (Result.get first)} {Tensor.to_array (Result.get second)}"
+IO.puts sizes
 ```
 
 暗号化アーカイブ・マルチディスク分割・範囲外オフセットやエントリ領域の重なり・エントリ名重複・DEFLATE の理論最大膨張率（1,032 倍）を超えるサイズ宣言（ZIP ボム）はすべて確保前に `InvalidArchive` で拒否され、ストリーム破損や CRC-32 不一致は `CorruptData`、DEFLATE 以外の圧縮方式は `UnsupportedCompression` となります。
@@ -132,12 +132,12 @@ Safetensors は「先頭 8 バイトのリトルエンディアン JSON ヘッ�
 
 ```tsuzuri run=["w"]%20[("format",%20"pt")]%0Afloat32%20[2]%20true
 let t = Tensor.of_array [2] [1.0f32, 2.0f32]
-let file = Result.get (TensorCodec.encode_safetensors_with [("format", "pt")] [("w", TensorCodec.to_raw (Tensor.view t))])
-let place = Result.get (TensorCodec.inspect_safetensors "w" file)
+let file = Result.get (TensorCodec.encode_st_with [("format", "pt")] [("w", TensorCodec.to_raw (Tensor.view t))])
+let place = Result.get (TensorCodec.inspect_st "w" file)
 let aligned = place.data_offset % 8 == 0
-let archive = Result.get (TensorCodec.decode_safetensors file)
-do! IO.writeln $"{TensorCodec.archive_names archive} {TensorCodec.archive_metadata archive}"
-IO.writeln $"{TensorCodec.dtype_name place.dtype} {place.shape} {aligned}"
+let archive = Result.get (TensorCodec.decode_st file)
+do! IO.puts $"{TensorCodec.archive_names archive} {TensorCodec.archive_metadata archive}"
+IO.puts $"{TensorCodec.dtype_name place.dtype} {place.shape} {aligned}"
 ```
 
 ## CSV / TSV テキスト変換
@@ -149,18 +149,18 @@ IO.writeln $"{TensorCodec.dtype_name place.dtype} {place.shape} {aligned}"
 
 ```tsuzuri run=1.5,-2%0A0.25,inf%0A[2,%203]%20[1,%202,%203,%204,%205,%206]%0Aline%202:%20expected%202%20fields,%20found%201
 let t = Tensor.of_array [2, 2] [1.5, -2.0, 0.25, 1.0 / 0.0]
-do! IO.write (Result.get (TensorCodec.encode_csv (TensorCodec.csv ()) (Tensor.view t)))
+do! IO.print (Result.get (TensorCodec.encode_csv (TensorCodec.csv ()) (Tensor.view t)))
 
 let text = u8"# x,y,z\n1,2,3\n\n4, 5, 6 # last\n"
 let decoded: Result<Tensor<i64>, TensorCodec.Error> = TensorCodec.decode_csv (TensorCodec.csv ()) text
 let table = Result.get decoded
 let view = Tensor.view table
-do! IO.writeln $"{Tensor.shape view} {Tensor.as_array table}"
+do! IO.puts $"{Tensor.shape view} {Tensor.as_array table}"
 
 let ragged: Result<Tensor<f64>, TensorCodec.Error> = TensorCodec.decode_csv (TensorCodec.tsv ()) u8"1\t2\n3\n"
 match ragged with
-| Result.Ok _ -> IO.writeln "ok"
-| Result.Error error -> IO.writeln (Display.display error)
+| Result.Ok _ -> IO.puts "ok"
+| Result.Error error -> IO.puts (Display.display error)
 ```
 
 ## DEFLATE 圧縮・展開と CRC-32
@@ -175,8 +175,8 @@ zlib / gzip ラッパーを持たない生 DEFLATE ストリーム（RFC 1951、
 let text = Utf8String.to_bytes (Utf8String.repeat 100 u8"tensor ")
 let packed = TensorCodec.deflate text
 let back = Result.get (TensorCodec.inflate text.length packed)
-do! IO.writeln $"{packed.length < 40} {back == text}"
-IO.writeln (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
+do! IO.puts $"{packed.length < 40} {back == text}"
+IO.puts (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
 ```
 
 ## エラー型（`TensorCodec.Error`）

@@ -77,7 +77,7 @@ judge 30 18
 record ScopeGuard { id: i64 }
 
 instance Drop<ScopeGuard> {
-    fn drop g = do! IO.writeln $"drop {g.id}"
+    fn drop g = do! IO.puts $"drop {g.id}"
 }
 
 def find_multiple_of_ten :: [i64] -> i64 = \values ->
@@ -92,7 +92,7 @@ def find_multiple_of_ten :: [i64] -> i64 = \values ->
 
 def main :: unit -> i32 = \() ->
     let found = find_multiple_of_ten [20, 30]
-    do! IO.writeln (to_string found)
+    do! IO.puts (str found)
     0
 ```
 

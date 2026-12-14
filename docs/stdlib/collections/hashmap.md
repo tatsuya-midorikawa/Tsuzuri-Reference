@@ -28,8 +28,8 @@ let scores =
     |> HashMap.insert "Alice" 100
 
 let alice = scores["Alice"]
-let bob = HashMap.get "Bob" scores |> Maybe.default_value 0
-$"len={HashMap.length scores} alice={alice} bob={bob}"
+let bob = HashMap.get "Bob" scores |> Maybe.or 0
+$"len={HashMap.len scores} alice={alice} bob={bob}"
 ```
 
 ### キーを消費しない借用版 API（`*_ref` と `try_at_ref`）
@@ -45,10 +45,10 @@ let key = "tea"
 let other = "milk"
 
 let found = match HashMap.try_at_ref (ref key) menu with
-    | Some price -> to_string (deref price)
+    | Some price -> str (deref price)
     | None -> "none"
 let missing = match HashMap.try_at_ref (ref other) menu with
-    | Some price -> to_string (deref price)
+    | Some price -> str (deref price)
     | None -> "none"
 
 $"found={found} missing={missing} key_kept={key}"
@@ -65,12 +65,12 @@ $"found={found} missing={missing} key_kept={key}"
 let mut map: HashMap<string, i64> = HashMap.empty()
 HashMap.reserve_mut 8 (ref mut map)
 let p1 = match HashMap.insert_mut "a" 10 (ref mut map) with | Maybe.None -> "none" | Maybe.Some v -> $"{v}"
-let p2 = HashMap.insert_mut "a" 20 (ref mut map) |> Maybe.default_value 0
+let p2 = HashMap.insert_mut "a" 20 (ref mut map) |> Maybe.or 0
 
 let c1 = HashMap.get_or_insert_mut "b" 100 (ref mut map)
 let c2 = HashMap.get_or_insert_with_mut "b" (\() -> 999) (ref mut map)
 let k_b = "b"
-let removed = HashMap.remove_mut (ref k_b) (ref mut map) |> Maybe.default_value 0
+let removed = HashMap.remove_mut (ref k_b) (ref mut map) |> Maybe.or 0
 HashMap.clear_mut (ref mut map)
 
 let mut labels: HashMap<i64, string> = HashMap.empty()
@@ -78,7 +78,7 @@ let ref_len = (HashMap.get_or_insert_with_ref_mut 1 (\() -> "hello") (ref mut la
 
 let (m1, o1) = HashMap.empty() |> HashMap.get_or_insert "k" 7
 let (_m2, o2) = HashMap.get_or_insert_with "k" (\() -> 99) m1
-$"prev={p1},{p2} cached={c1},{c2} ref_len={ref_len} owned={o1},{o2} removed={removed} cleared={HashMap.length (ref map)}"
+$"prev={p1},{p2} cached={c1},{c2} ref_len={ref_len} owned={o1},{o2} removed={removed} cleared={HashMap.len (ref map)}"
 ```
 
 ## 引数の順序
@@ -88,7 +88,7 @@ $"prev={p1},{p2} cached={c1},{c2} ref_len={ref_len} owned={o1},{o2} removed={rem
 ```tsuzuri run=len%3D1%20val%3D10%20has2%3Dfalse
 let update = HashMap.insert 1 10 >> HashMap.remove 2
 let table = HashMap.empty() |> HashMap.insert 2 20 |> update
-$"len={HashMap.length table} val={HashMap.at 1 table} has2={HashMap.contains_key 2 table}"
+$"len={HashMap.len table} val={HashMap.at 1 table} has2={HashMap.has 2 table}"
 ```
 
 ## 反復順序と swap-remove
@@ -138,7 +138,7 @@ $"keys={HashMap.keys m}"
 
 ```tsuzuri run=20%20true
 let seeded =
-    HashMap.with_capacity_and_seed 16 2028i64u
+    HashMap.with_cap_seed 16 2028i64u
     |> HashMap.insert "x" 10
     |> HashMap.insert "y" 20
 

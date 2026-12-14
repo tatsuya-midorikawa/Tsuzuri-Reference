@@ -104,7 +104,7 @@ def add_i8 :: i8 -> i8 -> string = \a b ->
         with
         | e is OverflowException -> e
     match res with
-    | Ok n -> to_string n
+    | Ok n -> str n
     | Error _ -> "overflow"
 
 add_i8 100i8 50i8

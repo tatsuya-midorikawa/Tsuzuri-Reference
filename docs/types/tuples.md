@@ -152,9 +152,9 @@ let ordered =
     |> Set.insert (2028, 3)
     |> Set.insert (2028, 11)
 
-let v1 = Maybe.default_value 0 (HashMap.get (0, 0) (ref grid_hash))
-let v2 = Maybe.default_value 0 (HashMap.get (1, 2) (ref grid_hash))
-$"{v1 + v2}:{Set.length (ref ordered)}"
+let v1 = Maybe.or 0 (HashMap.get (0, 0) (ref grid_hash))
+let v2 = Maybe.or 0 (HashMap.get (1, 2) (ref grid_hash))
+$"{v1 + v2}:{Set.len (ref ordered)}"
 ```
 
 ## 関連項目

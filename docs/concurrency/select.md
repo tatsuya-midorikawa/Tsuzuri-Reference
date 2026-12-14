@@ -100,7 +100,7 @@ $"sent={sent} total={total}"
 ```tsuzuri run=empty
 let ch: Channel<string> = Channel.make 1
 select
-| recv msg from ch -> Maybe.default_value "closed" msg
+| recv msg from ch -> Maybe.or "closed" msg
 | default -> "empty"
 ```
 
@@ -142,7 +142,7 @@ let timeout_ch = Timer.channel timer
 let result = select
     | recv msg from response ->
         let _stopped = Timer.stop timer
-        Maybe.default_value "closed" msg
+        Maybe.or "closed" msg
     | recv _ from timeout_ch -> "timed out"
 result
 ```

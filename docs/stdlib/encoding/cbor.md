@@ -29,7 +29,7 @@ fn to_hex bytes =
         let hi = digits[(b >>> 4ubyte) as i64]
         let lo = digits[(b &&& 15ubyte) as i64]
         units = Vec.push_owned lo (Vec.push_owned hi units)
-    String.from_code_units (Vec.to_array units)
+    String.of_u16 (Vec.to_array units)
 
 def encode_json_hex :: ref utf8string -> string
 fn encode_json_hex src =
@@ -44,12 +44,12 @@ def main :: unit -> i32 = \() ->
     let ok = match restored with
         | Result.Ok p -> p == pkt
         | Result.Error _ -> false
-    do! IO.writeln $"{ok}"
+    do! IO.puts $"{ok}"
 
     let m = encode_json_hex u8"{\"b\": [2, 3], \"a\": 1}"
     let half = encode_json_hex u8"1.5"
     let big = encode_json_hex u8"18446744073709551616"
-    do! IO.writeln $"{m} {half} {big}"
+    do! IO.puts $"{m} {half} {big}"
     0
 ```
 
@@ -80,7 +80,7 @@ def show_decoded :: own [ubyte] -> string
 fn show_decoded raw =
     match Cbor.decode raw with
     | Result.Ok val ->
-        let utf8 = Json.to_utf8string val
+        let utf8 = Json.to_utf8 val
         String.from_utf8 utf8
     | Result.Error err -> $"{err}"
 
@@ -88,7 +88,7 @@ def main :: unit -> i32 = \() ->
     let valid: [ubyte] = [162ubyte, 97ubyte, 97ubyte, 1ubyte, 97ubyte, 98ubyte, 130ubyte, 2ubyte, 3ubyte]
     let byte_str: [ubyte] = [64ubyte]
     let truncated: [ubyte] = [130ubyte]
-    do! IO.writeln $"{show_decoded valid} | {show_decoded byte_str} | {show_decoded truncated}"
+    do! IO.puts $"{show_decoded valid} | {show_decoded byte_str} | {show_decoded truncated}"
     0
 ```
 

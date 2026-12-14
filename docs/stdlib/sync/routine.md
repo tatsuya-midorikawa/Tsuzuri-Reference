@@ -65,9 +65,9 @@ let stages = new [Channel<i64>](6, \_i -> Channel.make 0)
 let out = Routine.scope (ref stages) 6 (\chs idx ->
     if idx == 0 then {
         Channel.send (ref chs[1]) 1;
-        Maybe.default_value 0 (Channel.recv (ref chs[0]))
+        Maybe.or 0 (Channel.recv (ref chs[0]))
     } else {
-        let v = Maybe.default_value 0 (Channel.recv (ref chs[idx])) + 1;
+        let v = Maybe.or 0 (Channel.recv (ref chs[idx])) + 1;
         Channel.send (ref chs[(idx + 1) % chs.length]) v;
         v
     })
@@ -98,7 +98,7 @@ for i in 1i64 ..= 3 do
     }
 let mut sum = 0i64
 for _i in 1 ..= 3 do
-    sum = sum + Maybe.default_value 0 (Channel.recv ch)
+    sum = sum + Maybe.or 0 (Channel.recv ch)
 let procs_ok = Routine.max_procs () >= 1 && Routine.cpu_count () >= 1 && Routine.count () >= 1
 $"pinned total={sum} procs_ok={procs_ok}"
 ```

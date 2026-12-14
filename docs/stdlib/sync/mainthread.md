@@ -30,7 +30,7 @@ extern "CFRunLoopRun" def cf_run_loop_run :: unit -> unit
 extern "CFRunLoopStop" def cf_run_loop_stop :: i64 -> unit
 
 def report :: string -> unit = \label ->
-    do! IO.writeln $"{label}: {MainThread.is_current ()}"
+    do! IO.puts $"{label}: {MainThread.is_current ()}"
     ()
 
 def main :: unit -> i32 = \() ->

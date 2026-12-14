@@ -27,7 +27,7 @@ let t = Tensor.init [2, 3, 4] (\i -> i)
 let v = Tensor.view (ref t)
 let rotated = ref v |> Tensor.permute [2, 0, 1]
 let corner = ref rotated |> Tensor.at [3, 1, 2]
-let missing = ref rotated |> Tensor.get [4, 0, 0] |> Maybe.default_value (-1)
+let missing = ref rotated |> Tensor.get [4, 0, 0] |> Maybe.or (-1)
 let plane_count = ref v |> (Tensor.index_axis 0 1 >> Tensor.count)
 $"corner={deref corner} missing={missing} plane_count={plane_count}"
 ```
@@ -81,9 +81,9 @@ record UniqueResult<'a> {
 let t = Tensor.init [3, 4] (\i -> i)
 let elem = t[1, 2]
 let bl = t[^0, 0]
-let row1 = Tensor.to_array (Tensor.to_tensor (ref (ref t[1, ..])))
-let block = Tensor.to_array (Tensor.to_tensor (ref (ref t[0 ..= 1, 1 ..< 3])))
-let rev0 = Tensor.to_array (Tensor.to_tensor (ref (ref t[.. -1 .., 0])))
+let row1 = Tensor.to_array (Tensor.own (ref (ref t[1, ..])))
+let block = Tensor.to_array (Tensor.own (ref (ref t[0 ..= 1, 1 ..< 3])))
+let rev0 = Tensor.to_array (Tensor.own (ref (ref t[.. -1 .., 0])))
 let exp_v = ref t[Slice.Sel.AddAxis, ..]
 $"elem={elem} bl={bl} row1={row1} block={block} rev0={rev0} exp_shape={Tensor.shape (ref exp_v)}"
 ```

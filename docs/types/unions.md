@@ -60,7 +60,7 @@ span_total (Range (20, 22))
 let wrap = Some
 let first = wrap 20
 let second = 22 |> Some
-Maybe.default_value 0 first + Maybe.default_value 0 second
+Maybe.or 0 first + Maybe.or 0 second
 ```
 
 ### 修飾記法と同名モジュールの規則
@@ -131,7 +131,7 @@ let left = match local_val with
     | Some n -> n
     | None -> 0
 
-left + Maybe.default_value 0 std_val
+left + std::Maybe.or 0 std_val
 ```
 
 ## `match` による分解と網羅性検査

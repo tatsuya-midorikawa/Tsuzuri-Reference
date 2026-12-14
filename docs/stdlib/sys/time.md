@@ -20,19 +20,19 @@
 
 ```tsuzuri run=true%0Aslept-zero%0Atrue%0Ainvalid%20input
 def main :: unit -> i32 = \() ->
-    let! before = Time.monotonic_ns ()
-    let! slept = Time.sleep_ms 0
-    let! after = Time.monotonic_ns ()
-    let! wall = Time.unix_ns ()
-    let! negative = Time.sleep_ms (-1)
-    do! IO.writeln (match (before, after) with
+    let! before = Time.mono ()
+    let! slept = Time.msleep 0
+    let! after = Time.mono ()
+    let! wall = Time.unix ()
+    let! negative = Time.msleep (-1)
+    do! IO.puts (match (before, after) with
         | (Result.Ok t0, Result.Ok t1) -> $"{t1 - t0 >= 0}"
         | _ -> "clock-error")
-    do! IO.writeln (if Result.is_ok (ref slept) then "slept-zero" else "failed")
-    do! IO.writeln (match wall with
+    do! IO.puts (if Result.is_ok (ref slept) then "slept-zero" else "failed")
+    do! IO.puts (match wall with
         | Result.Ok ns -> $"{ns > 0}"
         | Result.Error _ -> "wall-error")
-    do! IO.writeln (match negative with
+    do! IO.puts (match negative with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     0
@@ -70,19 +70,19 @@ def main :: unit -> i32 = \() ->
         select
         | recv _ from idle -> "received"
         | recv _ from deadline -> "timeout"
-    do! IO.writeln outcome
+    do! IO.puts outcome
 
     let ticks = Time.tick (2 * Time.millisecond())
     let first = Channel.recv ticks
     let second = Channel.recv ticks
-    do! IO.writeln (match (first, second) with
+    do! IO.puts (match (first, second) with
         | (Maybe.Some t0, Maybe.Some t1) -> $"{t1 > t0}"
         | _ -> "false")
 
     let done: Channel<i64> = Channel.make 1
     let notify = Channel.share done
     let _timer = Time.after_func (5 * Time.millisecond()) (Owned.function (\() -> Channel.send notify 1))
-    do! IO.writeln (match Channel.recv done with
+    do! IO.puts (match Channel.recv done with
         | Maybe.Some _ -> "called"
         | Maybe.None -> "missed")
     0
