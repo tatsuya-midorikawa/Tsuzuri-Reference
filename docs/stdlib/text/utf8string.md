@@ -27,10 +27,10 @@
 - `Utf8String.push_lossy state chunk output` / `Utf8String.finish_lossy decoder output`（書き込み先の `output: ref mut Vec<ubyte>` が最後）
 
 ```tsuzuri run=letter%3D%E3%81%84%20twice%3D%E3%81%84%E3%81%84%20bytes%3D6
-let middle = Utf8String.sub 3 3 >> Maybe.default_value u8""
+let middle = Utf8String.sub 3 3 >> Maybe.or u8""
 let letter = u8"あいう" |> middle
 let twice = letter |> Utf8String.repeat 2
-$"letter={letter} twice={twice} bytes={Utf8String.length (ref twice)}"
+$"letter={letter} twice={twice} bytes={Utf8String.len (ref twice)}"
 ```
 
 ## 長さ・要素取得・走査
@@ -51,8 +51,8 @@ let mid_text = match Utf8String.slice 1 3 (ref bytes) with
     | None -> "none"
 let parts = Utf8String.split u8"" bytes
 let decoded = match Utf8String.decode_at 0 (ref bytes) with
-    | (value, next) -> to_string (Utf8Char.to_u32 value) + "@" + to_string next
-$"mid={mid_text} parts={parts} decoded={decoded} count={Utf8String.char_count bytes}"
+    | (value, next) -> str (Utf8Char.to_u32 value) + "@" + str next
+$"mid={mid_text} parts={parts} decoded={decoded} count={Utf8String.count_chars bytes}"
 ```
 
 直接添字 `bytes[index]` および `for byte in bytes` が返す要素型は `utf8char` ではなく 1 バイトの `ubyte` です。Edition 2028 では末尾バイトを `bytes[^0]` で参照でき、負の整数リテラル添字 `bytes[-1]` には警告 `W1014` が出力されます。
@@ -147,7 +147,7 @@ let cut_info = match Utf8String.validate (ref packet) with
 let overlong: [ubyte] = [0x61, 0xE0, 0x80, 0x80]
 let bad_info = match Utf8String.validate (ref overlong) with
     | Result.Ok _ -> "ok"
-    | Result.Error e -> $"{e.valid_up_to}:{Maybe.default_value (-1) e.error_len}"
+    | Result.Error e -> $"{e.valid_up_to}:{Maybe.or (-1) e.error_len}"
 let repaired = Utf8String.from_slice_lossy (ref [0xE4ubyte, 0xB8ubyte, 0x41ubyte])
 $"valid={valid_head} borrowed={borrowed} cut={cut_info} overlong={bad_info} lossy={repaired == u8"\u{FFFD}A"}"
 ```
@@ -182,13 +182,13 @@ record StreamStep { r } {
 ```tsuzuri run=pending%3Dtrue%20step%3D%E6%97%A5%E6%9C%AC%E8%AA%9E%20lossy%3Dtrue
 let c1: [ubyte] = [0xE6, 0x97]
 let c2: [ubyte] = [0xA5, 0xE6, 0x9C, 0xAC, 0xE8, 0xAA, 0x9E]
-let s1 = Utf8String.decode_step false (ref c1) (Utf8String.empty_decoder ())
-let pending = Utf8String.decoder_has_pending s1.decoder
+let s1 = Utf8String.decode_step false (ref c1) (Utf8String.decoder ())
+let pending = Utf8String.has_pending s1.decoder
 let s2 = Utf8String.decode_step true (ref c2) s1.decoder
-let stitched = (match s2.prefix with | Maybe.Some ch -> to_string ch | Maybe.None -> "") + String.from_utf8 s2.valid
+let stitched = (match s2.prefix with | Maybe.Some ch -> str ch | Maybe.None -> "") + String.from_utf8 s2.valid
 
-let mut dec = Utf8String.empty_decoder ()
-let mut out: Vec<ubyte> = Vec.with_capacity 16
+let mut dec = Utf8String.decoder ()
+let mut out: Vec<ubyte> = Vec.with_cap 16
 Utf8String.push_lossy (ref mut dec) [0xE6ubyte, 0x97ubyte] (ref mut out)
 Utf8String.push_lossy (ref mut dec) [0xA5ubyte, 0xE4ubyte, 0xB8ubyte] (ref mut out)
 Utf8String.push_lossy (ref mut dec) [0x41ubyte, 0xF0ubyte] (ref mut out)
@@ -208,7 +208,7 @@ $"pending={pending} step={stitched} lossy={lossy_ok}"
 
 `from_bytes` は入力配列の所有権を受け取るため、結果が `None` であった場合も元の配列を再利用することはできません。`from_string` に外部由来の `string` を渡す際は、あらかじめ `String.is_well_formed` で確認するか `String.to_well_formed` で孤立サロゲートを置換してください。
 
-逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`to_string`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接拡張または `TSUZURI_STRINGS=compact` 時の Latin-1 `memcpy`）で実行されます。また、`Os.decode`・`IO.try_readln`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
+逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`to_string`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接 Latin-1 `memcpy` または SSO 格納）で実行されます。また、`Os.decode`・`IO.try_readln`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
 
 ```tsuzuri run=bad%3Dnone%20back%3DA%20bytes%3D%5B65%5D
 let bad_text = match Utf8String.from_bytes [255ubyte] with
@@ -216,7 +216,7 @@ let bad_text = match Utf8String.from_bytes [255ubyte] with
     | None -> "none"
 let raw = Utf8String.to_bytes u8"A"
 let back_text = match Utf8String.from_bytes raw with
-    | Some value -> to_string value
+    | Some value -> str value
     | None -> "none"
 $"bad={bad_text} back={back_text} bytes={Utf8String.to_bytes u8"A"}"
 ```

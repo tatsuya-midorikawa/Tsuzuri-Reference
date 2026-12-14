@@ -91,7 +91,7 @@ int main(void) {
 }
 ```
 
-`string` は常に UTF-16 コード単位列（`uint16_t`）、`utf8string` は検証済み UTF-8 バイト列（`uint8_t`）です。`TSUZURI_STRINGS=compact` でビルドした場合でも公開 ABI は不変であり、内部で Latin-1 保持されている文字列はホスト境界で自動的に UTF-16 へ変換されます。
+`string` は常に UTF-16 コード単位列（`uint16_t`）、`utf8string` は検証済み UTF-8 バイト列（`uint8_t`）です。内部で Latin-1 または SSO として保持されている `string` も公開 ABI は不変であり、ホスト境界で自動的に UTF-16 へ変換されます。
 
 ## ホスト関数・C 関数のインポート（`extern`）
 

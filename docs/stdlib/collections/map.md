@@ -26,12 +26,12 @@ let map =
     |> Map.insert 2 "two"
     |> Map.insert 2 "twenty"
 
-$"len={Map.length map} keys={Map.keys map} two={Map.at 2 map}"
+$"len={Map.len map} keys={Map.keys map} two={Map.at 2 map}"
 ```
 
 ### 検索・参照取得・ブラケット添字 `map[key]`
 
-- **`Map.contains_key key map`**: キーの存否を `bool` で返します。
+- **`Map.has key map`**: キーの存否を `bool` で返します。
 - **`Map.get key map`**: 値型が `Copy` のとき `Maybe<'value>` を返します。
 - **`Map.at key map`**: 値への共有参照 `ref 'value` を返します（不在時はトラップ）。
 - **`map[key]`**: `(Ord<'key>, Copy<'value>) => Index<Map<'key, 'value>, 'key, 'value>` インスタンスにより、キーを指定して値を直接コピー取得できます（不在時はトラップ）。
@@ -43,8 +43,8 @@ let prices =
     |> Map.insert "coffee" 450
 
 let tea = prices["tea"]
-let cake = Map.get "cake" prices |> Maybe.default_value 0
-$"tea={tea} cake={cake} has_tea={Map.contains_key "tea" prices}"
+let cake = Map.get "cake" prices |> Maybe.or 0
+$"tea={tea} cake={cake} has_tea={Map.has "tea" prices}"
 ```
 
 ## 引数の順序
@@ -78,7 +78,7 @@ for (k, v) in Map.iter table do
 out
 ```
 
-## 公開関数一覧（全16関数）
+## 公開関数一覧（全17関数）
 
 ### 生成・基本情報
 
@@ -86,17 +86,18 @@ out
 | --- | --- | --- |
 | `Map.empty` | `Map<'key, 'value>` | 空のマップを生成する（`Map.empty()` で呼び出す） |
 | `Map.singleton` | `own 'key -> own 'value -> Map<'key, 'value>` | 1組のキーと値のみを持つマップを生成する |
-| `Map.length` | `ref Map<'key, 'value> -> i64` | 格納されているエントリ数を返す |
+| `Map.len` | `ref Map<'key, 'value> -> i64` | 格納されているエントリ数を返す |
 | `Map.is_empty` | `ref Map<'key, 'value> -> bool` | エントリ数が `0` であれば `true` を返す |
 
 ### 検索・更新・削除
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Map.contains_key` | `Ord<'key> => own 'key -> ref Map<'key, 'value> -> bool` | 指定キーが存在すれば `true` を返す |
+| `Map.has` | `Ord<'key> => own 'key -> ref Map<'key, 'value> -> bool` | 指定キーが存在すれば `true` を返す |
 | `Map.get` | `(Ord<'key>, Copy<'value>) => own 'key -> ref Map<'key, 'value> -> Maybe<'value>` | 対応する値をコピーして `Some` で返し、不在なら `None` を返す |
 | `Map.at` | `Ord<'key> => own 'key -> ref Map<'key, 'value> -> ref 'value` | 対応する値への共有参照を返す（不在時はトラップ） |
 | `Map.insert` | `Ord<'key> => own 'key -> own 'value -> own Map<'key, 'value> -> Map<'key, 'value>` | エントリを挿入または値を置換した新しいマップを返す |
+| `Map.change` | `Ord<'key> => own 'key -> own (Maybe<'value> -> Maybe<'value>) -> own Map<'key, 'value> -> Map<'key, 'value>` | 単一の二分探索で現在値（`Some value` または `None`）をコールバックへ渡し、`Some` なら挿入・置換、`None` なら削除した新しいマップを返す |
 | `Map.remove` | `Ord<'key> => own 'key -> own Map<'key, 'value> -> Map<'key, 'value>` | 指定キーを削除した新しいマップを返す（不在時はそのまま返す） |
 
 ### 配列変換・畳み込み・反復・診断
@@ -120,14 +121,15 @@ out
 | --- | --- |
 | `Map.empty` | $O(1)$ |
 | `Map.singleton` | $O(1)$ |
-| `Map.length` | $O(1)$ |
+| `Map.len` | $O(1)$ |
 | `Map.is_empty` | $O(1)$ |
 | `Map.chunk_count` | $O(1)$ |
-| `Map.contains_key` | $O(\log n)$ |
+| `Map.has` | $O(\log n)$ |
 | `Map.get` | $O(\log n)$ |
 | `Map.at` | $O(\log n)$ |
 | `Map.insert` | $O(n)$ |
 | `Map.remove` | $O(n)$ |
+| `Map.change` | $O(n)$ |
 | `Map.to_array` | $O(n)$ |
 | `Map.keys` | $O(n)$ |
 | `Map.values` | $O(n)$ |

@@ -32,7 +32,7 @@
 | `-O0`, `-O1`, `-O2`, `-O3` | `build` / `run` / `script` / `bench` は `-O3`、`test` / `repl` は `-O0` | LLVM 最適化レベル。数値の丸め・NaN・符号付きゼロ・折り返し・トラップの意味を完全に保持 |
 | `-Os`, `-Oz` | 未指定時は `-O3` | `build`・`run` 専用。コードサイズを優先する LLVM 最適化（`-Oz` はより強くサイズを縮小） |
 | `--cpu generic\|native` | `generic` | `build`・`run`・`repl`・`script` のネイティブコード生成における CPU 命令セット選択。`native` はビルド機の ISA（AVX2 / AVX512-FP16 / SVE 等）を使用する（クロスコンパイル時は使用不可） |
-| `--backend llvm\|fast` | `llvm` | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要。`--profile-*`・`--emit-relocs`・`--bolt-use` 等は `llvm` 専用） |
+| `--backend llvm\|fast` | `-O0` の適格ビルドは自動 `fast`（ほかは `llvm`） | `build`・`run`・`test` のコード生成器。`fast` は `-O0` の LLVM IR を Clang を介さずコンパイラ内蔵バックエンド（ネイティブ全 5 ホストは Cranelift、`wasm32` は直接命令出力）で機械語へ変換（コンパイラビルド時に Cargo の `--features fast-backend` が必要。未指定の `-O0` ビルドでは対応構成で自動選択され、非対応構成は透過的に `llvm` へフォールバック。`--profile-*`・`--emit-relocs`・`--bolt-use` 等は `llvm` 専用） |
 | `--debug-map` | オフ | `build` の macOS の `-g` 付き `--emit exe` と、`test --index N -g -o PATH` のランナー専用。ビルドを codegen unit に分割し、DWARF をビルドキャッシュの unit のオブジェクト（`units/`）に残して、`dsymutil` の実行と `<output>.dwarf` の生成を省略（全 unit のオブジェクトをキャッシュに保持できないビルドは `.dwarf` を生成。[デバッグ](./debugging.md#macos-の-debug-map-ビルド--debug-map)） |
 | `--strip` | オフ | `build` のネイティブ `--emit exe` 専用。リンク時にローカルシンボルを除去（`-g` とは併用不可、Windows リンクでは無変更） |
 | `--wasm-opt` | オフ | `build --target wasm32 --emit wasm` 専用。リンク後の `.wasm` に Binaryen の `wasm-opt -Oz` を適用（`-g`・`threads`・`wasm64` とは併用不可） |
@@ -40,7 +40,7 @@
 | `--profile-use PATH` | オフ | `.profdata` ファイルまたは `.profraw` を格納したディレクトリ `PATH` を用いてプロファイル誘導最適化を適用（`--lto full`・`--lto thin`・`--bolt-use` と併用可） |
 | `--emit-relocs` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`、`*-unknown-linux-gnu`・`*-unknown-linux-musl`）専用。リンカーに `-Wl,--emit-relocs` を付与し、`perf2bolt` / `llvm-bolt` によるリンク後最適化に必要な再配置情報を保持する。非 Linux・WASM・非 `exe`・`--backend fast`・他コマンドでは `E2000` |
 | `--bolt-use PATH` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`）専用。`-Wl,--emit-relocs` 付きでリンクした後、`TSUZURI_LLVM_BOLT` または `llvm-bolt` に BOLT プロファイル `PATH`（`.fdata`）を渡してバイナリをアトミックに最適化する（`--profile-use`・`--lto thin`・`-g` と併用可）。非 Linux・WASM・非 `exe`・`--backend fast` は `E2000`、`llvm-bolt` 不在・失敗は `E2002` |
-| `--lto full\|thin` | `full` | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケットに分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする（`--profile-generate`・`--profile-use`・`--bolt-use` とも併用可）。`-O0`・`--backend fast`・対象外の `--emit`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
+| `--lto full\|thin` | `-O2`/`-O3` の大規模 IR（$\ge 192\text{ KiB}$）は自動 `thin`、ほかは `full` | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケットに分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする（未指定の `-O2`/`-O3` ビルドでは未到達ランタイム剪定後の IR が $192\text{ KiB}$ 以上かつ ThinLTO 対応 Clang 利用時に自動で `thin` を選択。`-g` 時は単一モジュール DWARF 保持のため `full` を維持。`--profile-generate`・`--profile-use`・`--bolt-use` とも併用可）。`-O0`・`--backend fast`・対象外の `--emit`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
 | `--cet-compat on\|off` | 対応する Windows x64 MSVC リンカーでは `on`（ほかは付けない） | Windows x64 MSVC の実行ファイル・共有ライブラリ（`build`・`run`・`test`・`bench`）のハードウェア CET シャドウスタック互換フラグ（`/CETCOMPAT`）。適用できないターゲット・出力形式で `on` を明示すると `E2000`（`windows_hardening_unavailable`）。独自のスタック切り替えを行う C のオブジェクトを `--link` するときは `off` |
 | `--cf-guard off\|tables\|checks` | Windows MSVC の実行ファイル・共有ライブラリ・オブジェクト・LLVM IR では `tables`（ほかは付けない） | Windows MSVC ターゲット（`build`・`run`・`test`・`bench`）の Control Flow Guard。`tables` はアドレスを取られた関数の表とリンク時の `/guard:cf` を付け、`checks` は生成コードの関数値・COM vtable の間接呼び出しの前にも検査を入れる。適用できないターゲット・出力形式で `tables`／`checks` を明示すると `E2000`（`windows_hardening_unavailable`） |
 
@@ -186,9 +186,9 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 ### 高速デバッグバックエンド（`--backend fast`）
 
-`--backend fast` は、開発中の編集・ビルド・テストサイクルの待ち時間を短縮するため、`-O0` の LLVM IR を外部の Clang に渡さずコンパイラ内部で直接オブジェクトへ変換するバックエンドです（コンパイラ自体を `cargo build --release --features fast-backend` でビルドした macOS Arm64 / Linux x64・Arm64 / Windows x64 バイナリで利用可能。Windows Arm64 では `E2000`）。
+`--backend fast` は、開発中の編集・ビルド・テストサイクルの待ち時間を短縮するため、`-O0` の LLVM IR を外部の Clang に渡さずコンパイラ内部で直接オブジェクトへ変換するバックエンドです（コンパイラ自体を `cargo build --release --features fast-backend` でビルドした全 5 ホスト（macOS Arm64 / Linux x64・Arm64 / Windows x64・Arm64）で利用可能。`--backend` 未指定の適格な `-O0` ビルドでは自動選択されます）。
 
-- **対応範囲**: 最適化レベルは `-O0` のみ。ターゲットはホスト機の `native`（`--emit exe|object`、`run`、`test`）および `wasm32`（`build` の `--emit wasm|object`）です。Windows では `-g` と、`--trap-mode return` を付けた `--emit object` は `E2000` です。
+- **対応範囲**: 最適化レベルは `-O0` のみ。ターゲットはホスト機の `native`（`--emit exe|object`、`run`、`test`）および `wasm32`（`build` の `--emit wasm|object`）です。Windows では `-g` と、`--trap-mode return` を付けた `--emit object` は `E2000` であり、Windows Arm64 でアンワインド表を要する `Domain.run` 使用プログラムに `--backend fast` を明示すると `E2002`（未指定時は自動的に `llvm` へフォールバック）となります。
 - **セマンティクスとデバッグ情報**: フロントエンドおよび LLVM IR 生成段階は既定の `llvm` バックエンドと完全に共通であるため、数値演算・所有権・Drop 順序・トラップ報告は一致します。ネイティブ（Windows を除く）で `-g` を併用すると関数名とソース行番号の DWARF が出力され、ブレークポイント設定やバックトレース表示が可能です（ローカル変数や型の DWARF が必要な場合は `--backend llvm` を使用します）。
 - **末尾呼び出し**: ネイティブの内部リンケージ関数間における保証された相互末尾呼び出し（`musttail`）は Cranelift の `return_call` へ翻訳され、`-O0` でもスタックを消費しません。
 
@@ -205,9 +205,9 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 ## 環境変数リファレンス
 
-### `tsuzuri --help` が定義する 20 の環境変数
+### `tsuzuri --help` が定義する 19 の環境変数
 
-コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 20 個です。
+コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 19 個です。
 
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
@@ -226,11 +226,10 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
 | `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |
-| `TSUZURI_KG` | 未設定（プロジェクトで有効） | `0` で知識グラフの自動出力を抑止、`1` で単一ファイル入力時も出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
+| `TSUZURI_KG` | 未設定（`check` と `-O0` のプロジェクト実行で有効） | `0` で知識グラフの自動出力を抑止、`1` で最適化ビルドや単一ファイル入力時も強制出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
 | `TSUZURI_KG_DIR` | `<ルート>/target/tz/kg` | 知識グラフの出力・照会先ディレクトリ（`--kg-dir` が優先。`tsuzuri mcp` は参照しない） |
 | `TSUZURI_SMT` | `z3`、なければ `cvc5` | `tsuzuri prove` および `--contracts prove` が起動する SMT ソルバーのコマンドまたはパス |
-| `TSUZURI_RANGE_FLAGS` | `off` | 整数の範囲証明に基づくコード生成フラグ（`off`・`proven`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
-| `TSUZURI_STRINGS` | `utf16` | `string` 型の内部メモリ表現フラグ（`utf16`・`compact`）。ビルドキャッシュキーに含まれる（下記参照） |
+| `TSUZURI_RANGE_FLAGS` | `proven` | 整数の範囲証明に基づくコード生成フラグ（`proven`・`off`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
 
 ### キャッシュ・計測・デバッグ・実行時向けの補助環境変数
 
@@ -252,26 +251,15 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 ### 整数範囲証明フラグ（`TSUZURI_RANGE_FLAGS`）
 
-Tsuzuri の通常の整数演算（`+`・`-`・`*`）は常に型のビット幅でモジュロ折り返しを行いますが、`TSUZURI_RANGE_FLAGS` を設定すると、コンパイラの区間解析が「オーバーフローしない」と静的に証明できた命令に対して LLVM IR の `nsw` / `nuw` フラグを付与できます。
+Tsuzuri の通常の整数演算（`+`・`-`・`*`）は常に型のビット幅でモジュロ折り返しを行いますが、コンパイラの区間解析が「オーバーフローしない」と静的に証明できた命令に対しては、既定で LLVM IR の `nsw` / `nuw` フラグを付与します。
 
 | 設定値 | 生成される LLVM IR | 用途 |
 | --- | --- | --- |
-| `off`（既定・空文字列も同一） | `nsw` / `nuw` フラグを付与しない | 通常のビルド |
-| `proven` | 区間解析で非オーバーフローが証明された `+`・`-`・`*` および `for` ループ増分にのみ `nsw` / `nuw` を付与 | LLVM のループ最適化やアドレス計算最適化へのヒント提供 |
+| `proven`（既定・空文字列も同一） | 区間解析で非オーバーフローが証明された `+`・`-`・`*` および `for` ループ増分にのみ `nsw` / `nuw` を付与 | 通常のビルド（LLVM のループ最適化やアドレス計算最適化を有効化） |
+| `off` | `nsw` / `nuw` フラグを付与しない | フラグなしの基準 IR 比較用 |
 | `audit` | `nsw` / `nuw` は付与せず、`proven` が証明対象とした演算が万一オーバーフローした際に即座にトラップする検証命令を挿入 | コンパイラの範囲証明器の健全性監査テスト用 |
 
 計算結果・診断・終了コードはどの値でも変化しません。上記以外の文字列を指定するとコード生成コマンドで `E2000` になります。
-
-### コンパクト文字列設定（`TSUZURI_STRINGS`）
-
-`TSUZURI_STRINGS` は、`string` 型の内部メモリ表現を選択します。どちらのモードでも、ECMA-262 準拠のコード単位列としての長さ・添字・比較順序・ハッシュ値・標準出力・ホストとの公開 C / WebAssembly ABI（常に UTF-16）は完全に同一です。
-
-| 設定値 | 内部メモリ表現 | 特徴と用途 |
-| --- | --- | --- |
-| `utf16`（既定・空文字列も同一） | すべての `string` を 1 コード単位 2 バイトの UTF-16 として保持 | ホスト境界での変換コストがゼロであり、ランタイムサイズも最小となる標準構成 |
-| `compact` | 全コード単位が `0xFF` 以下（ASCII および Latin-1）の文字列を 1 単位 1 バイトで保持し、`0x0100` 以上を含む文字列のみ UTF-16 で保持 | ASCII / Latin-1 中心の大量テキスト処理においてヒープ使用量を約半分に削減（ネイティブおよび `--wasm-feature simd128` では 128-bit SIMD カーネルを使用） |
-
-`compact` モードでは長さワードの bit 62 を Latin-1 識別ビットとして使用するため、`Maybe<string>` が空を表す負の長さニッチ（bit 63）とも競合しません。一方、ホスト ABI 境界で短い文字列を頻繁に入出力するプログラムでは UTF-16 への拡張コストが生じるため、既定値は `utf16` となっています。
 
 ## 関連項目
 

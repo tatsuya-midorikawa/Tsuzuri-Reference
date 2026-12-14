@@ -9,7 +9,7 @@
 - コンパイル時形式 `ZString.literal "..."` は文字列リテラルを静的な NUL 終端 UTF-16 配列へ展開し、ヒープ確保なしで `ref ZString` を返します。リテラル途中に `\0`（`\u{0}`）が含まれる場合はコンパイルエラー `E1005`（`zstring_literal_interior_nul`）となります。
 - 実行時の `string` からは `ZString.of` で `Result<ZString, ZString.Error>` を構築します。途中に `U+0000` が存在する場合は最初のコード単位位置を保持する `ZString.InteriorNul index` が返されます。
 - ネイティブの `extern def` 引数では、`ref ZString` が非 `NULL` の `const uint16_t *`、`Maybe<ref ZString>` が `NULL` 許容の `const uint16_t *`（`Maybe.None` が `NULL`）に ABI マッピングされます。
-- コンパクト文字列モード（`TSUZURI_STRINGS=compact`）が有効なビルドでも、`ZString` の内部表現は常に 16 ビット幅の NUL 終端バッファであるため、FFI 境界での拡幅コピーは一切発生しません。
+- `string` が内部的に Latin-1 で保持されている場合でも、`ZString` の内部表現は常に 16 ビット幅の NUL 終端バッファであるため、構築後の FFI 境界での拡幅コピーは一切発生しません。
 
 ## 引数の順序
 
@@ -39,12 +39,12 @@ union Error = InteriorNul of i64         // Eq, Display を実装
 ```tsuzuri run=lit%3DTsuzuri%20dyn%3DHello%2C%20%E4%B8%96%E7%95%8C%20bad_at%3D2
 let lit = ZString.literal "Tsuzuri"
 let dyn_round = match "Hello, 世界" |> ZString.of with
-    | Result.Ok z -> ZString.to_string (ref z)
+    | Result.Ok z -> ZString.str (ref z)
     | Result.Error _ -> "?"
 let bad_at = match "ab\0cd" |> ZString.of with
     | Result.Ok _ -> -1
     | Result.Error (ZString.InteriorNul idx) -> idx
-$"lit={ZString.to_string lit} dyn={dyn_round} bad_at={bad_at}"
+$"lit={ZString.str lit} dyn={dyn_round} bad_at={bad_at}"
 ```
 
 ## ネイティブ `extern def` での利用
