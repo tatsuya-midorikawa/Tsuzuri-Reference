@@ -22,9 +22,9 @@
 - `String.replace needle replacement text` / `String.repeat count text`
 
 ```tsuzuri run=word%3Dsuz%20loud%3DSUZ%20twice%3Dsuzsuz
-let middle = String.sub 1 3 >> Maybe.default_value ""
+let middle = String.sub 1 3 >> Maybe.or ""
 let word = "Tsuzuri" |> middle
-let loud = word |> String.to_ascii_upper
+let loud = word |> String.upper
 let twice = word |> String.repeat 2
 $"word={word} loud={loud} twice={twice}"
 ```
@@ -46,7 +46,7 @@ let decoded = match String.decode_at 0 (ref text) with
     | (value, next) -> $"[{value}]{next}"
 let chars = String.chars "😀"
 let last = text[^0]
-$"decoded={decoded} chars={chars} units={String.char_count "😀"} last={last}"
+$"decoded={decoded} chars={chars} units={String.len "😀"} last={last}"
 ```
 
 単一コード単位の添字 `text[i]` が返す型は `char` ではなく `i16u` です（`for unit in text` の反復変数も `i16u`）。Edition 2028 では末尾相対インデックス `text[^0]`（末尾のコード単位）も使用できます。一方、負の整数リテラル添字 `text[-1]` は末尾からの位置を意味せず、警告 `W1014` が報告されたうえで実行時にトラップします。
@@ -93,9 +93,9 @@ $"decoded={decoded} chars={chars} units={String.char_count "😀"} last={last}"
 
 ```tsuzuri run=index%3D3%20parts%3D%5B%22a%22%2C%20%22%22%2C%20%22b%22%5D%20piece%3DTsu%20dashed%3D-a-b-%20rep%3Dhahaha
 let title = "Tsuzuri"
-let index = String.find "zu" title |> Maybe.default_value (-1)
+let index = String.find "zu" title |> Maybe.or (-1)
 let parts = String.split "," "a,,b"
-let piece = String.slice 0 3 title |> Maybe.default_value "none"
+let piece = String.slice 0 3 title |> Maybe.or "none"
 let dashed = String.replace "" "-" "ab"
 $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3 "ha"}"
 ```
@@ -123,7 +123,7 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 | `String.is_well_formed` | `ref string -> bool` | 共有借用 | なし | 孤立サロゲートを含まない整形式 UTF-16 であれば `true`（$O(n)$） |
 | `String.to_well_formed` | `ref string -> string` | 共有借用 | なし | 孤立サロゲートを 1 単位ずつ `U+FFFD` に置換した文字列を返す（$O(n)$） |
 
-既定の文字列レイアウト（`TSUZURI_STRINGS=utf16`）では、ヒープ確保された文字列に対する `to_code_units` および `from_code_units` はバッファの所有権をそのまま移譲し、要素コピーを行いません（定数領域のリテラルは事前にヒープへ複製されます）。コンパクト文字列モード（`TSUZURI_STRINGS=compact`、[コンパイラオプション](../../compiler/options.md)参照）で Latin-1（全コード単位 $\le \text{0xFF}$）として保持されている文字列については、1 バイト幅と 2 バイト幅の相互変換が $O(n)$ で行われますが、観測される値・孤立サロゲートの保持・トラップ条件は完全に同一です。
+非 Latin-1 コード単位（$\ge \text{0x0100}$）を含むヒープ確保された `string` に対する `to_code_units`、およびそのような配列に対する `from_code_units` はバッファの所有権をそのまま移譲し、要素コピーを行いません（定数領域のリテラルや SSO 文字列はヒープへ複製されます）。コンパクト文字列表現により内部で Latin-1（全コード単位 $\le \text{0xFF}$）として保持されている文字列については、1 バイト幅と 2 バイト幅の相互変換が $O(n)$ で行われますが、観測される値・孤立サロゲートの保持・トラップ条件は完全に同一です。
 
 標準出力や `Utf8String.from_string` は整形式の UTF-16 を要求するため、孤立サロゲートを含む可能性がある文字列を出力・変換する前には `String.is_well_formed` で検査するか、`String.to_well_formed` で置換してください。
 
@@ -138,16 +138,15 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 <!-- generated:complexity:String -->
 | 関数 | 計算量 |
 | --- | --- |
-| `String.length` | $O(1)$ |
+| `String.len` | $O(1)$ |
 | `String.find` | $O(n + m)$ |
 | `String.rfind` | $O(n + m)$ |
 | `String.contains` | $O(n + m)$ |
-| `String.starts_with` | $O(m)$ |
-| `String.ends_with` | $O(m)$ |
+| `String.has_pfx` | $O(m)$ |
+| `String.has_sfx` | $O(m)$ |
 | `String.slice` | $O(k)$ |
 | `String.sub` | $O(k)$ |
 | `String.decode_at` | $O(1)$ |
-| `String.char_count` | $O(1)$ |
 | `String.chars` | $O(n)$ |
 | `String.join` | $O(n + k)$ |
 | `String.concat` | $O(n + k)$ |
@@ -155,8 +154,8 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 | `String.trim_start` | $O(n)$ |
 | `String.trim_end` | $O(n)$ |
 | `String.trim` | $O(n)$ |
-| `String.to_ascii_lower` | $O(n)$ |
-| `String.to_ascii_upper` | $O(n)$ |
+| `String.lower` | $O(n)$ |
+| `String.upper` | $O(n)$ |
 | `String.repeat` | $O(k)$ |
 | `String.replace` | $O(n + m + k)$ |
 <!-- /generated:complexity:String -->

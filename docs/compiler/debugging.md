@@ -110,7 +110,7 @@ LLDB で `frame variable` を実行すると、各ローカル変数が次のよ
 | 整数・浮動小数点・10 進浮動小数点 | `(i64) x = 40` など（10 進浮動小数点は内部格納整数を表示） | 基本型名そのまま |
 | `bool` / `unit` | `true`・`false` / `()` | `bool` / 空構造体 |
 | `char` / `utf8char` | `'A'`、`u8'é'` | コード単位・スカラー値（`U+10FFFF` 超は `<invalid character N>`） |
-| `string` / `utf8string` | `"héllo"`、`u8"abc"`（制御文字や孤立サロゲートは `\n`・`\u{d800}` にエスケープ、最大 1,024 単位で `...` 省略） | `TSUZURI_STRINGS=compact` の Latin-1 文字列（長さワードの bit 62 が `1`）も自動判別して同一表示 |
+| `string` / `utf8string` | `"héllo"`、`u8"abc"`（制御文字や孤立サロゲートは `\n`・`\u{d800}` にエスケープ、最大 1,024 単位で `...` 省略） | コンパクト表現（Latin-1・64-bit SSO・UTF-16）を自動判別して同一表示 |
 | 配列 `[T]` / スライス / `Vec<T>` | `length=3`（`Vec` は `length=1 capacity=4`）と要素 `[0]`… | 連続バッファを直接参照 |
 | 連結リスト `[|T|]` | `length=N` と先頭からの要素 `[0]`… | チャンク連鎖（`head` → `next`）と先頭側空きスロットを辿って復元 |
 | レコード / タプル | 宣言順のフィールド名と値 | アライメント最適化でメモリ上の配置順が変わっていても DWARF オフセットにより宣言順で表示 |
@@ -155,7 +155,7 @@ lldb \
 
 Windows 環境で外部の LLVM `clang` と MSVC リンカー（`link.exe`）を組み合わせて `-g` ビルドを行うと、DWARF に加えて CodeView デバッグ情報と `<output>.pdb` が出力され、配布物の `share/natvis/tsuzuri.natvis` が `/NATVIS` オプションで PDB 内に自動埋め込みされます。
 
-- Visual Studio デバッガーや WinDbg で開くと、`string`・`utf8string`・`Vec`・`Map`・`Set`・`Maybe`・`Result` が Tsuzuri の値として整形表示されます（`TSUZURI_STRINGS=compact` の非 ASCII Latin-1 文字列のみ、natvis の仕様制約により UTF-8 として解釈されます）。
+- Visual Studio デバッガーや WinDbg で開くと、`string`・`utf8string`・`Vec`・`Map`・`Set`・`Maybe`・`Result` が Tsuzuri の値として整形表示されます（非 ASCII の Latin-1 文字列のみ、natvis の仕様制約により UTF-8 として解釈されます）。
 - `--emit object -g` で出力した `.obj` をホスト側でリンクする場合は、リンカー引数に `/DEBUG` と `/NATVIS:<配布物>/share/natvis/tsuzuri.natvis` を渡すことで同じ表示が得られます。
 - 公式配布アーカイブ（`tsuzuri-clang`）および VS Code 拡張機能の同梱ツールチェーンは MinGW LLD でリンクするため、PDB ではなく DWARF + CodeLLDB（`tsuzuri_lldb.py`）の組み合わせでデバッグを行います。
 

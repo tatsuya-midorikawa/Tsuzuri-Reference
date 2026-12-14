@@ -134,7 +134,7 @@ Edition 2028 で範囲構文の素の `..` が閉区間になった後も、関�
 
 ```tsuzuri run=part%3DTsu%20utf8_mid%3Dnone%20window_len%3D5
 let title = "Tsuzuri"
-let part = Maybe.default_value "" (String.slice 0 3 title)
+let part = Maybe.or "" (String.slice 0 3 title)
 let utf8_mid =
     match Utf8String.slice 1 3 u8"あ" with
     | Maybe.Some _ -> "some"
@@ -197,7 +197,7 @@ $"well_formed={well_formed} repaired={repaired}"
 2. **局所スタックバッファ**: 関数の外へ脱出しない小さな連結結果（UTF-16 で最大 128 コード単位、UTF-8 で最大 256 バイト、関数あたりの追加スタック予算合計 4 KiB 以内）は、ヒープアロケータを呼ばず関数フレーム上の 256 バイト領域へ直接書き込まれます（ネイティブ Windows の束縛初期化を除く）。
 3. **左辺ヒープバッファの `realloc` 再利用**: 消費される左辺 `left` がヒープ上の所有バッファである場合、ランタイムは新規確保ではなく `realloc` によって左辺のバッファを伸長して右辺を追記します（静的領域やスタック領域の文字列は `realloc` に渡さず安全に新規確保します）。ただし文字列ディスクリプタは予約容量（capacity）フィールドを持たないため、ループ内で多数の断片を結合する処理には `String.concat` や `String.join` の一括確保が適しています。
 
-また、オプトイン環境変数 `TSUZURI_STRINGS=compact` を指定してビルドすると、全コード単位が `0xFF` 以下の `string` が内部的に Latin-1（1 単位 1 バイト）で格納され、ASCII 主体のテキストのメモリ消費を半減できます（観測可能な文字列の意味論やホスト ABI は一切変化しません）。
+また、`string` は標準でコンパクト文字列表現を採用しており、全コード単位が `0xFF` 以下の文字列は内部的に Latin-1（1 単位 1 バイト、64-bit 環境の短い文字列は 16 バイト SSO）で格納され、ASCII 主体のテキストのメモリ消費を削減します（観測可能な文字列の意味論やホスト ABI は常に UTF-16 コード単位列として一貫します）。
 
 ## ホスト連携と使い分けの指針
 
