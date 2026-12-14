@@ -289,7 +289,7 @@ def main :: unit -> i32 = \() ->
 
 ## 引数の順序
 
-標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、変換・読み取り・書き込みの対象（`Value`・`Reader`・`SliceReader`・`Writer`・`Numeral`・`Lexeme`、および `serialize_pretty indent value` の対象値）はすべて**最後の引数**に置かれます（`Json.next_token input (ref mut reader)`・`Json.token_equals expected input token`）。バッファへ書き出す `Json.encode_into value (ref mut output)` や `Json.unescape_into input token (ref mut buffer)` では、書き込み先の `Vec<ubyte>` が最後です。これにより `Json.writer () |> Json.open_object |> Result.bind (Json.write_key k)` のようなパイプライン合成が一貫して機能します。なお、`deriving (Encode, Decode)` の生成コードが内部プロトコルとして呼び出す補助関数（`decode_field`・`case_index`・`write_field_into`・`decode_slot` など）はコンパイラプロトコル免除の対象です。
+標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、変換・読み取り・書き込みの対象（`Value`・`Reader`・`SliceReader`・`Writer`・`Numeral`・`Lexeme`、および `encode_pretty indent value` の対象値）はすべて**最後の引数**に置かれます（`Json.next_token input (ref mut reader)`・`Json.token_equals expected input token`）。バッファへ書き出す `Json.encode_into value (ref mut output)` や `Json.unescape_into input token (ref mut buffer)` では、書き込み先の `Vec<ubyte>` が最後です。これにより `Json.writer () |> Json.open_object |> Result.bind (Json.write_key k)` のようなパイプライン合成が一貫して機能します。なお、`deriving (Encode, Decode)` の生成コードが内部プロトコルとして呼び出す補助関数（`decode_field`・`case_index`・`write_field_into`・`decode_slot` など）はコンパイラプロトコル免除の対象です。
 
 ## 公開 API
 

@@ -8,7 +8,7 @@ Tsuzuri は異なる数値型間での暗黙の型変換を行いません。ビ
 - **整数間はビット拡張・切り詰め**: 拡大変換は符号付きなら符号拡張、符号なしならゼロ拡張を行い、縮小変換は上位ビットを切り捨てて下位ビットを保持します（飽和はしません）。
 - **浮動小数点→整数は切り捨て・飽和・`NaN → 0`**: 小数部はゼロ方向へ切り捨てられ、表現範囲外の値や `±inf` は目的の整数型の最小値・最大値へ飽和し、`NaN` は常に **`0`** へ変換されます。
 - **2進浮動小数点と10進浮動小数点の直接変換**: `f16`〜`f128` と `d32`〜`d128` の間も `as` で直接相互変換でき、中間型を経由する二重丸めを起こしません。
-- **非数値型の変換は専用 API を使用**: `char`・`utf8char`・`BigInt`・`bool`・`string` には `as` を適用できず（`E1005`）、`Char.to_u16`、`BigInt.to_i64`、`to_string`、`Parse.parse` を使用します。例外として、[`@packed(U)` ビットパックレコード](records.md#整数基底ビットパックレコードpacked)とその基底符号なし整数型 `U` の間では `entry as U`（ゼロ命令）および `raw as Entry`（未使用上位ビットのゼロマスク）による双方向 `as` キャストが可能です。
+- **非数値型の変換は専用 API を使用**: `char`・`utf8char`・`BigInt`・`bool`・`string` には `as` を適用できず（`E1005`）、`Char.to_u16`、`BigInt.to_i64`、`str`、`Parse.parse` を使用します。例外として、[`@packed(U)` ビットパックレコード](records.md#整数基底ビットパックレコードpacked)とその基底符号なし整数型 `U` の間では `entry as U`（ゼロ命令）および `raw as Entry`（未使用上位ビットのゼロマスク）による双方向 `as` キャストが可能です。
 
 ## `as` 演算子の構文と優先順位
 
@@ -124,13 +124,13 @@ def add_ten :: Numeric<'a> => 'a -> 'a
 $"{add_ten 32}:{add_ten 32.5}"
 ```
 
-### 組み込み変換関数 `to_float` と `to_int`
+### 組み込み変換関数 `flt` と `int`
 
 高階関数やパイプライン演算子 `|>` で頻用される `i64` と `f64` の相互変換には、第一級関数として渡せる組み込み関数が提供されています。意味論は `x as f64` および `x as i64` と同一です。
 
 ```text
-to_float :: i64 -> f64
-to_int   :: f64 -> i64
+flt :: i64 -> f64
+int :: f64 -> i64
 ```
 
 ```tsuzuri run=45
@@ -148,7 +148,7 @@ scores |> Array.map (\x -> int x) |> Array.sum
 | `utf8char` → `i32u` | `Utf8Char.to_u32` | `utf8char -> i32u`（常に成功） |
 | `i32u` → `utf8char` | `Utf8Char.of_u32` | `i32u -> Maybe<utf8char>`（サロゲート `0xD800..=0xDFFF` や `> 0x10FFFF` は `None`） |
 | `i64` ↔ `BigInt` | `BigInt.from_i64` / `BigInt.to_i64` | `i64 -> BigInt` / `ref BigInt -> Maybe<i64>`（`i64` 範囲外は `None`） |
-| 任意の表示可能型 → `string` | `to_string` / `Display.display` / `$"..."` | `Display<'a> => 'a -> string`（浮動小数点は最短往復表記） |
+| 任意の表示可能型 → `string` | `str` / `Display.display` / `$"..."` | `Display<'a> => 'a -> string`（浮動小数点は最短往復表記） |
 | `ref string` → 数値・`bool` | `Parse.parse` | `Parse<'a> => ref string -> Maybe<'a>`（不正形式・範囲外は `None`） |
 | `bool` ↔ 整数 | `if b then 1 else 0` / `n != 0` | 条件分岐と比較式で明示 |
 

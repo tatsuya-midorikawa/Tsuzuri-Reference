@@ -6,7 +6,7 @@
 
 ## 要点
 
-- `Display.display` は共有借用から、`to_string` は値を消費して `string` を生成します。浮動小数点数の文字列化は最近接偶数丸めによる最短往復表現であり、ロケールやホスト C ライブラリに依存せずネイティブと WebAssembly で完全に一致します。
+- `Display.display` は共有借用から、`str` は値を消費して `string` を生成します。浮動小数点数の文字列化は最近接偶数丸めによる最短往復表現であり、ロケールやホスト C ライブラリに依存せずネイティブと WebAssembly で完全に一致します。
 - `Parse.parse` は入力文字列全体を厳密に検査して `Maybe<'a>` を返し、不正な入力でもトラップしません（呼び出し箇所では戻り値型の注釈が必要です）。
 - `Format.parse` は書式指定文字列を `Maybe<Format.Spec>` レコードへ構文解析し、`Format.pad` は Unicode スカラー数に基づく幅揃えとパディングを行います。
 - ユーザー定義のレコード・共用体には `instance Format<T>` を実装することで、`$"..."` の書式付きホール `{value:spec}` に対応させられます。
@@ -18,14 +18,14 @@
 - `Format.parse spec_text`
 - `Format.pad spec text`（`"ok" |> Format.pad (ref spec)` のようにパイプラインで渡せます）
 
-## 値の文字列化（`Display` と `to_string`）
+## 値の文字列化（`Display` と `str`）
 
 ```text
 Display.display : ref 'a -> string
-to_string       : Display<'a> => 'a -> string
+str             : Display<'a> => 'a -> string
 ```
 
-`Display.display` は対象を共有借用して新しい `string` を返し、`to_string` は値をムーブで受け取って文字列へ変換します（`string` に対する `to_string` は内部バッファの所有権をそのまま返すため追加コピーを行いません）。
+`Display.display` は対象を共有借用して新しい `string` を返し、`str` は値をムーブで受け取って文字列へ変換します（`string` に対する `str` は内部バッファの所有権をそのまま返すため追加コピーを行いません）。
 
 プリミティブ数値型・`bool`・`unit`・`char`・`utf8char`・`string`・`utf8string` には組み込みの `Display` インスタンスが用意されており、配列・リスト・タプルは要素を再帰的に整形します。ユーザー定義型では `deriving (Display)` または `instance Display<T>` を定義します（未実装の型は `E1005`、組み込みインスタンスの重複実装は `E1016`）。
 

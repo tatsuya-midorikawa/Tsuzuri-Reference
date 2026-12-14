@@ -10,11 +10,11 @@
 - 順変換は $X_k = \sum_{j=0}^{n-1} x_j e^{-2\pi i jk/n}$、逆変換は $x_j = \frac{1}{n}\sum_{k=0}^{n-1} X_k e^{2\pi i jk/n}$ で定義されます。正規化係数の配分は `Fft.Norm`（既定は NumPy と同一の `Backward`: 順変換 $1$、逆変換 $1/n$）で選択できます。
 - 素因数が 2・3・5 のみで構成される変換長には混合基数（基数 4・2・3・5）Cooley–Tukey カーネルを直接適用し、大きな素因数を含む任意長（素数長など）には Bluestein のチャープ Z 変換アルゴリズムを用いることで、すべての長さに対して $O(n \log n)$ を保証します。
 - 不正な軸番号・長さ 0 の変換軸・長さ不一致などの実行時エラーはトラップではなく `Result<_, Fft.Error>` として型安全に返却されます。
-- 可変スライスへ書き込む `execute_into` / `execute_in_place` および並列版 `*_parallel` を除く全公開関数は `pure def` として定義されています。
+- 可変スライスへ書き込む `exec_into` / `exec_mut` および並列版 `*_parallel` を除く全公開関数は `pure def` として定義されています。
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、変換対象のテンソルビュー `ref Tensor.View` を常に**最後の引数**に取ります。対象軸番号（`fft_axis 0 view`）、出力長（`irfft_len 5 view`）、変換オプション（`fft_with options view`）、事前計算プラン（`execute plan view`）はいずれもビューの前に置きます。事前確保バッファへ書き込む `execute_into plan input work output` および `execute_in_place plan work data` では、最終的な書き込み先となる排他借用スライスが最後の引数です。なお、`fftfreq spacing n` や `plan n direction` のような構築関数には処理対象ビューがないため対象外です。
+[標準ライブラリの設計規約](../conventions.md)に従い、変換対象のテンソルビュー `ref Tensor.View` を常に**最後の引数**に取ります。対象軸番号（`fwd_axis 0 view`）、出力長（`c2r_len 5 view`）、変換オプション（`fwd_with options view`）、事前計算プラン（`exec plan view`）はいずれもビューの前に置きます。事前確保バッファへ書き込む `exec_into plan input work output` および `exec_mut plan work data` では、最終的な書き込み先となる排他借用スライスが最後の引数です。なお、`freq spacing n` や `plan n direction` のような構築関数には処理対象ビューがないため対象外です。
 
 ## 基本的な使い方
 
@@ -74,7 +74,7 @@ match Fft.fwd_with opts (Tensor.view x) with
 
 ## 公開関数一覧（全 48 関数）
 
-特記のない限り、変換関数はすべて型クラス制約 `Elementary<'a> =>` を持ちます（`fftshift` / `ifftshift` 系 4 関数は `Copy<'a> =>`、`fftfreq`・`rfftfreq`・`options`・`nd_options` は型パラメータなし）。
+特記のない限り、変換関数はすべて型クラス制約 `Elementary<'a> =>` を持ちます（`shift` / `ishift` 系 4 関数は `Copy<'a> =>`、`freq`・`rfreq`・`options`・`nd_options` は型パラメータなし）。
 
 ### 1. 1 次元複素 FFT（6 関数）
 
@@ -89,23 +89,23 @@ match Fft.fwd_with opts (Tensor.view x) with
 
 ### 2. 1 次元実数・エルミート対称 FFT（11 関数）
 
-実数列の離散フーリエ変換はエルミート対称性（$X_{n-k} = \overline{X_k}$）を持つため、`rfft` は非冗長な前半 `n / 2 + 1` 個の複素周波数成分のみを返します（偶数長の `rfft` は長さ `n / 2` の複素 FFT 1 回へ帰着して高速に計算されます）。逆変換 `irfft` の既定出力長は入力長 `m` に対して偶数長 `2 * (m - 1)` となるため、元の信号長が奇数の場合は `irfft_len` または `irfft_with` で出力長 `n` を明示します。NumPy と同様、`irfft` では直流成分（第 0 項）および偶数長時のナイキスト成分（第 `n / 2` 項）の虚部は無視されます。
+実数列の離散フーリエ変換はエルミート対称性（$X_{n-k} = \overline{X_k}$）を持つため、`r2c` は非冗長な前半 `n / 2 + 1` 個の複素周波数成分のみを返します（偶数長の `r2c` は長さ `n / 2` の複素 FFT 1 回へ帰着して高速に計算されます）。逆変換 `c2r` の既定出力長は入力長 `m` に対して偶数長 `2 * (m - 1)` となるため、元の信号長が奇数の場合は `c2r_len` または `c2r_with` で出力長 `n` を明示します。NumPy と同様、`c2r` では直流成分（第 0 項）および偶数長時のナイキスト成分（第 `n / 2` 項）の虚部は無視されます。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Fft.r2c` | `ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 最終軸に沿った実数順変換（出力軸長 `n / 2 + 1`） |
 | `Fft.r2c_axis` | `i64 -> ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 指定軸に沿った実数順変換 |
 | `Fft.r2c_with` | `Fft.Options -> ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 軸・入力点数・正規化を指定した実数順変換 |
-| `Fft.c2r` | `ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | `rfft` スペクトルからの実数逆変換（出力軸長 `2 * (m - 1)`） |
-| `Fft.c2r_len` | `i64 -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 出力実数点数 `n` を明示した `irfft` |
-| `Fft.c2r_with` | `Fft.Options -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 軸・出力点数・正規化を指定した `irfft` |
+| `Fft.c2r` | `ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | `r2c` スペクトルからの実数逆変換（出力軸長 `2 * (m - 1)`） |
+| `Fft.c2r_len` | `i64 -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 出力実数点数 `n` を明示した `c2r` |
+| `Fft.c2r_with` | `Fft.Options -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 軸・出力点数・正規化を指定した `c2r` |
 | `Fft.h2r` | `ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 時間領域でエルミート対称な信号（先頭 `m` 項）の実数スペクトル変換（出力軸長 `2 * (m - 1)`） |
-| `Fft.h2r_len` | `i64 -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 出力スペクトル長 `n` を指定した `hfft` |
-| `Fft.h2r_with` | `Fft.Options -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 軸・出力長・正規化を指定した `hfft` |
-| `Fft.r2h` | `ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 実数スペクトルに対する `hfft` の逆変換（出力軸長 `n / 2 + 1`） |
-| `Fft.r2h_with` | `Fft.Options -> ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 軸・入力長・正規化を指定した `ihfft` |
+| `Fft.h2r_len` | `i64 -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 出力スペクトル長 `n` を指定した `h2r` |
+| `Fft.h2r_with` | `Fft.Options -> ref Tensor.View<Complex<'a>> -> Result<Tensor<'a>, Fft.Error>` | 軸・出力長・正規化を指定した `h2r` |
+| `Fft.r2h` | `ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 実数スペクトルに対する `h2r` の逆変換（出力軸長 `n / 2 + 1`） |
+| `Fft.r2h_with` | `Fft.Options -> ref Tensor.View<'a> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 軸・入力長・正規化を指定した `r2h` |
 
-なお、`hfft` は複素共役を取った入力に対するスケーリング反転版の `irfft`、`ihfft` は `rfft` の複素共役に対応します（既定の `Backward` では `hfft` が無スケール、`ihfft` が $1/n$ 倍となります）。
+なお、`h2r` は複素共役を取った入力に対するスケーリング反転版の `c2r`、`r2h` は `r2c` の複素共役に対応します（既定の `Backward` では `h2r` が無スケール、`r2h` が $1/n$ 倍となります）。
 
 ```tsuzuri run=[2,%202,%202]
 let half = Tensor.of_array [2] [Complex.of 6.0 0.0, Complex.of 0.0 0.0]
@@ -116,7 +116,7 @@ match Fft.c2r_len 3 (Tensor.view half) with
 
 ### 3. 2 次元・N 次元 FFT（12 関数）
 
-`fft2` / `ifft2` / `rfft2` / `irfft2` は末尾 2 軸を、`fftn` / `ifftn` / `rfftn` / `irfftn` は全軸を対象として、指定された軸リストの末尾側から順に変換を適用します。実数多次元変換（`rfft2` / `rfftn`）では末尾の対象軸のみが実数変換（出力軸長 `n / 2 + 1`）となり、残りの軸には複素変換が適用されます。
+`fwd2` / `inv2` / `r2c2` / `c2r2` は末尾 2 軸を、`fwdn` / `invn` / `r2cn` / `c2rn` は全軸を対象として、指定された軸リストの末尾側から順に変換を適用します。実数多次元変換（`r2c2` / `r2cn`）では末尾の対象軸のみが実数変換（出力軸長 `n / 2 + 1`）となり、残りの軸には複素変換が適用されます。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -145,11 +145,11 @@ match Fft.r2c2 (Tensor.view image) with
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Fft.freq` | `f64 -> i64 -> Tensor<f64>` | 標本間隔 `spacing`・点数 `n` に対する離散フーリエ周波数ビン（`0, 1, ...` に続き負周波数、単位 `1 / (n * spacing)`。`n <= 0` はトラップ） |
-| `Fft.rfreq` | `f64 -> i64 -> Tensor<f64>` | `rfft` に対応する非負周波数ビン（長さ `n / 2 + 1`、`n <= 0` はトラップ） |
+| `Fft.rfreq` | `f64 -> i64 -> Tensor<f64>` | `r2c` に対応する非負周波数ビン（長さ `n / 2 + 1`、`n <= 0` はトラップ） |
 | `Fft.shift` | `Copy<'a> => ref Tensor.View<'a> -> Tensor<'a>` | 全軸について直流成分（周波数 0）を中央へ循環シフト（添字 `i` を `(i + n / 2) % n` へ移動） |
-| `Fft.shift_axes` | `Copy<'a> => [i64] -> ref Tensor.View<'a> -> Result<Tensor<'a>, Fft.Error>` | 指定軸のみに `fftshift` を適用 |
-| `Fft.ishift` | `Copy<'a> => ref Tensor.View<'a> -> Tensor<'a>` | `fftshift` の逆シフト（奇数長の軸でも正確に元の配置へ戻す） |
-| `Fft.ishift_axes` | `Copy<'a> => [i64] -> ref Tensor.View<'a> -> Result<Tensor<'a>, Fft.Error>` | 指定軸のみに `ifftshift` を適用 |
+| `Fft.shift_axes` | `Copy<'a> => [i64] -> ref Tensor.View<'a> -> Result<Tensor<'a>, Fft.Error>` | 指定軸のみに `shift` を適用 |
+| `Fft.ishift` | `Copy<'a> => ref Tensor.View<'a> -> Tensor<'a>` | `shift` の逆シフト（奇数長の軸でも正確に元の配置へ戻す） |
+| `Fft.ishift_axes` | `Copy<'a> => [i64] -> ref Tensor.View<'a> -> Result<Tensor<'a>, Fft.Error>` | 指定軸のみに `ishift` を適用 |
 | `Fft.options` | `unit -> Fft.Options` | 1 次元変換の既定オプションレコードを返す |
 | `Fft.nd_options` | `unit -> Fft.NdOptions` | N 次元変換の既定オプションレコードを返す |
 
@@ -163,19 +163,19 @@ $"{Tensor.as_array frequencies} {Tensor.as_array centered}"
 
 ### 5. 事前計算プラン `Fft.Plan`（7 関数）
 
-同一長の変換を繰り返し実行する場合は、`Fft.plan` で回転因子テーブル・桁反転置換・Bluestein チャープフィルタを 1 回だけ構築し、`execute` 系関数で再利用できます。`execute_into` および `execute_in_place` は呼び出し側が用意した作業スライス `work` を使用するため、実行中のヒープ確保が一切発生しません。
+同一長の変換を繰り返し実行する場合は、`Fft.plan` で回転因子テーブル・桁反転置換・Bluestein チャープフィルタを 1 回だけ構築し、`exec` 系関数で再利用できます。`exec_into` および `exec_mut` は呼び出し側が用意した作業スライス `work` を使用するため、実行中のヒープ確保が一切発生しません。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Fft.plan` | `i64 -> Fft.Direction -> Result<Fft.Plan<'a>, Fft.Error>` | 長さ `n` と変換方向のプランを構築（正規化は `Backward`、`n <= 0` は `InvalidLength`） |
 | `Fft.plan_with` | `Fft.Norm -> i64 -> Fft.Direction -> Result<Fft.Plan<'a>, Fft.Error>` | 正規化モード・長さ `n`・変換方向を指定してプランを構築 |
 | `Fft.plan_len` | `ref Fft.Plan<'a> -> i64` | プランに設定された変換長 `n` を取得 |
-| `Fft.plan_work_len` | `ref Fft.Plan<'a> -> i64` | `execute_into` / `execute_in_place` に必要な作業バッファ `work` の最小要素数を取得 |
+| `Fft.plan_work_len` | `ref Fft.Plan<'a> -> i64` | `exec_into` / `exec_mut` に必要な作業バッファ `work` の最小要素数を取得 |
 | `Fft.exec` | `ref Fft.Plan<'a> -> ref Tensor.View<Complex<'a>> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 最終軸（長さ `n`）にプランを適用し、新しいテンソルを返す |
 | `Fft.exec_into` | `ref Fft.Plan<'a> -> ref [Complex<'a>] -> ref mut [Complex<'a>..] -> ref mut [Complex<'a>..] -> Result<unit, Fft.Error>` | 長さ `n` の `input` を変換して `output` スライスへ書き込む（ヒープ確保 0 回） |
 | `Fft.exec_mut` | `ref Fft.Plan<'a> -> ref mut [Complex<'a>..] -> ref mut [Complex<'a>..] -> Result<unit, Fft.Error>` | 長さ `n` の連続バッチ列 `data` をその場でインプレース変換する（ヒープ確保 0 回） |
 
-作業バッファ `work` には `plan_work_length plan` 以上の長さを持つ可変スライスを渡し、呼び出し完了後の `work` の内容は未規定となります。1 つの `Fft.Plan` を複数スレッドで共有する際は、スレッドごとに独立した `work` と出力スライスを確保してください。
+作業バッファ `work` には `plan_work_len plan` 以上の長さを持つ可変スライスを渡し、呼び出し完了後の `work` の内容は未規定となります。1 つの `Fft.Plan` を複数スレッドで共有する際は、スレッドごとに独立した `work` と出力スライスを確保してください。
 
 ```tsuzuri run=[3,%20-1]
 let made: Result<Fft.Plan<f64>, Fft.Error> = Fft.plan 2 Fft.Direction.Direct
@@ -197,7 +197,7 @@ match made with
 | `Fft.fwd_parallel` / `Fft.inv_parallel` | `ref Tensor.View<Complex<'a>> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 最終軸に沿った 1 次元スライス群を CPU コア間で並列に順変換・逆変換 |
 | `Fft.fwd2_parallel` / `Fft.inv2_parallel` | `ref Tensor.View<Complex<'a>> -> Result<Tensor<Complex<'a>>, Fft.Error>` | 末尾 2 軸の行方向・列方向スライス群をそれぞれ並列に順変換・逆変換 |
 
-内部では [`Parallel.for_each_chunk_with`](../sync/parallel.md) を用いて 1 チャンクあたり 16,384 要素以上の粒度でバッチ軸を分割します。各 1 次元スライスの演算自体は逐次版と完全に同一であるため、得られる結果は `fft` / `fft2` とビット単位で一致します（シングルスレッドの WebAssembly 環境では自動的に逐次実行へフォールバックします。バッチ軸を持たない単一 1 次元配列自体の内部並列分割は行いません）。
+内部では [`Parallel.for_each_chunk_with`](../sync/parallel.md) を用いて 1 チャンクあたり 16,384 要素以上の粒度でバッチ軸を分割します。各 1 次元スライスの演算自体は逐次版と完全に同一であるため、得られる結果は `fwd` / `fwd2` とビット単位で一致します（シングルスレッドの WebAssembly 環境では自動的に逐次実行へフォールバックします。バッチ軸を持たない単一 1 次元配列自体の内部並列分割は行いません）。
 
 ```tsuzuri run=true
 let x = Tensor.init [3, 4] (\i -> Complex.of (i as f64) 0.0)

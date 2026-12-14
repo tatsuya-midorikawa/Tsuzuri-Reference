@@ -6,11 +6,11 @@
 
 ## 要点
 
-- ファイル全体を一括で読み書きする関数（`read_text`・`write_bytes` など）、`File.Handle` で部分的に読み書きする関数（`open`・`read`・`write`・`read_into`・`write_slice` など）、および標準ストリームハンドル取得関数（`stdin`・`stdout`・`stderr`）で構成されます。
+- ファイル全体を一括で読み書きする関数（`reads`・`write_all` など）、`File.Handle` で部分的に読み書きする関数（`open`・`read`・`write`・`read_into`・`write_slice` など）、および標準ストリームハンドル取得関数（`stdin`・`stdout`・`stderr`）で構成されます。
 - `File.read_into` と `File.write_slice` は呼び出し元のスライスへ OS バッファを直接読み書きする同期 API であり、ヒープ確保・中間コピーが 0 回で `@no_alloc` 関数内でも使用できます。
 - `File.stdin`・`File.stdout`・`File.stderr` は全 5 ホストおよび `--wasm-host wasi` でバイナリ無変換の標準ストリームハンドルを提供し、`File.close` による誤クローズから保護されます。
 - オープンしたハンドルの確実なクローズには `File.with_open` を使用します（`File.Handle` は `Drop` を実装しないため、`use` 束縛では自動クローズされません）。
-- `write_text` と `write_bytes` は既存ファイルを切り詰めてから書き込むため、原子的な置換ではありません。
+- `writes` と `write_all` は既存ファイルを切り詰めてから書き込むため、原子的な置換ではありません。
 - 事前チェック用の `exists` 関数は提供されません（TOCTOU 競合を避けるため、目的の操作を実行して `Result` で分岐します）。
 - 既定の `wasm32` では到達時に `E2000` となり、`--wasm-host wasi` 指定時は WASI preview1 の preopen ディレクトリおよび標準ディスクリプタ 0〜2 経由で動作します。
 
@@ -50,7 +50,7 @@ def main :: unit -> i32 = \() ->
 
 ## エンコーディング・BOM・メタデータ
 
-`read_bytes` と `write_bytes` は任意のバイト列をそのまま扱います。一方、`read_text` はファイル全体を厳密な UTF-8 として検証し、不正なバイト列が 1 バイトでも含まれていれば部分文字列を返さず `InvalidEncoding` エラーを返します。先頭に UTF-8 BOM（`EF BB BF`、`U+FEFF`）がある場合は除去せず先頭文字として保持します。
+`read_all` と `write_all` は任意のバイト列をそのまま扱います。一方、`reads` はファイル全体を厳密な UTF-8 として検証し、不正なバイト列が 1 バイトでも含まれていれば部分文字列を返さず `InvalidEncoding` エラーを返します。先頭に UTF-8 BOM（`EF BB BF`、`U+FEFF`）がある場合は除去せず先頭文字として保持します。
 
 `File.stat` はシンボリックリンクを辿った先の情報を返し、`File.lstat` はリンク自身の情報を返します。
 
@@ -59,7 +59,7 @@ union EntryKind = Regular | Directory | Symlink | Other
 record Metadata { kind: EntryKind, size: i64, modified_ns: i64 }
 ```
 
-- `EntryKind` の `Symlink` は `link_metadata` からのみ返されます（リンク切れのシンボリックリンクに対し、`metadata` は `NotFound`、`link_metadata` は `Symlink` を返します）。`Other` はデバイス・ソケット・名前付きパイプなどを表します。
+- `EntryKind` の `Symlink` は `lstat` からのみ返されます（リンク切れのシンボリックリンクに対し、`stat` は `NotFound`、`lstat` は `Symlink` を返します）。`Other` はデバイス・ソケット・名前付きパイプなどを表します。
 - `size` はファイルのバイト数です（ディレクトリに対する値は OS 依存であり、配下ファイルの合計サイズではありません）。
 - `modified_ns` は `1970-01-01T00:00:00Z` からの経過ナノ秒です。`i64` の範囲を超えるタイムスタンプは上下限に飽和丸めされます。
 
@@ -254,7 +254,7 @@ def main :: unit -> i32 = \() ->
 | アクセス権限不足、読み取り専用ファイルへの書き込み・削除、Windows の共有違反 | `PermissionDenied` |
 | `CreateNew` 指定時に対象パスが既に存在する | `AlreadyExists` |
 | ディレクトリをファイルとして開いた、パスに NUL を含む、閉じたハンドル、範囲外の `count` | `InvalidInput` |
-| パスや書き込み文字列の孤立サロゲート、`read_text` での不正な UTF-8 | `InvalidEncoding` |
+| パスや書き込み文字列の孤立サロゲート、`reads` での不正な UTF-8 | `InvalidEncoding` |
 | ディスク容量不足や I/O 障害など上記以外の失敗 | `Other` |
 
 - **Windows ネイティブ**: Win32 API（UTF-16）で動作し、`/` と `\` の両方を区切りとして受け付けます。UTF-16 で 248 コード単位以上のパスは自動的に絶対パス化と `\\?\` プレフィックス付与が行われるため、`MAX_PATH` を超える深い階層も扱えます。`Os.Error.code` には Win32 エラーコードが入ります。

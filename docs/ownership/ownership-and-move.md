@@ -152,7 +152,7 @@ $"{third.city} {third.floor}"
 | 通常の関数値 | `'a -> 'b`（ラムダ式・部分適用） | 常に `Copy`（捕捉環境がある場合は環境の複製を伴う） |
 | 値集約型 | タプル、レコード、固定長配列 `[T; N]`、非再帰 `union` | すべての構成要素が `Copy` かつ利用者定義の `Drop` を持たない場合に限り `Copy`（`[T; N]` はインラインコピー） |
 | 可変長列 | 配列 `[T]`、連結リスト `[|T|]` | 要素型 `T` が `Copy` の場合に限り `Copy`（**要素数 $O(n)$ のヒープ確保とディープコピーを伴う**） |
-| 文字列型 | `string`、`utf8string` | 非 `Copy`（ムーブ対象。明示複製は `clone_string` 等を使用） |
+| 文字列型 | `string`、`utf8string` | 非 `Copy`（ムーブ対象。明示複製は `strdup` 等を使用） |
 | 標準コレクション・同期型 | `Vec<T>`、`Map<K, V>`、`Set<T>`、`HashMap<K, V>`、`HashSet<T>`、`Seq<T>`、`Channel<T>`、`Mutex<T>` 等 | 要素型にかかわらず常に非 `Copy` |
 | 排他参照・可変スライス | `ref mut T`、`ref mut [T..]`、`Maybe<ref mut T>` | 一意性保証のため常に非 `Copy` |
 | 再帰型・資源所有型 | 再帰 `union`、`Drop` 実装型、`Rc<T>` / `Arc<T>`、`Owned.Function` | 常に非 `Copy`（`Rc` / `Arc` は `.share` で明示共有） |

@@ -8,7 +8,7 @@
 - 変換・連結関数（`map`、`bind`、`filter` など）はすべて `Maybe` を最後の引数にとり、`None` の場合はコールバックを実行せずに短絡します。
 - 所有権を消費せずに中身を参照する借用版ツイン（`map_ref`、`bind_ref`）を備えています。
 - コンピュテーション式 `Maybe { let! ... return ... }` により、複数のオプション値を扱う処理を平坦に記述できます。
-- `Maybe.get` は `None` に対して回復不能なトラップを発生させます。通常の分岐にはパターンマッチまたは `default_value` / `default_with` を使用します。
+- `Maybe.get` は `None` に対して回復不能なトラップを発生させます。通常の分岐にはパターンマッチまたは `or` / `or_fn` を使用します。
 - `Eq`・`Ord`・`Display`・`Hash`・`Default` の標準インスタンスを持ち、`==`・`<`・`$"{...}"`・`HashMap` のキー・`Default.default()`（`None`）がそのまま使えます（`Default` 以外はペイロードがそのクラスを持つとき）。
 
 ## 型定義と基本操作
@@ -66,7 +66,7 @@ $"{a} {missing} {missing < a} {a == Some 3 && fallback == None}"
 ```
 
 - 浮動小数点のペイロードは `f64` の比較規則のままです。`nan = 0.0 / 0.0` として `Some nan == Some nan` は `false`（`!=` は `true`）、`Some (-0.0) == Some 0.0` は `true`、NaN を含む `Some` どうしの `<`・`<=`・`>`・`>=` はすべて `false` です。ケースが違えば宣言順だけで決まり、`None < Some nan` は `true` です。`Hash` は ±0.0 を同じ値に、NaN を正の quiet NaN に正規化します。
-- 共用体のペイロードは括弧なしで表示されます（`Some (Some 1)` は `Some Some 1`）。`to_string` と文字列補間も同じ表示です。
+- 共用体のペイロードは括弧なしで表示されます（`Some (Some 1)` は `Some Some 1`）。`str` と文字列補間も同じ表示です。
 - `Maybe` をフィールドやペイロードに持つレコード・共用体の `deriving`、`Map`・`Set`（`Ord`）、`HashMap`・`HashSet`（`Hash` と `Eq`）のキーにもそのまま使えます。
 - 比較演算子はオペランドを共有借用するだけで、比較の後も値をムーブできます。
 - `instance Eq<Maybe<T>>` のように同じクラスのインスタンスを利用者が書くと、標準インスタンスと重なり `E1016`（`overlapping_instance`）になります。
@@ -135,7 +135,7 @@ Maybe.or "stopped" checked
 | `Maybe.or` | `own 'a -> own Maybe<'a> -> 'a` | `Some` なら中身を、`None` なら事前評価済みの既定値 `fallback` を返す |
 | `Maybe.or_fn` | `own (unit -> 'a) -> own Maybe<'a> -> 'a` | `Some` なら中身を、`None` のときのみ `fallback ()` を呼び出してその結果を返す |
 
-`default_value` の第1引数は正格評価されるため、構築コストが高い既定値や副作用・トラップを伴う式には遅延評価版の `default_with` を使用します。
+`or` の第1引数は正格評価されるため、構築コストが高い既定値や副作用・トラップを伴う式には遅延評価版の `or_fn` を使用します。
 
 ```tsuzuri run=true%2042
 let missing: Maybe<i64> = None

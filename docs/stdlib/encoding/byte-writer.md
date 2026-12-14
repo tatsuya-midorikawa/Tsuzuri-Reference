@@ -65,13 +65,13 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 ### バイト・文字列と UTF-16 直接トランスコード
 
 - `ByteWriter.u8`: 1 バイトを末尾へ追加します。
-- `ByteWriter.put` / `ByteWriter.utf8`: `Vec.extend_slice` により単一の一括コピーで追記します。`write_utf8` は `Utf8String.as_bytes` 経由のため再検証や中間コピーを行いません。
+- `ByteWriter.put` / `ByteWriter.utf8`: `Vec.extend_slice` により単一の一括コピーで追記します。`utf8` は `Utf8String.as_bytes` 経由のため再検証や中間コピーを行いません。
 - `ByteWriter.str`: UTF-16 `string` を一時 `utf8string` へ変換せず、直接 UTF-8 バイト列へトランスコードして追記します。妥当なサロゲートペアは 4 バイト UTF-8 として出力し、孤立サロゲートは置換文字 U+FFFD（`EF BF BD`）として出力します。
 
 ### 整数・浮動小数点数のゼロ確保フォーマット
 
 - `ByteWriter.i64` / `ByteWriter.u64` / `ByteWriter.hex` / `ByteWriter.hex_up`: ランタイムの整数フォーマッタ（`integer.ll`）を用いて `Vec<ubyte>` の空き容量へ直接 ASCII 数字・16 進数字（`0x` 接頭辞なし）を書き込みます。`i64` 最小値（`-9223372036854775808`）や `i64u` 最大値（`18446744073709551615`）も正確に処理します。
-- `ByteWriter.f64`: `to_string` と完全に同一の最短往復表現（`nan`・`inf`・`-inf`・`-0` を含む）を直接書き出します。
+- `ByteWriter.f64`: `str` と完全に同一の最短往復表現（`nan`・`inf`・`-inf`・`-0` を含む）を直接書き出します。
 - `ByteWriter.f64_fixed precision value output`: 小数点以下 `precision` 桁（`0..=4096`）の固定小数点表記を書き出します。標準 [`Format`](../text/format.md) の `$"{value:.Nf}"` と同一の単一最近接偶数丸めおよび特殊値表現（`nan`・`inf`・`-inf`・`-0`）に従い、`precision` が `0` 未満または `4096` 超の場合はトラップします。
 
 ```tsuzuri run=-9223372036854775808|18446744073709551615|deadbeef|DEADBEEF|3.14|-0.00|inf|aé😀
@@ -102,7 +102,7 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 
 ### HTML5 / OWASP エスケープ
 
-`write_html_escaped_bytes`・`write_html_escaped_utf8`・`write_html_escaped_string`（および `slice_write_html_escaped_bytes`）は、次の 5 文字をエスケープします。
+`html_esc`・`html_esc_utf8`・`html_esc_str`（および `buf_html_esc`）は、次の 5 文字をエスケープします。
 
 | 入力文字 | エスケープ後 |
 | --- | --- |
@@ -112,20 +112,20 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 | `"` | `&quot;` |
 | `'` | `&#39;` |
 
-`write_html_escaped_string` は UTF-16 `string` を直接 UTF-8 へ変換しながらエスケープし、サロゲートペアは 4 バイト UTF-8、孤立サロゲートは U+FFFD として出力します。
+`html_esc_str` は UTF-16 `string` を直接 UTF-8 へ変換しながらエスケープし、サロゲートペアは 4 バイト UTF-8、孤立サロゲートは U+FFFD として出力します。
 
 ### JSON 文字列内容エスケープ（RFC 8259）
 
-`write_json_escaped_bytes`・`write_json_escaped_utf8`・`write_json_escaped_string`（および `slice_write_json_escaped_bytes`）は、**外側の引用符 `"` を付けずに** JSON 文字列の中身だけをエスケープして書き出します。
+`json_esc`・`json_esc_utf8`・`json_esc_str`（および `buf_json_esc`）は、**外側の引用符 `"` を付けずに** JSON 文字列の中身だけをエスケープして書き出します。
 
 - `"` → `\"`、`\` → `\\`
 - 制御文字 `0x00..=0x1F`: `0x08` → `\b`、`0x0C` → `\f`、`0x0A` → `\n`、`0x0D` → `\r`、`0x09` → `\t`、その他の制御文字は小文字 4 桁の `\u00xx`
-- `write_json_escaped_string` は妥当なサロゲートペアを 4 バイト UTF-8 として出力し、孤立サロゲートは [`Json`](./json.md) と一致する小文字の `\uXXXX`（例: `\ud800`）へ変換します。
+- `json_esc_str` は妥当なサロゲートペアを 4 バイト UTF-8 として出力し、孤立サロゲートは [`Json`](./json.md) と一致する小文字の `\uXXXX`（例: `\ud800`）へ変換します。
 
 ### URL パーセント符号化・復号（RFC 3986）
 
-- `write_url_encoded`（および `slice_write_url_encoded`）: RFC 3986 の非予約文字（`A`–`Z`・`a`–`z`・`0`–`9`・`-`・`.`・`_`・`~`）を 16 バイト SIMD レンジ判定でそのまま通過させ、それ以外の全バイトを大文字の `%XX` に符号化します。
-- `decode_url_into plus_as_space bytes output`: パーセント符号化列を `output` へ直接復号します。`plus_as_space` が `true` のとき（クエリ文字列の form 符号化）は `+` を ASCII 空白（`0x20`）へ復号し、`false` のときは `+` をそのまま保持します。入力全体を事前に検証するため、末尾の欠けた `%` や 16 進数字以外を含む不正な `%` 列を検出した場合は **`output` を 1 バイトも変更せずに** `Result.Error ByteWriter.InvalidPercentEscape` を返します。
+- `url_enc`（および `buf_url_enc`）: RFC 3986 の非予約文字（`A`–`Z`・`a`–`z`・`0`–`9`・`-`・`.`・`_`・`~`）を 16 バイト SIMD レンジ判定でそのまま通過させ、それ以外の全バイトを大文字の `%XX` に符号化します。
+- `url_dec_into plus_as_space bytes output`: パーセント符号化列を `output` へ直接復号します。`plus_as_space` が `true` のとき（クエリ文字列の form 符号化）は `+` を ASCII 空白（`0x20`）へ復号し、`false` のときは `+` をそのまま保持します。入力全体を事前に検証するため、末尾の欠けた `%` や 16 進数字以外を含む不正な `%` 列を検出した場合は **`output` を 1 バイトも変更せずに** `Result.Error ByteWriter.InvalidPercentEscape` を返します。
 
 ```tsuzuri run=html%3D%26lt%3Bb%26gt%3BA%26amp%3B%26%2339%3BB%26%2339%3B%26lt%3B%2Fb%26gt%3B%20json%3Dx%5C%22y%5Cn%5Cu0001%20url%3Da%2520b%252Fc~1%20dec%3Da%20b%2Bc%20err%3Dtrue%20untouched%3Dtrue
 let mut html_out: Vec<ubyte> = Vec.with_cap 64
@@ -166,7 +166,7 @@ record SliceWriter { r } { buf: ref mut { r } [ubyte..], pos: i64 }
 
 - `ByteWriter.buf (ref mut buf)` で先頭オフセット `0` のカーソルを作成します。
 - `ByteWriter.buf_len` で書き込み済みバイト数、`ByteWriter.buf_rem` で残り空きバイト数を取得でき、`ByteWriter.buf_bytes` で書き込み済み区間 `buf[0 ..< pos]` をコピーなしの共有スライス `ref { r } [ubyte]` として借用できます。
-- すべての `slice_write_*` は `Result<unit, ByteWriter.Error>` を返します。残容量が不足した場合はトラップせず `Result.Error ByteWriter.BufferFull` を返し、`writer.pos` を呼び出し前の位置へ復元します（`slice_written` および `slice_as_bytes` の内容は変わりません）。
+- `SliceWriter` 向けの書き込み 13 関数（`buf_u8`・`buf_put`・`buf_utf8`・`buf_str`・`buf_i64`・`buf_u64`・`buf_hex`・`buf_hex_up`・`buf_f64`・`buf_f64_fixed`・`buf_html_esc`・`buf_json_esc`・`buf_url_enc`）はすべて `Result<unit, ByteWriter.Error>` を返します。残容量が不足した場合はトラップせず `Result.Error ByteWriter.BufferFull` を返し、`writer.pos` を呼び出し前の位置へ復元します（`buf_len` および `buf_bytes` の内容は変わりません）。
 
 ```tsuzuri run=text%3Did%3A-42%3Aff%3A1.50%20written%3D14%20rem%3D2%20overflow%3Dtrue%20kept%3D14
 let mut backing = new [ubyte](16, \_ -> 0ubyte)
@@ -227,7 +227,7 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
 
 | 型 | 定義 | 説明 |
 | --- | --- | --- |
-| `ByteWriter.Error` | `union Error = BufferFull \| InvalidPercentEscape deriving (Eq)` | `BufferFull`: `SliceWriter` の残容量不足、`InvalidPercentEscape`: `decode_url_into` の不正な `%` 列 |
+| `ByteWriter.Error` | `union Error = BufferFull \| InvalidPercentEscape deriving (Eq)` | `BufferFull`: `SliceWriter` の残容量不足、`InvalidPercentEscape`: `url_dec_into` の不正な `%` 列 |
 | `ByteWriter.SliceWriter { r }` | `record SliceWriter { r } { buf: ref mut { r } [ubyte..], pos: i64 }` | 借用した排他バイトスライス上の固定容量カーソル |
 
 ### `Vec<ubyte>` モード（18 関数）
@@ -242,7 +242,7 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
 | `ByteWriter.u64` | `own i64u -> ref mut Vec<ubyte> -> unit` | 符号なし 10 進 ASCII 整数を直接追記する |
 | `ByteWriter.hex` | `own i64u -> ref mut Vec<ubyte> -> unit` | 小文字 16 進 ASCII 整数（`0x` なし）を直接追記する |
 | `ByteWriter.hex_up` | `own i64u -> ref mut Vec<ubyte> -> unit` | 大文字 16 進 ASCII 整数（`0x` なし）を直接追記する |
-| `ByteWriter.f64` | `own f64 -> ref mut Vec<ubyte> -> unit` | `to_string` 互換の最短往復 ASCII 浮動小数点数を直接追記する |
+| `ByteWriter.f64` | `own f64 -> ref mut Vec<ubyte> -> unit` | `str` 互換の最短往復 ASCII 浮動小数点数を直接追記する |
 | `ByteWriter.f64_fixed` | `own i64 -> own f64 -> ref mut Vec<ubyte> -> unit` | 小数点以下 `precision` 桁（`0..=4096`）の固定小数点 ASCII を直接追記する（範囲外精度はトラップ） |
 | `ByteWriter.html_esc` | `ref [ubyte] -> ref mut Vec<ubyte> -> unit` | バイト列を 16B SIMD スキャンで HTML5/OWASP エスケープして追記する |
 | `ByteWriter.html_esc_utf8` | `ref utf8string -> ref mut Vec<ubyte> -> unit` | `utf8string` を 16B SIMD スキャンで HTML5/OWASP エスケープして追記する |
@@ -277,7 +277,7 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
 
 ## 効果・属性・制約
 
-- **静的効果と属性**: `SliceWriter` 向けの全 17 関数は静的に `@no_alloc`・`@no_copy` を満たします（`while` ループを含むため `@terminates` の対象外であり、`slice_write_f64_fixed` や整数書出し関数は内部で範囲検査を含むため `@no_trap` は満たしません）。`Vec<ubyte>` 向けの 18 関数は容量不足時に再確保し得るため静的な `@no_alloc` は満たしませんが、`Vec.with_cap` で十分量を確保していれば実行時のヒープ確保は 0 回です。また、いずれの関数も純粋性禁止効果（I/O・共有セル等）を持たないため、`pure def` 内のローカル `let mut` バッファに対して呼び出せます。
+- **静的効果と属性**: `SliceWriter` 向けの全 17 関数は静的に `@no_alloc`・`@no_copy` を満たします（`while` ループを含むため `@terminates` の対象外であり、`buf_f64_fixed` や整数書出し関数は内部で範囲検査を含むため `@no_trap` は満たしません）。`Vec<ubyte>` 向けの 18 関数は容量不足時に再確保し得るため静的な `@no_alloc` は満たしませんが、`Vec.with_cap` で十分量を確保していれば実行時のヒープ確保は 0 回です。また、いずれの関数も純粋性禁止効果（I/O・共有セル等）を持たないため、`pure def` 内のローカル `let mut` バッファに対して呼び出せます。
 - **非公開プリミティブ（`E1022`）**: 内部の数値書出しプリミティブ `ByteWriter.__format_f64`・`ByteWriter.__format_f64_fixed`・`ByteWriter.__write_vec_*` は `std/ByteWriter.tz` 専用であり、ユーザーコードからの直接呼び出しは `E1022` となります。
 - **移植性と権限**: 外部権限（capabilities）は不要で、全 5 ネイティブホストおよび WebAssembly（`-O0`・`-O3`）で決定論的に同一の出力を生成します。
 

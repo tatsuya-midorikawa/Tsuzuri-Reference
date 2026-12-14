@@ -20,7 +20,7 @@
 | 補助平面文字（`U+10000`〜） | 1 値に収まらない（サロゲートペア 2 単位） | 1 つの `utf8char` 値として保持可能 |
 | 対応する整数型 | `i16u`（全値で全単射） | `i32u`（不正値は `None` またはトラップ） |
 | `Ord` の比較順序 | 符号なし 16 ビット整数順 | Unicode スカラー値（コードポイント）順 |
-| `Display`（`to_string`） | 長さ 1 の `string`（孤立サロゲート出力時はトラップ） | BMP は長さ 1、補助平面は長さ 2 の `string` |
+| `Display`（`str`） | 長さ 1 の `string`（孤立サロゲート出力時はトラップ） | BMP は長さ 1、補助平面は長さ 2 の `string` |
 | `Parse.parse` の成功条件 | 入力 `string` が厳密に 1 コード単位のとき | 入力 `string` が厳密に 1 スカラー値のとき |
 
 > [!WARNING]
@@ -60,7 +60,7 @@ let kana = Char.of_u16 0x3042i16u
 $"code={code} back={back} surrogate={surrogate} digit={Char.is_digit '7'} alpha={Char.is_alpha 'g'} upper={Char.upper 'g'} kana={Char.lower kana}"
 ```
 
-孤立サロゲートの `char` を `to_string` で文字列化すること自体は成功しますが、その文字列を標準出力（UTF-8）へ書き出すとトラップするため、サロゲート値の検査・印字は `Char.to_u16` で数値化して行います。
+孤立サロゲートの `char` を `str` で文字列化すること自体は成功しますが、その文字列を標準出力（UTF-8）へ書き出すとトラップするため、サロゲート値の検査・印字は `Char.to_u16` で数値化して行います。
 
 ## `Utf8Char` モジュール
 

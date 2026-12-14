@@ -187,7 +187,7 @@ unwrap_own (own { amount: 42 }) + where
 
 ### 予約語ではない組み込み識別子と廃止構文
 
-- **`not`・`ignore`・`assert`・`to_string`・`clone_string`**: 予約語ではなく組み込み関数です。`Array.map not flags` のように第一級関数として渡せます。
+- **`not`・`ignore`・`assert`・`str`・`strdup`**: 予約語ではなく組み込み関数です。`Array.map not flags` のように第一級関数として渡せます。
 - **廃止された `task` / `async` ブロック**: 旧版の `task { ... }` および `Async { ... }` / `async { ... }` は削除されており、`task` や `async` は通常の識別子として使用できます。`@alias` ビルダー定義なしに `task { ... }` や `async { ... }` と記述した場合は移行案内付きの `E1040` が報告されます。
 
 ## 区切り記号と演算子トークン

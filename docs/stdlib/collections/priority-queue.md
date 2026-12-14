@@ -11,10 +11,10 @@
 - 型は `PriorityQueue<'element, 'priority>` で、要素型・優先度型にかかわらず常に非 `Copy` のオペークな標準レコードです（外部からの構築・フィールド参照・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008` となります。内部の `PriorityQueue.Entry` もオペークです）。
 - `Ord<'priority>` に従う**最小値優先（min-heap）**であり、優先度が最小の要素が先頭から取り出されます。`NaN` など自己等価性を満たさない優先度は `Vec.sort` および .NET と同じくすべての有限・無限値より先に整列し、ヒープ不変条件の破綻や無限ループを起こしません（`-0.0` と `+0.0` は等価です）。
 - すべての操作で、パイプライン `|>` 向けの所有渡し版と、ループ内や状態レコード内でムーブなしに使える排他参照（`ref mut`）版の双方を提供します。
-- 所有渡し版の全関数および `enqueue_mut`・`clear_mut` は、非 `Copy` 型やユーザー定義 `Drop` 型を含む任意の `'element`・`'priority` で動作します。一方、`dequeue_mut`・`dequeue_enqueue_mut`・`enqueue_dequeue_mut`・`ensure_capacity_mut` は現行の `Vec` 組み込みの制約により `(Copy<'element>, Copy<'priority>)` を要求し、単一 `Array.write` の hole sifting でバッファ容量を保持したまま再確保ゼロで動作します。
+- 所有渡し版の全関数および `push_mut`・`clear_mut` は、非 `Copy` 型やユーザー定義 `Drop` 型を含む任意の `'element`・`'priority` で動作します。一方、`pop_mut`・`pop_push_mut`・`push_pop_mut`・`grow_mut` は現行の `Vec` 組み込みの制約により `(Copy<'element>, Copy<'priority>)` を要求し、単一 `Array.write` の hole sifting でバッファ容量を保持したまま再確保ゼロで動作します。
 - `of_array` と `of_seq` は **Floyd のボトムアップ構築法により $O(n)$** で初期ヒープを構築します。
-- `dequeue_enqueue`・`enqueue_dequeue`（およびその `_mut` 版）は、取り出しと投入を **1 回の `sift_down` のみ** で完了し、非空時は再確保を行いません。
-- 負の容量を指定した `with_capacity`・`ensure_capacity`・`ensure_capacity_mut` はトラップします。
+- `pop_push`・`push_pop`（およびその `_mut` 版）は、取り出しと投入を **1 回の `sift_down` のみ** で完了し、非空時は再確保を行いません。
+- 負の容量を指定した `with_cap`・`grow`・`grow_mut` はトラップします。
 
 ## 基本的な使い方
 
@@ -94,14 +94,14 @@ $"len={PriorityQueue.len queue} top={top}"
 
 ## 単一 `sift_down` の複合操作と容量再利用
 
-### `dequeue_enqueue` と `enqueue_dequeue`
+### `pop_push` と `push_pop`
 
 取り出しと投入を別々に呼ぶと `sift_down` と `sift_up` の 2 回の木走査が発生しますが、以下の複合操作はルートノードの置き換えと 1 回の `sift_down`（`_mut` 版は単一代入の `sift_down_hole`）のみで完了します。
 
-- **`dequeue_enqueue` / `dequeue_enqueue_mut`**: 最小要素を取り出し、同時に新しい `(element, priority)` を投入します。キューが空のときは新要素を投入して `Maybe.None` を返します（このときのみ確保が発生し得ます）。非空のときは再確保を行いません。
-- **`enqueue_dequeue` / `enqueue_dequeue_mut`**: 概念的に `(element, priority)` を投入した直後に最小要素を取り出します。キューが空であるか、新要素の優先度が現在の最小優先度以下（同値を含む）であるときはヒープを一切変更せず $O(1)$ で `(element, priority)` をそのまま返します。新要素の優先度が現在の最小値より真に大きい場合にのみ、再確保なしでルートノードを置換します。
+- **`pop_push` / `pop_push_mut`**: 最小要素を取り出し、同時に新しい `(element, priority)` を投入します。キューが空のときは新要素を投入して `Maybe.None` を返します（このときのみ確保が発生し得ます）。非空のときは再確保を行いません。
+- **`push_pop` / `push_pop_mut`**: 概念的に `(element, priority)` を投入した直後に最小要素を取り出します。キューが空であるか、新要素の優先度が現在の最小優先度以下（同値を含む）であるときはヒープを一切変更せず $O(1)$ で `(element, priority)` をそのまま返します。新要素の優先度が現在の最小値より真に大きい場合にのみ、再確保なしでルートノードを置換します。
 
-たとえば入力列から上位 K 件（最大値 K 個）をストリーミング抽出する場合は、サイズ K の最小ヒープへ `enqueue_dequeue_mut` を適用することで再確保ゼロのまま処理できます。
+たとえば入力列から上位 K 件（最大値 K 個）をストリーミング抽出する場合は、サイズ K の最小ヒープへ `push_pop_mut` を適用することで再確保ゼロのまま処理できます。
 
 ```tsuzuri run=top3%3D%5B70%2C%2080%2C%2090%5D%20cap%3D3
 let samples = [40, 90, 10, 70, 30, 80, 20, 60]
@@ -125,8 +125,8 @@ $"top3={Vec.to_array out} cap={cap}"
 
 ### 容量管理・クリア・NaN 優先度
 
-- **容量拡張規則**: `ensure_capacity` および `ensure_capacity_mut` は [Vec](./vec.md) と同じ規則（現在容量の 2 倍、空なら `4`、要求容量がさらに大きければ要求値）で拡張します。`trim_excess` は要素数が容量の 90% 未満であるときに容量を現在長へ縮小します。
-- **`clear` と `clear_mut` の容量挙動**: 所有版の `PriorityQueue.clear` は内部の確保済みバッファ容量を保持したまま全要素を解放します。一方、排他参照版の `PriorityQueue.clear_mut` はその場で全要素を解放して内部バッファを空にリセットします。なお、`dequeue_mut` は内部バッファを縮小せず有効要素数のみを減算するため、探索ループで `with_capacity` 確保後に `dequeue_mut` で取り切って再投入する場合は再確保 0 回でバッファを再利用できます。
+- **容量拡張規則**: `grow` および `grow_mut` は [Vec](./vec.md) と同じ規則（現在容量の 2 倍、空なら `4`、要求容量がさらに大きければ要求値）で拡張します。`shrink` は要素数が容量の 90% 未満であるときに容量を現在長へ縮小します。
+- **`clear` と `clear_mut` の容量挙動**: 所有版の `PriorityQueue.clear` は内部の確保済みバッファ容量を保持したまま全要素を解放します。一方、排他参照版の `PriorityQueue.clear_mut` はその場で全要素を解放して内部バッファを空にリセットします。なお、`pop_mut` は内部バッファを縮小せず有効要素数のみを減算するため、探索ループで `with_cap` 確保後に `pop_mut` で取り切って再投入する場合は再確保 0 回でバッファを再利用できます。
 - **浮動小数点 `NaN` と符号付きゼロ**: 優先度型に `f64` 等を用いた場合、`NaN` は `-Infinity` を含むすべての通常の値より最小側（先頭）に整列します（`NaN` 同士は等価扱いとなり無限ループを起こしません）。`-0.0` と `+0.0` は等価な優先度として扱われます。
 
 ```tsuzuri run=cleared_cap%3Dtrue%20trimmed%3D2%20nan_first%3Dtrue
@@ -183,9 +183,9 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 | `PriorityQueue.pop` | `Ord<'priority> => own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * Maybe<('element * 'priority)>)` | 最小優先度の組を取り出し、残りキューとのタプルで返す（空なら `None`） |
 | `PriorityQueue.pop_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | 最小優先度の組を単一代入 hole sifting でその場に取り出す（容量保持・再確保なし） |
 | `PriorityQueue.pop_push` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * Maybe<('element * 'priority)>)` | 最小要素の取り出しと新要素の投入を単一 `sift_down` で行う（空時は投入して `None`） |
-| `PriorityQueue.pop_push_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | `dequeue_enqueue` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
+| `PriorityQueue.pop_push_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | `pop_push` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
 | `PriorityQueue.push_pop` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * ('element * 'priority))` | 投入後に最小要素を取り出す（空または新優先度が最小以下なら $O(1)$ で即返却） |
-| `PriorityQueue.push_pop_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> ('element * 'priority)` | `enqueue_dequeue` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
+| `PriorityQueue.push_pop_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> ('element * 'priority)` | `push_pop` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
 
 ### 容量制御・クリア
 
@@ -194,7 +194,7 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 | `PriorityQueue.clear` | `own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 全要素を破棄して長さ `0` にする（確保済み容量を維持） |
 | `PriorityQueue.clear_mut` | `ref mut PriorityQueue<'element, 'priority> -> unit` | 全要素をその場で破棄して空状態へ戻す（非 `Copy` 対応） |
 | `PriorityQueue.grow` | `own i64 -> own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 容量が `capacity` 以上になるよう必要に応じて拡張する（負数はトラップ） |
-| `PriorityQueue.grow_mut` | `(Copy<'element>, Copy<'priority>) => own i64 -> ref mut PriorityQueue<'element, 'priority> -> unit` | `ensure_capacity` のインプレース版（負数はトラップ） |
+| `PriorityQueue.grow_mut` | `(Copy<'element>, Copy<'priority>) => own i64 -> ref mut PriorityQueue<'element, 'priority> -> unit` | `grow` のインプレース版（負数はトラップ） |
 | `PriorityQueue.shrink` | `own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 要素数が容量の 90% 未満なら容量を現在長へ縮小する |
 
 ## 計算量
@@ -229,9 +229,9 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 ## 所有権・借用・トラップと制約
 
 - **オペーク性と予約名**: `PriorityQueue` および内部型 `PriorityQueue.Entry` はオペークレコードであり、直接構築・フィールドアクセス・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008`、`PriorityQueue` モジュールの再定義は `E1011` となります。
-- **ムーブと借用検査**: 所有渡し関数で消費したキュー変数の再利用は `E1012` です。`peek` や `iter` の参照が生存している間の変更・ムーブは `E1014`、キュー本体の寿命を超える返却は `E1013` となります。また `PriorityQueue<ref T, P>` のように参照を格納する場合、参照先のムーブは `E1014`、寿命の短い参照を `enqueue_mut` で外側のキューへ格納する操作は `E1013` として拒否されます。
+- **ムーブと借用検査**: 所有渡し関数で消費したキュー変数の再利用は `E1012` です。`peek` や `iter` の参照が生存している間の変更・ムーブは `E1014`、キュー本体の寿命を超える返却は `E1013` となります。また `PriorityQueue<ref T, P>` のように参照を格納する場合、参照先のムーブは `E1014`、寿命の短い参照を `push_mut` で外側のキューへ格納する操作は `E1013` として拒否されます。
 - **型クラス制約とインスタンス**: 優先度型に `Ord<'priority>` がない場合、または `Copy` 制約付き `_mut` 関数へ非 `Copy` 型を渡した場合は `E1005` となります。`PriorityQueue` 自体には `Eq`・`Ord`・`Hash`・`Display`・`Default` インスタンスは定義されていません。
-- **トラップ条件**: `with_capacity`・`ensure_capacity`・`ensure_capacity_mut` に負の容量を渡した場合およびメモリ確保失敗時にトラップします。
+- **トラップ条件**: `with_cap`・`grow`・`grow_mut` に負の容量を渡した場合およびメモリ確保失敗時にトラップします。
 - **並行性とターゲット一貫性**: 直列コレクションであり、複数 `tzroutine` 間で共有する場合は [Mutex](../sync/mutex.md) 等で保護します。全 5 ホスト（`darwin-arm64`・`linux-x64`・`linux-arm64`・`win32-x64`・`win32-arm64`）および WebAssembly（`-O0` / `-O3`）で同一の動作を保証します。
 
 ## 関連項目

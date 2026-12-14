@@ -12,8 +12,8 @@
 - `from_bytes` は不正な UTF-8 シーケンスを検出すると入力バッファを解放して `None` を返すため、構築済みの `utf8string` が不正なバイト列を保持することはありません。
 - `as_bytes` は文字列のバイト列を複製せずに共有スライス `ref [ubyte]` として貸し、逆方向の `try_borrow`・`validate`・`decode_step` は検証済みの `[ubyte]` を 16 バイトのスライスディスクリプタ `ref utf8string` としてヒープ確保・コピーなしで借用返却します。
 - `valid_up_to` と `validate`（`Utf8String.Error { valid_up_to, error_len }`）は先頭からの最長整形式境界とチャンク末尾の途中切断（`None`）か確定不正列（`Some (1..=3)`）かを特定し、`from_slice_lossy` および 4 バイト値型ストリーミングデコーダ（`StreamDecoder`・`decode_step`・`push_lossy`・`finish_lossy`）は Unicode 標準 §3.9 D93b に従って不正部分を `U+FFFD` へ置換します。
-- 整形式 UTF-8 が型レベルで保証された `utf8string` から `string` への変換（`String.from_utf8`・`to_string` 等）は、構造の再検証を省略する高速単一パスデコーダで動作します。
-- 複製関数は `Utf8String.clone` です（`string` の `clone_string` とは異なりモジュール修飾が付きます）。
+- 整形式 UTF-8 が型レベルで保証された `utf8string` から `string` への変換（`String.from_utf8`・`str` 等）は、構造の再検証を省略する高速単一パスデコーダで動作します。
+- 複製関数は `Utf8String.clone` です（`string` の `strdup` とは異なりモジュール修飾が付きます）。
 
 ## 引数の順序
 
@@ -59,7 +59,7 @@ $"mid={mid_text} parts={parts} decoded={decoded} count={Utf8String.count_chars b
 
 ## 検索と比較
 
-空パターン `u8""` の扱いは `String` と同一であり、`find u8"" text` は `Some 0`、`rfind u8"" text` は `Some text.length`、`contains`・`starts_with`・`ends_with` は `true` を返します。
+空パターン `u8""` の扱いは `String` と同一であり、`find u8"" text` は `Some 0`、`rfind u8"" text` は `Some text.length`、`contains`・`has_pfx`・`has_sfx` は `true` を返します。
 
 `find`・`rfind`・`contains`・`split`・`replace` は、文字列のバイト列を [Bytes](../encoding/bytes.md) の `Bytes.find_sub`・`Bytes.rfind_sub` で検索します。`needle` の先頭と末尾のバイトをベクトルで走査してから Two-Way 法で照合するので、`"aaaa…ab"` のような周期的な入力でも最悪 $O(n + m)$ 時間です（`n` は `text`、`m` は `needle` のバイト数）。`split` と `replace` は、前の一致の終わりから次の一致を検索します。整形式の UTF-8 では、整形式の `needle` の一致は必ずスカラー境界で始まってスカラー境界で終わるので、結果のオフセットは 1 バイトずつ比較する探索と同じです。`find`・`rfind`・`contains` は確保・複製・トラップをしないので、`@no_alloc`・`@no_copy`・`@no_trap` を表明した関数と `pure def` から呼べます。
 
@@ -85,7 +85,7 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 
 負のオフセット、`last < first`、範囲外、加算オーバーフローに加え、`first` または `last` がマルチバイト文字の途中バイトを指している場合は（たとえ `first == last` の空区間であっても）安全に `None` を返します。
 
-`slice`・`sub` と、後述の `split`・`trim` 系・`join`・`concat`・`replace`・`repeat`・`to_ascii_lower`・`to_ascii_upper` は、入力が整形式であることと文字境界の確認から結果も整形式と分かるため、区間をまとめて複製（`memcpy`）して結果を作り、UTF-8 の再検証は行いません。
+`slice`・`sub` と、後述の `split`・`trim` 系・`join`・`concat`・`replace`・`repeat`・`lower`・`upper` は、入力が整形式であることと文字境界の確認から結果も整形式と分かるため、区間をまとめて複製（`memcpy`）して結果を作り、UTF-8 の再検証は行いません。
 
 ## 分割・連結・置換・反復
 
@@ -169,7 +169,7 @@ record StreamStep { r } {
 
 - `StreamDecoder` はチャンク末尾で途切れた最大 3 バイトの未完了先頭バイトのみを 32-bit ワード内に保持する 4 バイトの `Copy` 値型であり、ヒープ確保を一切行いません（内部フィールドへの直接アクセスは `E1022`）。
 - `decode_step eof chunk decoder` は、前回からの保留バイトと `chunk` の先頭バイトから解決された 1 文字（または不正列・`eof = true` 時の末尾切断に対する置換文字 `u8'\u{FFFD}'`）を `prefix` に格納し、それに続く `chunk` 内の最長整形式区間を `valid`（`ref { r } utf8string`）としてゼロコピーで借用返却します。`consumed < chunk.length` となった場合は、残りのスライス `ref chunk[step.consumed ..< chunk.length]` に対して `step.decoder` で再度 `decode_step` を呼び出すことでチャンク全体をヒープ確保ゼロで走査できます。
-- チャンク列を `U+FFFD` 置換付きで `Vec<ubyte>` バッファへ直接蓄積する場合は、各チャンクに `push_lossy` を呼び出し、ストリーム終端で `finish_lossy` を呼び出します。`empty_decoder`・`decoder_has_pending`・`decode_step` は `pure` であり、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` 関数から呼び出せます。
+- チャンク列を `U+FFFD` 置換付きで `Vec<ubyte>` バッファへ直接蓄積する場合は、各チャンクに `push_lossy` を呼び出し、ストリーム終端で `finish_lossy` を呼び出します。`decoder`・`has_pending`・`decode_step` は `pure` であり、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates` 関数から呼び出せます。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -206,9 +206,9 @@ $"pending={pending} step={stitched} lossy={lossy_ok}"
 | `Utf8String.clone` | `ref utf8string -> utf8string` | 共有借用 | なし | バイト列を複製して新しい所有値を返す（$O(n)$） |
 | `Utf8String.of_str` | `ref string -> utf8string` | 共有借用 | 孤立サロゲートでトラップ | UTF-16 の `string` を UTF-8 へ符号化（SIMD 対応、$O(n)$） |
 
-`from_bytes` は入力配列の所有権を受け取るため、結果が `None` であった場合も元の配列を再利用することはできません。`from_string` に外部由来の `string` を渡す際は、あらかじめ `String.is_well_formed` で確認するか `String.to_well_formed` で孤立サロゲートを置換してください。
+`from_bytes` は入力配列の所有権を受け取るため、結果が `None` であった場合も元の配列を再利用することはできません。`of_str` に外部由来の `string` を渡す際は、あらかじめ `String.is_well_formed` で確認するか `String.to_well_formed` で孤立サロゲートを置換してください。
 
-逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`to_string`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接 Latin-1 `memcpy` または SSO 格納）で実行されます。また、`Os.decode`・`IO.try_gets`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
+逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`str`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接 Latin-1 `memcpy` または SSO 格納）で実行されます。また、`Os.decode`・`IO.try_gets`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
 
 ```tsuzuri run=bad%3Dnone%20back%3DA%20bytes%3D%5B65%5D
 let bad_text = match Utf8String.from_bytes [255ubyte] with

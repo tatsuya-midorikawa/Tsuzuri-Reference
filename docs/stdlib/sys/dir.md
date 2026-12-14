@@ -10,7 +10,7 @@
 - `Dir.rm` は空のディレクトリのみを削除します（中身が残っている場合は `Other`）。
 - `Dir.ls` は `.` と `..` を除外し、ファイルシステムに依存しない決定論的な **UTF-8 バイト順**でエントリ名を返します。
 - `Dir.walk` は起点からの `/` 区切りの相対パスを深さ優先の行きがけ順（ディレクトリ直後にその配下）で返します。
-- シンボリックリンクは `list`・`walk` ともにエントリ名として列挙されますが、`walk` はリンク先へ再帰しないため循環リンクでも無限ループになりません。
+- シンボリックリンクは `ls`・`walk` ともにエントリ名として列挙されますが、`walk` はリンク先へ再帰しないため循環リンクでも無限ループになりません。
 
 ## ディレクトリの作成・列挙・走査・削除
 
@@ -83,15 +83,15 @@ flowchart TD
 
 | 失敗原因 | `Os.ErrorKind` |
 | --- | --- |
-| 対象ディレクトリが存在しない、`create` の親ディレクトリが存在しない | `NotFound` |
-| 通常ファイルに対して `list` や `walk` を呼んだ（POSIX の `ENOTDIR`、Win32 の `ERROR_DIRECTORY` 相当） | `NotFound`（POSIX `ENOTDIR`）または `InvalidInput`（Win32 `ERROR_DIRECTORY`） |
+| 対象ディレクトリが存在しない、`make` の親ディレクトリが存在しない | `NotFound` |
+| 通常ファイルに対して `ls` や `walk` を呼んだ（POSIX の `ENOTDIR`、Win32 の `ERROR_DIRECTORY` 相当） | `NotFound`（POSIX `ENOTDIR`）または `InvalidInput`（Win32 `ERROR_DIRECTORY`） |
 | 読み取り・作成・削除の権限がない | `PermissionDenied` |
-| 同名のファイルまたはディレクトリが既に存在する（`create`） | `AlreadyExists` |
+| 同名のファイルまたはディレクトリが既に存在する（`make`） | `AlreadyExists` |
 | パスに NUL 文字を含む | `InvalidInput` |
 | パスに孤立サロゲートを含む、またはディレクトリ内に不正な UTF-8 のエントリ名が 1 件でもある | `InvalidEncoding` |
-| 空でないディレクトリに対して `remove` を呼んだ | `Other` |
+| 空でないディレクトリに対して `rm` を呼んだ | `Other` |
 
-- ディレクトリ内に妥当な UTF-8 でないファイル名が 1 つでも存在する場合、`list` / `walk` は部分的な配列を返さず呼び出し全体が `InvalidEncoding` となります。
+- ディレクトリ内に妥当な UTF-8 でないファイル名が 1 つでも存在する場合、`ls` / `walk` は部分的な配列を返さず呼び出し全体が `InvalidEncoding` となります。
 - `walk` の途中で読み取り権限不足などのエラーが発生した場合も、そこまでの結果を捨ててその `Os.Error` を返します。
 - シンボリックリンク自体を削除したい場合は `Dir.rm` ではなく [`File.rm`](./file.md) を使用します。
 

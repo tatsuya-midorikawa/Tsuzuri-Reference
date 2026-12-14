@@ -8,7 +8,7 @@
 
 - `IO<'a>` はオペークな遅延アクションであり、値を生成した時点では副作用を起こしません。
 - `main` 関数の本体やトップレベルでは `let!` と `do!` がその場で実行され、`IO { ... }` コンピュテーション式を使うと実行を遅延したまま合成できます。
-- 標準入出力関数は `write` / `writeln`（標準出力）、`write_err` / `write_errln`（標準エラー出力）、`readln`（標準入力）に統一されています。
+- 標準入出力関数は `print` / `puts`（標準出力）、`eprint` / `eputs`（標準エラー出力）、`gets`（標準入力）に統一されています。
 - `try_` 接頭辞付きの関数は失敗を `Result<'a, IO.Error>` として返し、`try_` のない関数は失敗時にトラップします。
 - `def main :: unit -> i32`（または `[string] -> i32`）の戻り値およびトップレベルの `IO<i32>` 結果値がプロセスの終了コードになります。
 
@@ -122,7 +122,7 @@ union Error = ReadFailed | WriteFailed | InvalidEncoding | Unavailable
 | `IO.InvalidEncoding` | 入力行が不正な UTF-8 であるか、出力文字列に孤立サロゲートが含まれる |
 | `IO.Unavailable` | 標準ストリーム自体が存在しない（ハンドルなしで起動された Windows GUI プロセスや閉じられたディスクリプタ 0/1/2） |
 
-`try_` が付かない `readln`・`write`・`writeln`・`write_err`・`write_errln` は、対応する `try_*` の結果を `Result.get` で取り出します。エラー発生時は回復不能なトラップとなるため（Windows GUI サブシステム等で標準エラー出力が存在しない場合、トラップ報告は `OutputDebugStringW` へ送られます）、パイプ切断や不正エンコーディングから回復したい処理では `try_*` 系を使用してください。
+`try_` が付かない `gets`・`print`・`puts`・`eprint`・`eputs` は、対応する `try_*` の結果を `Result.get` で取り出します。エラー発生時は回復不能なトラップとなるため（Windows GUI サブシステム等で標準エラー出力が存在しない場合、トラップ報告は `OutputDebugStringW` へ送られます）、パイプ切断や不正エンコーディングから回復したい処理では `try_*` 系を使用してください。
 
 ```tsuzuri run=encoding%0Aok%0Aaccepted%0Astdout
 def main :: unit -> i32 = \() ->

@@ -7,10 +7,10 @@
 ## 要点
 
 - `save_*` および `load_*` は [`File`](../sys/file.md) のバイナリ読み書きと `TensorCodec` を組み合わせた遅延 `IO` アクションを返します。`save_npy` が出力するファイルは NumPy の `np.save` とバイト単位で同一であり、`np.load` からそのまま読み込めます。
-- `open_mmap_npy` や `open_mmap_safetensors` はファイルを OS の仮想アドレス空間へ読み取り専用でマッピングし、`TensorIO.view` によってデータ複製なしの `Tensor.View` を借用できます（OS は実際にアクセスされたページのみをオンデマンドに読み込みます）。
+- `mmap_npy` や `mmap_st` はファイルを OS の仮想アドレス空間へ読み取り専用でマッピングし、`TensorIO.view` によってデータ複製なしの `Tensor.View` を借用できます（OS は実際にアクセスされたページのみをオンデマンドに読み込みます）。
 - `MappedTensor` は `Drop` 実装を持つ非 `Copy` 所有ハンドルであり、スコープ終了時に 1 回だけマッピングを解除します。`TensorIO.view` が返すビューはリージョンによって `MappedTensor` の生存期間に紐づけられるため、アンマップ後のダングリング参照はコンパイル時に `E1013` / `E1014` で静的に阻止されます。
 - 失敗はすべて `union TensorIO.Error = Io of Os.Error | Codec of TensorCodec.Error | Unmappable of string`（`Display` 実装）として返されます。
-- WebAssembly 環境にはファイルマッピング機構がないため、`--wasm-host wasi` では通常の `save_*` / `load_*` が動作し、`open_mmap_*` は `Io` エラーを返します（ホスト import なしの既定 `wasm32` では `File` と同様に `E2000` となります）。
+- WebAssembly 環境にはファイルマッピング機構がないため、`--wasm-host wasi` では通常の `save_*` / `load_*` が動作し、`mmap_*` は `Io` エラーを返します（ホスト import なしの既定 `wasm32` では `File` と同様に `E2000` となります）。
 
 ## ファイルの読み書き（`save_*` / `load_*`）
 
@@ -57,7 +57,7 @@ match missing with
 
 - **要素型の決定**: `load_npy` や `load_csv` の要素型は受け取り側の型注釈（例: `Result<Tensor<f64>, TensorIO.Error>`）から決定され、ファイル側の `dtype` と異なる場合は `Codec (DtypeMismatch ...)` となります。事前に `dtype` が分からない `.npy` ファイルを読む際は `load_npy_raw` を使用します。
 - **エンコードの評価タイミング**: `save_*` 系関数は `IO` アクションを構築する時点でビューをバイト列へシリアライズするため、アクション構築後に元配列を書き換えても出力ファイルの内容には影響しません。なお、`IO` コンピュテーション式の `let!` をまたいで一時値の借用は保持できないため、ビューや配列は先に `let` で束縛してから `(ref view)` として渡します。
-- **アーカイブと文字コード**: `load_npz` および `load_safetensors` は [`TensorCodec.Archive`](./tensor-codec.md#npz-と-archive) を返します。また `load_csv` はファイルが妥当な UTF-8 でない場合に `Codec (CsvParseError (0, ...))` を返します。
+- **アーカイブと文字コード**: `load_npz` および `load_st` は [`TensorCodec.Archive`](./tensor-codec.md#npz-と-archive) を返します。また `load_csv` はファイルが妥当な UTF-8 でない場合に `Codec (CsvParseError (0, ...))` を返します。
 
 ## 読み取り専用メモリマップ（`MappedTensor`）
 
@@ -98,7 +98,7 @@ match summed with
 - **エンディアンとアライメント**: 要素が**リトルエンディアン**（1 バイト型はエンディアン無関係）であり、かつファイル先頭からのデータ開始オフセットが**要素サイズのアライメント境界に整列**している必要があります（`np.save` および `TensorIO.save_npy` の出力は 64 バイト境界に整列しています）。ビッグエンディアンや非整列オフセットのファイルは `Unmappable` となります（コピーを伴う `load_npy` では読み込み可能です）。
 - **`bool` 要素のビットパターン検証**: `bool` 型のファイルについては、`0` または `1` 以外の不正なバイト値が含まれていないことをオープン時に 1 回走査して検証します（不正バイトがある場合は `Unmappable`）。
 - **通常ファイル限定（FIFO 等での非ブロック保証）**: マッピング対象は通常ファイル（regular file）に限られます。ディレクトリ・名前付きパイプ（FIFO）・デバイスファイルを指定した場合はブロックすることなく即座に `Io` エラーとして拒否されます。
-- **列優先（Fortran 順）と Safetensors 対応**: Fortran 順の `.npy` ファイルも転置コピーを行わず、列優先ストライドを持つ `Tensor.View` としてそのままゼロコピーで公開されます。また `open_mmap_safetensors name path` は Safetensors ファイル全体のヘッダー整合性を検証したうえで、指定名テンソルの領域をマッピングします。
+- **列優先（Fortran 順）と Safetensors 対応**: Fortran 順の `.npy` ファイルも転置コピーを行わず、列優先ストライドを持つ `Tensor.View` としてそのままゼロコピーで公開されます。また `mmap_st name path` は Safetensors ファイル全体のヘッダー整合性を検証したうえで、指定名テンソルの領域をマッピングします。
 
 ### リージョンによる寿命保証と注意点
 
@@ -111,7 +111,7 @@ fn leak mapped = TensorIO.view (ref mapped)
 ```
 
 - ビューが生存している間に `MappedTensor` をムーブまたは破棄しようとすると `E1014` で拒否されます。
-- `TensorIO.view` の戻り値型 `'a` がファイル側の実際の `dtype` と一致しない場合は、要素アクセス前に**実行時トラップ**となります。事前に `mapped_dtype` で確認するか、`open_mmap_npy_as` を用いて `Result` として検査してください。
+- `TensorIO.view` の戻り値型 `'a` がファイル側の実際の `dtype` と一致しない場合は、要素アクセス前に**実行時トラップ**となります。事前に `mapped_dtype` で確認するか、`mmap_npy_as` を用いて `Result` として検査してください。
 - `MappedTensor` は `Drop` 型であるため、`IO` コンピュテーション式の `let!` 境界をまたいで保持することはできません（`E1005`）。オープン直後の `match` アーム内で処理を終えるか、コールバック完了時に確実にアンマップする `with_mmap_npy` を使用します。
 - マッピング中に外部プロセスが対象ファイルを切り詰めた（truncate）場合、失われたページへアクセスした時点で OS シグナル（`SIGBUS` 等）によりプロセスが終了します（POSIX `mmap` の仕様。Windows ではマップ中のファイル切り詰め自体が OS により拒否されます）。なお、書き込み可能なメモリマップは提供していません。
 
@@ -125,7 +125,7 @@ fn leak mapped = TensorIO.view (ref mapped)
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、書き出し対象のビュー・`Raw`・テンソル配列、および読み取り対象の `MappedTensor` が常に**最後の引数**となります。ファイルパス・オプション・メタデータ・エントリ名はその前に置きます（例: `save_npy path view`、`save_csv options path view`、`save_safetensors_with metadata path tensors`、`open_mmap_npy_as dtype path`、`open_mmap_safetensors name path`、`with_mmap_npy path body`）。
+[標準ライブラリの設計規約](../conventions.md)に従い、書き出し対象のビュー・`Raw`・テンソル配列、および読み取り対象の `MappedTensor` が常に**最後の引数**となります。ファイルパス・オプション・メタデータ・エントリ名はその前に置きます（例: `save_npy path view`、`save_csv options path view`、`save_st_with metadata path tensors`、`mmap_npy_as dtype path`、`mmap_st name path`、`with_mmap_npy path body`）。
 
 ## 公開関数一覧（全 19 関数）
 
@@ -148,7 +148,7 @@ fn leak mapped = TensorIO.view (ref mapped)
 
 ### 2. 読み取り専用メモリマップ（7 関数）
 
-`open_mmap_*` および `with_mmap_npy` の 4 関数はパッケージ権限 `fs` を要します。マッピング済みハンドルに対する `mapped_dtype`・`mapped_shape`・`view` の 3 関数は権限不要の純粋参照操作です。
+`mmap_*` および `with_mmap_npy` の 4 関数はパッケージ権限 `fs` を要します。マッピング済みハンドルに対する `mapped_dtype`・`mapped_shape`・`view` の 3 関数は権限不要の純粋参照操作です。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
