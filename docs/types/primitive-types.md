@@ -13,7 +13,7 @@
 
 ## プリミティブ型の一覧
 
-すべてのローカル束縛は明示的な初期化が必須であり、未初期化変数が暗黙にゼロ値を持つことはありません。リテラルサフィックスとしては全小文字の短縮サフィックス（`42il`、`255uy`、`1.5hf`、`0.1m`、`0.1r`、`12.50fx`、および `BigInt` の `0n`）を正準形として優先し、完全な型名サフィックス（`42i64`、`255i8u`、`0.1d64`、`0I` 等）も互換受理されます（`tsuzuri fmt` が短縮形へ正規化します。視認性・衝突リスクのある旧 `l`、`L`、`UL`、`F`、`M` は `E0001` で拒否されます）。
+すべてのローカル束縛は明示的な初期化が必須であり、未初期化変数が暗黙にゼロ値を持つことはありません。数値リテラルは、期待型が確定している文脈ではサフィックス省略を第 1 優先とし（例: `const LEN_BASE: [i16u] = [3, 4, 5]`）、リテラル側で型を明示する必要がある箇所では全小文字の短縮サフィックス（`sbyte` も `10y`、`byte` / `ubyte` も `10uy`、ほか `42il`、`1.5hf`、`0.1m`、`0.1r`、`12.50fx`、`BigInt` の `0n`）を正準形として第 2 優先で使用します。完全な型名・別名サフィックス（`42i64`、`10sbyte`、`10byte`、`255ubyte`、`0.1d64`、`0I` 等）も互換受理され、`tsuzuri fmt` が短縮形へ正規化します（視認性・衝突リスクのある旧 `l`、`L`、`UL`、`F`、`M` は `E0001` で拒否されます）。
 
 | 型名（型別名） | サイズ | 表現範囲 / 精度 | 正準短縮サフィックス例 | 共存する型名サフィックス | 概要 |
 | --- | --- | --- | --- | --- | --- |
@@ -204,10 +204,10 @@ $"{Char.to_u16 ascii as i64}:{utf16_text.length}:{utf8_text.length}:{Utf8Char.to
 ```tsuzuri run=len%3D24%20tag%3D77%20tail%3D99
 const HEADER_LEN: i64 = 16
 
-let mut frame: [ubyte; (HEADER_LEN + 8)] = FixedArray.init (\_ -> 0ubyte)
-Array.write 0 77ubyte frame
+let mut frame: [ubyte; (HEADER_LEN + 8)] = FixedArray.init (\_ -> 0)
+Array.write 0 77 frame
 let last_byte = ref mut frame[23]
-deref last_byte = 99ubyte
+deref last_byte = 99
 
 let head_tag = match Array.sub_fixed 0 (ref frame[0..]) with
     | Some (hdr: ref [ubyte; 4]) -> hdr[0] as i64

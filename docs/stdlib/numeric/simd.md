@@ -111,10 +111,10 @@ $"sum4={sum4} picked={out4} stored={stored}"
 `Simd.all`・`Simd.any`・`Simd.to_bitmask` はトラップ・確保・コピーをせず、`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`・`pure` の関数から呼べます。レーン番号とビット番号の対応は、全ホスト・WebAssembly（`simd128` の有無を問わず）・最適化レベルで同一です。
 
 ```tsuzuri run=first%3D9%20count%3D2%20either%3Dtrue%20none%3D32
-let line = Array.init 32 (\i -> if i == 9 then 13ubyte else (if i == 10 then 10ubyte else 97ubyte))
+let line = Array.init 32 (\i -> if i == 9 then 13uy else (if i == 10 then 10uy else 97uy))
 let bytes: i8ux32 = Simd.load (ref line) 0
-let cr = Simd.eq bytes (Simd.splat 13ubyte)
-let lf = Simd.eq bytes (Simd.splat 10ubyte)
+let cr = Simd.eq bytes (Simd.splat 13uy)
+let lf = Simd.eq bytes (Simd.splat 10uy)
 let bits = Simd.to_bitmask (cr ||| lf)
 let first = Int.trailing_zeros bits
 let count = Int.count_ones bits
@@ -128,8 +128,8 @@ $"first={first} count={count} either={either} none={none}"
 `Simd.swizzle` と `Simd.swizzle_lanes16` は、UTF-8 検証・JSON 文字分類・Base64 変換などの並列ルックアップテーブル処理で使用します。x86 の素の `pshufb`（最上位ビットのみでゼロ化）とは異なり、`16..=255` のすべての範囲外インデックスが決定論的に `0i8u` へゼロ化されるため、全ネイティブターゲットおよび WebAssembly でビット単位まで同一の結果が得られます。
 
 ```tsuzuri run=sat%3D255%2C0%20rmin%3D-7%20rmax%3D40%20swz%3D130%2C0%20lanes%3D10%2C210%2C0%20aln%3D40%2C100
-let u_a: i8ux16 = Simd.splat 250ubyte
-let u_b: i8ux16 = Simd.splat 20ubyte
+let u_a: i8ux16 = Simd.splat 250uy
+let u_b: i8ux16 = Simd.splat 20uy
 let sat_hi = Simd.extract (Simd.saturating_add u_a u_b) 0
 let sat_lo = Simd.extract (Simd.saturating_sub u_b u_a) 0
 
@@ -140,11 +140,11 @@ let rmax = Simd.reduce_max (Simd.max v1 v2)
 let shifted = Simd.alignr v1 (Simd.of_lanes4 100i32 200i32 300i32 400i32) 2
 
 let tbl_arr = Array.init 16 (\i -> (100 + i * 10) as ubyte)
-let idx_arr = Array.init 16 (\i -> if i == 0 then 3ubyte else 20ubyte)
+let idx_arr = Array.init 16 (\i -> if i == 0 then 3uy else 20uy)
 let swz = Simd.swizzle (Simd.load (ref tbl_arr) 0) (Simd.load (ref idx_arr) 0)
 
 let tbl32_arr = Array.init 32 (\i -> if i < 16 then (10 + i) as ubyte else (200 + (i - 16) * 10) as ubyte)
-let idx32_arr = Array.init 32 (\i -> if i == 0 then 0ubyte else (if i == 16 then 1ubyte else 16ubyte))
+let idx32_arr = Array.init 32 (\i -> if i == 0 then 0uy else (if i == 16 then 1uy else 16uy))
 let swz32 = Simd.swizzle_lanes16 (Simd.load (ref tbl32_arr) 0) (Simd.load (ref idx32_arr) 0)
 
 $"sat={sat_hi},{sat_lo} rmin={rmin} rmax={rmax} swz={Simd.extract swz 0},{Simd.extract swz 1} lanes={Simd.extract swz32 0},{Simd.extract swz32 16},{Simd.extract swz32 17} aln={Simd.extract shifted 0},{Simd.extract shifted 2}"
@@ -162,7 +162,7 @@ $"sat={sat_hi},{sat_lo} rmin={rmin} rmax={rmax} swz={Simd.extract swz 0},{Simd.e
 ```tsuzuri run=hits%3D3%20tail%3D1
 def count_newlines :: ref [ubyte] -> i64 * i64
 fn count_newlines data =
-    let newline: i8ux16 = Simd.splat 10ubyte
+    let newline: i8ux16 = Simd.splat 10uy
     let mut count = 0
     let mut hits = 0
     // 4 回の Simd.load はどれも検査なしで読みます
@@ -178,11 +178,11 @@ fn count_newlines data =
         count = count + 64
     let mut tail = 0
     while count < data.length do
-        if data[count] == 10ubyte then tail = tail + 1
+        if data[count] == 10uy then tail = tail + 1
         count = count + 1
     (hits, tail)
 
-let text = Array.init 70 (\i -> if i == 3 || i == 40 || i == 63 || i == 66 then 10ubyte else 97ubyte)
+let text = Array.init 70 (\i -> if i == 3 || i == 40 || i == 63 || i == 66 then 10uy else 97uy)
 match count_newlines (ref text) with
 | (hits, tail) -> $"hits={hits} tail={tail}"
 ```
@@ -191,13 +191,13 @@ match count_newlines (ref text) with
 
 ## 整数ベクトルの水平和
 
-整数ベクトルの `Simd.sum_lanes` は、レーンのビット幅で折り返す加算（2 の補数の剰余演算）で、トラップしません。この加算は結合的かつ可換なので、どの順序で加算しても、レーン `0` から昇順に加算した結果とビット単位で一致します。すべてのレーンが `255ubyte` の `i8ux16` の和は `16 * 255` を 256 で割った余りの `240ubyte`、`i8x16` で `127i8`（最大値）と `-128i8`（最小値）が 8 個ずつなら `-8i8` です。
+整数ベクトルの `Simd.sum_lanes` は、レーンのビット幅で折り返す加算（2 の補数の剰余演算）で、トラップしません。この加算は結合的かつ可換なので、どの順序で加算しても、レーン `0` から昇順に加算した結果とビット単位で一致します。すべてのレーンが `255uy` の `i8ux16` の和は `16 * 255` を 256 で割った余りの `240uy`、`i8x16` で `127i8`（最大値）と `-128i8`（最小値）が 8 個ずつなら `-8i8` です。
 
 ```tsuzuri run=bytes%3D240%20mixed%3D-8%20wide%3D224
-let bytes: i8ux16 = Simd.splat 255ubyte
+let bytes: i8ux16 = Simd.splat 255uy
 let pairs = Array.init 16 (\i -> if i % 2 == 0 then 127i8 else -128i8)
 let mixed: i8x16 = Simd.load (ref pairs) 0
-let wide: i8ux32 = Simd.splat 255ubyte
+let wide: i8ux32 = Simd.splat 255uy
 $"bytes={Simd.sum_lanes bytes} mixed={Simd.sum_lanes mixed} wide={Simd.sum_lanes wide}"
 ```
 
