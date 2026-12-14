@@ -94,7 +94,7 @@ match TensorCodec.decode_npy_raw unknown with
 `.npz` は各テンソル `name` を `name.npy` エントリとして格納した ZIP アーカイブです。`TensorCodec` は `.npz` と Safetensors の双方を共通のランダムアクセス型 `TensorCodec.Archive` として読み取ります。
 
 - **`.npz` エンコード（`encode_npz` / `encode_npz_compressed` / `encode_npz_with`）**: 無圧縮（Stored）または DEFLATE 圧縮で出力します。決定論的出力を保証するため DOS タイムスタンプは `1980-01-01 00:00:00` に固定されており（`np.savez` は現在時刻を記録するため ZIP ヘッダーのみ異なりますが、格納される各 `.npy` ペイロードは一致します）、サイズやエントリ数が 32 ビット上限を超える場合や `NpzOptions { compress, zip64: true }` 指定時には自動的に ZIP64 レコードを出力します。空名・重複名・不正なパス文字を含むエントリ名は `InvalidArchive` になります。
-- **遅延展開付きの `Archive` デコード（`decode_npz`）**: アーカイブ全体のバイト配列を所有権ムーブで受け取り（`File.read_bytes` の結果をコピーなしで渡せます）、セントラルディレクトリ（ZIP64 対応）のみを検証して `Archive` を構築します。個々のテンソルの伸長・CRC-32 検証・デコードは `archive_get` または `archive_raw` で名前指定された時点でオンデマンドに実行されます。
+- **遅延展開付きの `Archive` デコード（`decode_npz`）**: アーカイブ全体のバイト配列を所有権ムーブで受け取り（`File.read_all` の結果をコピーなしで渡せます）、セントラルディレクトリ（ZIP64 対応）のみを検証して `Archive` を構築します。個々のテンソルの伸長・CRC-32 検証・デコードは `archive_get` または `archive_raw` で名前指定された時点でオンデマンドに実行されます。
 
 | `Archive` 操作関数 | 説明 |
 | --- | --- |
@@ -232,10 +232,10 @@ IO.puts (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
 | `TensorCodec.encode_npz_compressed` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 名前付きテンソル列を DEFLATE 圧縮 `.npz` バイト配列へ符号化 |
 | `TensorCodec.encode_npz_with` | `own NpzOptions -> ref [(string * Raw)] -> Result<[ubyte], Error>` | 圧縮有無・ZIP64 強制を指定して `.npz` へ符号化 |
 | `TensorCodec.decode_npz` | `own [ubyte] -> Result<Archive, Error>` | `.npz` バイト配列のセントラルディレクトリを検証して `Archive` を構築 |
-| `TensorCodec.encode_safetensors` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 名前付きテンソル列を Safetensors バイト配列へ符号化 |
-| `TensorCodec.encode_safetensors_with` | `ref [(string * string)] -> ref [(string * Raw)] -> Result<[ubyte], Error>` | `__metadata__` 付きで Safetensors バイト配列へ符号化 |
-| `TensorCodec.decode_safetensors` | `own [ubyte] -> Result<Archive, Error>` | Safetensors バイト配列のヘッダーと領域整合性を検証して `Archive` を構築 |
-| `TensorCodec.inspect_safetensors` | `ref string -> ref [ubyte] -> Result<Header, Error>` | Safetensors 内の単一テンソルの `Header` をバイト列借用のまま取得 |
+| `TensorCodec.encode_st` | `ref [(string * Raw)] -> Result<[ubyte], Error>` | 名前付きテンソル列を Safetensors バイト配列へ符号化 |
+| `TensorCodec.encode_st_with` | `ref [(string * string)] -> ref [(string * Raw)] -> Result<[ubyte], Error>` | `__metadata__` 付きで Safetensors バイト配列へ符号化 |
+| `TensorCodec.decode_st` | `own [ubyte] -> Result<Archive, Error>` | Safetensors バイト配列のヘッダーと領域整合性を検証して `Archive` を構築 |
+| `TensorCodec.inspect_st` | `ref string -> ref [ubyte] -> Result<Header, Error>` | Safetensors 内の単一テンソルの `Header` をバイト列借用のまま取得 |
 | `TensorCodec.archive_names` | `ref Archive -> [string]` | アーカイブ内の全テンソル名を格納順に取得 |
 | `TensorCodec.archive_metadata` | `ref Archive -> [(string * string)]` | Safetensors の `__metadata__` 一覧を取得（`.npz` では空配列） |
 | `TensorCodec.archive_inspect` | `ref string -> ref Archive -> Result<Header, Error>` | 指定名テンソルの `dtype`・`shape`・データオフセットを取得 |
@@ -263,7 +263,7 @@ IO.puts (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
 
 - `.npy` の `object`（pickle）・構造体・文字列・日時 dtype、ならびに 128 ビット整数・`f128`・10 進浮動小数点型は対象外です。
 - Tsuzuri が対象とする全アーキテクチャ（x86-64・Arm64・`wasm32`・`wasm64`）に合わせて書き出しは常にリトルエンディアンで行われます（ビッグエンディアン `.npy` の読み込みには対応しています）。
-- `encode_npz` / `decode_npz` はアーカイブ全体のバイト列をメモリ上で扱います。大容量ファイルをヒープへ読み込まずに参照する場合は [`TensorIO.open_mmap_npy` / `open_mmap_safetensors`](./tensor-io.md) を使用してください。
+- `encode_npz` / `decode_npz` はアーカイブ全体のバイト列をメモリ上で扱います。大容量ファイルをヒープへ読み込まずに参照する場合は [`TensorIO.mmap_npy` / `open_mmap_safetensors`](./tensor-io.md) を使用してください。
 
 ## 関連項目
 

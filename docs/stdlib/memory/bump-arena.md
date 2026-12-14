@@ -79,7 +79,7 @@ $"copied={copied[0] + copied[1] + copied[2]} built={built[2]}"
 ### 借用排他（`E1014`）とスコープ脱出防止（`E1013`）
 
 - **`reset` やムーブとの競合（`E1014`）**: 確保したスライス、単一参照、またはそれらをフィールドに保持する借用ビューレコード（例: `record RespView {r} { bulk: ref {r} [ubyte] }`）が 1 つでも生存している間に `BumpArena.reset (ref mut pool)` や `pool` のムーブを行うと、借用チェッカーが `E1014` で拒否します。
-- **スコープ脱出の防止（`E1013`）**: アリーナの寿命を超えてスライスや借用ビューをブロック外・関数外へ返す操作や、一時的な `BumpArena.with_capacity` から直接切り出して利用する操作は `E1013` で拒否されます。
+- **スコープ脱出の防止（`E1013`）**: アリーナの寿命を超えてスライスや借用ビューをブロック外・関数外へ返す操作や、一時的な `BumpArena.with_cap` から直接切り出して利用する操作は `E1013` で拒否されます。
 
 ```text
 // E1014: 切り出したスライス s が生存中のため reset できない
@@ -182,10 +182,10 @@ Maybe.or 0 (Channel.recv ch)
 | 関数 | 型シグネチャ | 計算量 | 説明 |
 | --- | --- | --- | --- |
 | `BumpArena.empty` | `BumpArena`（`BumpArena.empty()` で呼び出し） | $O(1)$ | 空のバンプアリーナを生成する（初回確保までデータチャンク未確保） |
-| `BumpArena.with_capacity` | `own i64 -> BumpArena` | $O(1)$ | 指定バイト数の初期チャンクを事前確保したバンプアリーナを生成する（負数はトラップ） |
+| `BumpArena.with_cap` | `own i64 -> BumpArena` | $O(1)$ | 指定バイト数の初期チャンクを事前確保したバンプアリーナを生成する（負数はトラップ） |
 | `BumpArena.reset` | `ref mut BumpArena -> unit` | $O(1)$ | 確保済みチャンクを保持したままカーソルを先頭へ巻き戻し、`allocated_bytes` を `0` にする |
-| `BumpArena.allocated_bytes` | `ref BumpArena -> i64` | $O(1)$ | 生成または直前の `reset` 以降に確保されたペイロードの総バイト数を返す |
-| `BumpArena.capacity` | `ref BumpArena -> i64` | $O(1)$ | 現在保持しているチャンクの使用可能容量の合計（バイト）を返す |
+| `BumpArena.used` | `ref BumpArena -> i64` | $O(1)$ | 生成または直前の `reset` 以降に確保されたペイロードの総バイト数を返す |
+| `BumpArena.cap` | `ref BumpArena -> i64` | $O(1)$ | 現在保持しているチャンクの使用可能容量の合計（バイト）を返す |
 
 ### 領域確保
 
@@ -204,7 +204,7 @@ Maybe.or 0 (Channel.recv ch)
 
 ### 内部共有状態（`Effect::Rc`）と `pure def`
 
-共有参照 `ref BumpArena` を受け取る 7 関数（`alloc_bytes`・`copy_slice`・`init_slice`・`fill_slice`・`alloc`・`allocated_bytes`・`capacity`）は、共有借用経由で内部のカーソルや容量状態を変更・観測するため、効果解析では内部共有状態効果（`Effect::Rc`）が付与されます。`Effect::Rc` は `pure def` で禁止される効果に含まれるため、これらの呼び出しは `pure def` 内で `E1029` となります。また、`BumpArena` 自体がユーザー `Drop` を持つため、`pure def` 内で `BumpArena.empty()` や `BumpArena.with_capacity` により値を保持することも `E1029` で拒否されます。
+共有参照 `ref BumpArena` を受け取る 7 関数（`alloc_bytes`・`copy_slice`・`init_slice`・`fill_slice`・`alloc`・`allocated_bytes`・`capacity`）は、共有借用経由で内部のカーソルや容量状態を変更・観測するため、効果解析では内部共有状態効果（`Effect::Rc`）が付与されます。`Effect::Rc` は `pure def` で禁止される効果に含まれるため、これらの呼び出しは `pure def` 内で `E1029` となります。また、`BumpArena` 自体がユーザー `Drop` を持つため、`pure def` 内で `BumpArena.empty()` や `BumpArena.with_cap` により値を保持することも `E1029` で拒否されます。
 
 | 関数群 | `@no_alloc` | `@no_copy` | `@no_trap` | `pure def` | 備考 |
 | --- | --- | --- | --- | --- | --- |

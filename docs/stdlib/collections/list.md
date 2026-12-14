@@ -93,7 +93,7 @@ $"lengths={lengths} has_fig={has_fig}"
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `List.length` | `ref [\|'a\|] -> i64` | 要素数を $O(1)$ で返す（`xs.length` と同一） |
+| `List.len` | `ref [\|'a\|] -> i64` | 要素数を $O(1)$ で返す（`xs.length` と同一） |
 | `List.is_empty` | `ref [\|'a\|] -> bool` | リストが空であれば `true` を返す |
 | `List.cons` | `'a -> [\|'a\|] -> [\|'a\|]` | 所有リストの先頭に要素を追加した新しいリストを返す（組み込み） |
 | `List.tail` | `[\|'a\|] -> [\|'a\|]` | 所有リストを消費し先頭要素を除いた残りを返す（空リストはトラップ、組み込み） |
@@ -227,9 +227,9 @@ $"lengths={lengths} has_fig={has_fig}"
 | `List.count_by` | `(Copy<'a>, Copy<'key>, Hash<'key>, Eq<'key>) => own ('a -> 'key) -> ref [\|'a\|] -> [\|('key * i64)\|]` | キーごとの出現回数を初出順で返す |
 | `List.group_by` | `(Copy<'a>, Copy<'key>, Hash<'key>, Eq<'key>) => own ('a -> 'key) -> ref [\|'a\|] -> [\|('key * [\|'a\|])\|]` | キーごとの要素リストを初出順で返す |
 | `List.sort` | `(Ord<'a>, Copy<'a>) => ref [\|'a\|] -> [\|'a\|]` | `Ord` 昇順の安定ソート結果を返す（`f32`/`f64` の NaN は末尾） |
-| `List.sort_descending` | `(Ord<'a>, Copy<'a>) => ref [\|'a\|] -> [\|'a\|]` | `Ord` 降順の安定ソート結果を返す |
+| `List.rsort` | `(Ord<'a>, Copy<'a>) => ref [\|'a\|] -> [\|'a\|]` | `Ord` 降順の安定ソート結果を返す |
 | `List.sort_by` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref [\|'a\|] -> [\|'a\|]` | キー昇順の安定ソート（NaN キーは末尾） |
-| `List.sort_by_descending` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref [\|'a\|] -> [\|'a\|]` | キー降順の安定ソート |
+| `List.rsort_by` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref [\|'a\|] -> [\|'a\|]` | キー降順の安定ソート |
 | `List.sort_with` | `Copy<'a> => own ('a -> 'a -> i64) -> ref [\|'a\|] -> [\|'a\|]` | 比較関数による安定ソート |
 | `List.insert_at` | `Copy<'a> => own i64 -> own 'a -> ref [\|'a\|] -> [\|'a\|]` | 指定位置の手前に1要素を挿入した新リストを返す |
 | `List.insert_many_at` | `Copy<'a> => own i64 -> ref [\|'a\|] -> ref [\|'a\|] -> [\|'a\|]` | 指定位置の手前に複数要素を挿入した新リストを返す |

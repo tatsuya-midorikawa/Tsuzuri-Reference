@@ -46,7 +46,7 @@ $"corner={deref corner} row_sum={row_sum} buf={buf}"
 
 | 関数 | シグネチャ | 失敗・トラップ条件 | 説明 |
 | --- | --- | --- | --- |
-| `MatrixView.of_matrix` | `ref { r } Matrix<'a> -> MatrixView<'a> { r }` | なし | 行列全体を連続ビューとして借用（$O(1)$） |
+| `MatrixView.of` | `ref { r } Matrix<'a> -> MatrixView<'a> { r }` | なし | 行列全体を連続ビューとして借用（$O(1)$） |
 | `MatrixView.of_array` | `i64 -> i64 -> ref { r } ['a] -> MatrixView<'a> { r }` | 長さ `!= rows * cols` でトラップ | 行優先配列を `rows × cols` ビューとして借用（$O(1)$） |
 | `MatrixView.strided` | `i64 -> i64 -> i64 -> i64 -> i64 -> ref { r } ['a] -> MatrixView<'a> { r }` | 負引数・オーバーフロー・範囲外到達でトラップ | `offset`, `rows`, `cols`, `row_stride`, `col_stride` を明示して構築（ストライド `0` による反復ビュー可） |
 | `MatrixView.rows` | `MatrixView<'a> { r } -> i64` | なし | 行数を返す |
@@ -68,7 +68,7 @@ $"corner={deref corner} row_sum={row_sum} buf={buf}"
 | `MatrixView.col` | `i64 -> MatrixView<'a> { r } -> MatrixView<'a> { r }` | 列番号の範囲外でトラップ | 指定列を切り出した `rows × 1` ビュー（$O(1)$） |
 | `MatrixView.slice` | `ref Slice.Axis -> ref Slice.Axis -> MatrixView<'a> { r } -> MatrixView<'a> { r }` | 負ステップ・`NewAxis`・範囲外 `At` でトラップ | 正ステップの `Slice.Axis` 2 個によるゼロコピー部分ビュー（$O(1)$） |
 | `MatrixView.is_contiguous` | `MatrixView<'a> { r } -> bool` | なし | 要素が基底配列上で隙間なく行優先に並んでいれば `true`（空ビューは `true`） |
-| `MatrixView.to_matrix` | `Copy<'a> => MatrixView<'a> { r } -> Matrix<'a>` | なし | ビューの順序どおり新しい行優先 `Matrix` へ複製 |
+| `MatrixView.own` | `Copy<'a> => MatrixView<'a> { r } -> Matrix<'a>` | なし | ビューの順序どおり新しい行優先 `Matrix` へ複製 |
 | `MatrixView.fold` | `Copy<'a> => ('s -> 'a -> 's) -> 's -> MatrixView<'a> { r } -> 's` | なし | ビューの行優先順で左から右へ畳み込む |
 | `MatrixView.map` | `Copy<'a> => ('a -> 'b) -> MatrixView<'a> { r } -> Matrix<'b>` | なし | 全要素を変換した新しい `Matrix<'b>` を生成 |
 | `MatrixView.mul` | `Numeric<'a> => MatrixView<'a> { r } -> MatrixView<'a> { s } -> Matrix<'a>` | `left.cols != right.rows` でトラップ | 両ビューを行優先化して `Matrix.mul` を実行 |
@@ -93,7 +93,7 @@ $"gram={Matrix.to_array gram} contig={MatrixView.is_contiguous vt}"
 | `MatrixView.transpose_mut` | `Mut<'a> { r } -> Mut<'a> { r }` | なし | 可変ビューを消費し、行と列を入れ替えた可変ビューを返す |
 | `MatrixView.fill` | `Copy<'a> => 'a -> ref mut Mut<'a> { r } -> unit` | なし | ビュー内の全要素を `value` で埋める |
 | `MatrixView.copy_from` | `Copy<'a> => MatrixView<'a> { s } -> ref mut Mut<'a> { r } -> unit` | 形状不一致でトラップ | 同形状の読み取りビュー `source` から要素をコピー |
-| `MatrixView.map_in_place` | `Copy<'a> => ('a -> 'a) -> ref mut Mut<'a> { r } -> unit` | なし | ビュー内の全要素を `f x` の結果でインプレース置換 |
+| `MatrixView.map_mut` | `Copy<'a> => ('a -> 'a) -> ref mut Mut<'a> { r } -> unit` | なし | ビュー内の全要素を `f x` の結果でインプレース置換 |
 
 ```tsuzuri run=frozen_sum%3D35%20final%3D%5B1%2C%209%2C%209%2C%2016%5D
 let mut data = [1, 2, 3, 4]

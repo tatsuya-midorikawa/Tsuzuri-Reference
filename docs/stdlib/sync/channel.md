@@ -203,8 +203,8 @@ $"merged={sum}"
 | `Channel.try_send` | `ref Channel<'a> -> 'a -> Result<unit, Channel.SendError<'a>>` | 待機せず送信を試み、満杯なら `Full`、閉鎖済みなら `Closed` で要素を返す |
 | `Channel.try_recv` | `ref Channel<'a> -> Channel.Received<'a>` | 待機せず受信を試み、`Item`・`Empty`・`Disconnected` のいずれかを返す |
 | `Channel.close` | `ref Channel<'a> -> unit` | チャネルを閉鎖する（二重閉鎖はトラップ） |
-| `Channel.length` | `ref Channel<'a> -> i64` | 現在バッファに滞留している要素数を返す |
-| `Channel.capacity` | `ref Channel<'a> -> i64` | チャネルのバッファ容量を返す |
+| `Channel.len` | `ref Channel<'a> -> i64` | 現在バッファに滞留している要素数を返す |
+| `Channel.cap` | `ref Channel<'a> -> i64` | チャネルのバッファ容量を返す |
 | `Channel.share` | `ref Channel<'a> -> Channel<'a>` | 同じチャネルを指す新しい双方向ハンドルを生成する |
 | `Channel.send_only` | `ref Channel<'a> -> SendOnly<'a>` | 同じチャネルを指す送信専用ハンドルを生成する |
 | `Channel.receive_only` | `ref Channel<'a> -> ReceiveOnly<'a>` | 同じチャネルを指す受信専用ハンドルを生成する |
@@ -216,8 +216,8 @@ $"merged={sum}"
 | `SendOnly.send` | `ref SendOnly<'a> -> 'a -> unit` | 要素を送信する（閉鎖済みならトラップ） |
 | `SendOnly.try_send` | `ref SendOnly<'a> -> 'a -> Result<unit, Channel.SendError<'a>>` | 待機せず送信を試みる |
 | `SendOnly.close` | `ref SendOnly<'a> -> unit` | チャネルを閉鎖する（二重閉鎖はトラップ） |
-| `SendOnly.length` | `ref SendOnly<'a> -> i64` | バッファ内の現在要素数を返す |
-| `SendOnly.capacity` | `ref SendOnly<'a> -> i64` | チャネルのバッファ容量を返す |
+| `SendOnly.len` | `ref SendOnly<'a> -> i64` | バッファ内の現在要素数を返す |
+| `SendOnly.cap` | `ref SendOnly<'a> -> i64` | チャネルのバッファ容量を返す |
 | `SendOnly.share` | `ref SendOnly<'a> -> SendOnly<'a>` | 送信専用ハンドルを複製する |
 
 ### `ReceiveOnly` モジュール（全 5 関数）
@@ -226,8 +226,8 @@ $"merged={sum}"
 | --- | --- | --- |
 | `ReceiveOnly.recv` | `ref ReceiveOnly<'a> -> Maybe<'a>` | 要素を受信する（閉鎖かつ排出済みなら `None`） |
 | `ReceiveOnly.try_recv` | `ref ReceiveOnly<'a> -> Channel.Received<'a>` | 待機せず受信を試みる |
-| `ReceiveOnly.length` | `ref ReceiveOnly<'a> -> i64` | バッファ内の現在要素数を返す |
-| `ReceiveOnly.capacity` | `ref ReceiveOnly<'a> -> i64` | チャネルのバッファ容量を返す |
+| `ReceiveOnly.len` | `ref ReceiveOnly<'a> -> i64` | バッファ内の現在要素数を返す |
+| `ReceiveOnly.cap` | `ref ReceiveOnly<'a> -> i64` | チャネルのバッファ容量を返す |
 | `ReceiveOnly.share` | `ref ReceiveOnly<'a> -> ReceiveOnly<'a>` | 受信専用ハンドルを複製する |
 
 ## 関連項目

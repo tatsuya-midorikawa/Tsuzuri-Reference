@@ -55,15 +55,15 @@ $"word={word} loud={loud} at={at}"
 
 | メソッド | シグネチャ | `string` での委譲先 | `utf8string` での委譲先 |
 | --- | --- | --- | --- |
-| `Text.length` | `ref 's -> i64` | `String.length` | `Utf8String.length` |
+| `Text.length` | `ref 's -> i64` | `String.len` | `Utf8String.len` |
 | `Text.is_empty` | `ref 's -> bool` | 既定実装（`length == 0`） | 既定実装（`length == 0`） |
 | `Text.compare` | `ref 's -> ref 's -> i64` | `String.compare` | `Utf8String.compare` |
 | `Text.clone` | `ref 's -> 's` | `clone_string` | `Utf8String.clone` |
 | `Text.find` | `ref 's -> ref 's -> Maybe<i64>` | `String.find` | `Utf8String.find` |
 | `Text.rfind` | `ref 's -> ref 's -> Maybe<i64>` | `String.rfind` | `Utf8String.rfind` |
 | `Text.contains` | `ref 's -> ref 's -> bool` | `String.contains` | `Utf8String.contains` |
-| `Text.starts_with` | `ref 's -> ref 's -> bool` | `String.starts_with` | `Utf8String.starts_with` |
-| `Text.ends_with` | `ref 's -> ref 's -> bool` | `String.ends_with` | `Utf8String.ends_with` |
+| `Text.starts_with` | `ref 's -> ref 's -> bool` | `String.has_pfx` | `Utf8String.has_pfx` |
+| `Text.ends_with` | `ref 's -> ref 's -> bool` | `String.has_sfx` | `Utf8String.has_sfx` |
 | `Text.slice` | `i64 -> i64 -> ref 's -> Maybe<'s>` | `String.slice` | `Utf8String.slice` |
 | `Text.sub` | `i64 -> i64 -> ref 's -> Maybe<'s>` | `String.sub` | `Utf8String.sub` |
 | `Text.join` | `ref 's -> ref ['s] -> 's` | `String.join` | `Utf8String.join` |
@@ -72,8 +72,8 @@ $"word={word} loud={loud} at={at}"
 | `Text.trim` | `ref 's -> 's` | `String.trim` | `Utf8String.trim` |
 | `Text.trim_start` | `ref 's -> 's` | `String.trim_start` | `Utf8String.trim_start` |
 | `Text.trim_end` | `ref 's -> 's` | `String.trim_end` | `Utf8String.trim_end` |
-| `Text.to_ascii_lower` | `ref 's -> 's` | `String.to_ascii_lower` | `Utf8String.to_ascii_lower` |
-| `Text.to_ascii_upper` | `ref 's -> 's` | `String.to_ascii_upper` | `Utf8String.to_ascii_upper` |
+| `Text.to_ascii_lower` | `ref 's -> 's` | `String.lower` | `Utf8String.lower` |
+| `Text.to_ascii_upper` | `ref 's -> 's` | `String.upper` | `Utf8String.upper` |
 | `Text.repeat` | `i64 -> ref 's -> 's` | `String.repeat` | `Utf8String.repeat` |
 | `Text.replace` | `ref 's -> ref 's -> ref 's -> 's` | `String.replace` | `Utf8String.replace` |
 
@@ -105,8 +105,8 @@ $"{Text.length word} {Text.length bytes} {cut_length word 1 3} {cut_length bytes
 
 一方で、型ごとに意味や要素型が異なる以下の操作は意図的に `Text` から除外されています。
 
-- **`char_count`・`chars`・`decode_at`**: `String.char_count` はコード単位数（$O(1)$）、`Utf8String.char_count` はスカラー数（$O(n)$）であり、要素型も `char` と `utf8char` で異なるため。
-- **生の配列変換・相互変換・整形式検査**: `to_code_units` / `to_bytes`、`Utf8String.as_bytes` / `is_valid` / `from_slice`、`String.from_utf8` / `Utf8String.from_string`、`String.is_well_formed` / `to_well_formed` はエンコーディング固有の操作であるため。
+- **文字数計測と要素走査（`Utf8String.count_chars`・`chars`・`decode_at`）**: `String.len` は UTF-16 コード単位数（$O(1)$）、`Utf8String.count_chars` は Unicode スカラー数（$O(n)$）であり、要素型も `char` と `utf8char` で異なるため。
+- **生の配列変換・相互変換・整形式検査**: `to_code_units` / `to_bytes`、`Utf8String.as_bytes` / `is_valid` / `from_slice`、`String.from_utf8` / `Utf8String.of_str`、`String.is_well_formed` / `to_well_formed` はエンコーディング固有の操作であるため。
 
 ## 型推論・借用・独自インスタンス実装上の注意
 

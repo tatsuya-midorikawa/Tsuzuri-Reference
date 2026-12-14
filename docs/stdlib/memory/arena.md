@@ -180,8 +180,8 @@ Maybe.or 0 (Channel.recv ch)
 | 関数 | 型シグネチャ | 計算量 | 説明 |
 | --- | --- | --- | --- |
 | `Arena.empty` | `Arena<'a>`（`Arena.empty()` で呼び出し） | $O(1)$ | ヒープ確保を行わず空のアリーナを生成する |
-| `Arena.with_capacity` | `own i64 -> Arena<'a>` | $O(1)$ | 指定個数分の内部領域を事前確保した空のアリーナを生成する（負数はトラップ） |
-| `Arena.length` | `ref Arena<'a> -> i64` | $O(1)$ | 現在格納されている有効要素数を返す |
+| `Arena.with_cap` | `own i64 -> Arena<'a>` | $O(1)$ | 指定個数分の内部領域を事前確保した空のアリーナを生成する（負数はトラップ） |
+| `Arena.len` | `ref Arena<'a> -> i64` | $O(1)$ | 現在格納されている有効要素数を返す |
 
 ### 検証と参照取得
 

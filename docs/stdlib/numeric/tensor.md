@@ -150,7 +150,7 @@ $"diff={Tensor.to_array diff} lin={Tensor.to_array lin} z_ok={z_ok}"
 | `Tensor.is_contiguous` | `ref View<'a> -> bool` | C 順（行優先）連続であれば `true` |
 | `Tensor.is_c_contiguous` | `ref View<'a> -> bool` | C 順（行優先）連続判定（`is_contiguous` と同義） |
 | `Tensor.is_f_contiguous` | `ref View<'a> -> bool` | Fortran 順（列優先）連続判定 |
-| `Tensor.to_tensor` | `Copy<'a> => ref View<'a> -> Tensor<'a>` | ビューの論理順序どおり新しい行優先 `Tensor` へ複製 |
+| `Tensor.own` | `Copy<'a> => ref View<'a> -> Tensor<'a>` | ビューの論理順序どおり新しい行優先 `Tensor` へ複製 |
 | `Tensor.as_contiguous` | `Copy<'a> => ref View<'a> -> Tensor<'a>` | C 順連続の所有 `Tensor` として実体化 |
 | `Tensor.clone_view` | `Copy<'a> => ref View<'a> -> Tensor<'a>` | ビューの内容を新しい所有 `Tensor` へ複製 |
 | `Tensor.as_fortran` | `Copy<'a> => ref View<'a> -> ['a]` | ビューの要素を列優先（Fortran 順）に並べた 1 次元配列を返す |
@@ -190,7 +190,7 @@ $"diff={Tensor.to_array diff} lin={Tensor.to_array lin} z_ok={z_ok}"
 | `Tensor.write` | `[i64] -> 'a -> ref mut Mut<'a> { r } -> unit` | 指定座標の要素を書き換える（`mt[i, j] = v` の関数版） |
 | `Tensor.fill` | `Copy<'a> => 'a -> ref mut Mut<'a> { r } -> unit` | ビュー内の全要素を同一値で埋める |
 | `Tensor.copy_from` | `Copy<'a> => ref View<'a> { s } -> ref mut Mut<'a> { r } -> unit` | 同形状の読み取りビューから全要素をコピー |
-| `Tensor.map_in_place` | `Copy<'a> => ('a -> 'a) -> ref mut Mut<'a> { r } -> unit` | ビュー内の全要素をインプレース変換 |
+| `Tensor.map_mut` | `Copy<'a> => ('a -> 'a) -> ref mut Mut<'a> { r } -> unit` | ビュー内の全要素をインプレース変換 |
 | `Tensor.permute_mut` | `[i64] -> ref mut { r } Mut<'a> { r } -> Mut<'a> { r }` | 単射性を保った軸の並べ替え可変サブビュー |
 | `Tensor.index_axis_mut` | `i64 -> i64 -> ref mut { r } Mut<'a> { r } -> Mut<'a> { r }` | 1 軸を固定して落とした可変サブビュー |
 | `Tensor.narrow_mut` | `i64 -> i64 -> i64 -> ref mut { r } Mut<'a> { r } -> Mut<'a> { r }` | 指定軸の部分区間を切り出した可変サブビュー |
@@ -296,7 +296,7 @@ $"picked={Tensor.to_array picked} updated={Tensor.to_array updated} clipped={Ten
 | | `Tensor.map2_into` | `('a -> 'b -> 'c) -> ref View<'a> -> ref View<'b> -> ref mut Mut<'c> -> Result<unit, Error>` |
 | | `Tensor.map3` | `('a -> 'b -> 'c -> 'd) -> ref View<'a> -> ref View<'b> -> ref View<'c> -> Result<Tensor<'d>, Error>` |
 | | `Tensor.map3_into` | `('a -> 'b -> 'c -> 'd) -> ref View<'a> -> ref View<'b> -> ref View<'c> -> ref mut Mut<'d> -> Result<unit, Error>` |
-| | `Tensor.map2_in_place` | `('a -> 'b -> 'a) -> ref View<'b> -> ref mut Mut<'a> -> Result<unit, Error>`（右辺をブロードキャストして累積更新） |
+| | `Tensor.map2_mut` | `('a -> 'b -> 'a) -> ref View<'b> -> ref mut Mut<'a> -> Result<unit, Error>`（右辺をブロードキャストして累積更新） |
 | 二項算術・除算・剰余（14） | `Tensor.add` / `Tensor.sub` / `Tensor.mul` | `ref View<'a> -> ref View<'a> -> Result<Tensor<'a>, Error>`（要素ごとの加減乗算） |
 | | `Tensor.div` / `Tensor.rem` / `Tensor.pow` | `ref View<'a> -> ref View<'a> -> Result<Tensor<'a>, Error>`（除算・剰余・累乗） |
 | | `Tensor.floor_divide` / `Tensor.floor_mod` | `(Integer<'a>, Copy<'a>) => ref View<'a> -> ref View<'a> -> Result<Tensor<'a>, Error>`（整数の床除算・床剰余） |

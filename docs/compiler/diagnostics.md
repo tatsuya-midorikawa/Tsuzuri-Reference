@@ -188,7 +188,7 @@ flowchart TD
 | `W1008` | 具体化インスタンスが 1 つもないジェネリック関数上の効果属性（`effect_attribute_unchecked_generic`）、または実行時本体のみ検査される `const def` 上の効果属性（`effect_attribute_on_const_def`） |
 | `W1009` | 常に真となる自明な契約条件（`contract_always_true`）、`@ensures` で未使用の結果束縛名（`\_ -> ...` で解消）、または `--contracts test` で自動テスト生成をスキップした関数 |
 | `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。契約を確認したうえで `@trusted` を宣言する |
-| `W1011` | `--warn unwrap` 指定時に、ルートパッケージのコードの `Maybe.get`・`Result.get`・`Result.get_error`（強制アンラップ）の使用を報告（`unchecked_unwrap`） |
+| `W1011` | `--warn unwrap` 指定時に、ルートパッケージのコードの `Maybe.get`・`Result.get`・`Result.err`（強制アンラップ）の使用を報告（`unchecked_unwrap`） |
 | `W1012` | 旧互換検査モードにおけるラムダ引数・`for ... in`・計算式束縛での反駁可能パターンやガードの報告（通常の CLI 実行ではエラー `E1021`） |
 | `W1013` | 旧互換検査モードにおける終端付きの無修飾 `..` スライス警告（現行単一仕様では閉区間として確定） |
 | `W1014` | スライス境界・`^` オフセット（`negative_literal_range_bound`）、または組み込みコレクション・文字列添字やウィンドウ位置成分（`negative_literal_index`）に直接記述された非ゼロの負の整数リテラル。末尾からの位置指定には `^0`（末尾要素）・`^1` 等を使用する |

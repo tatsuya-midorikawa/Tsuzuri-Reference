@@ -78,7 +78,7 @@ $"{joined} {total}"
 | --- | --- | --- |
 | `Set.empty` | `Set<'key>` | 空の集合を生成する（`Set.empty()` で呼び出す） |
 | `Set.singleton` | `own 'key -> Set<'key>` | 1要素のみを持つ集合を生成する |
-| `Set.length` | `ref Set<'key> -> i64` | 要素数を返す |
+| `Set.len` | `ref Set<'key> -> i64` | 要素数を返す |
 | `Set.is_empty` | `ref Set<'key> -> bool` | 集合が空であれば `true` を返す |
 | `Set.contains` | `Ord<'key> => own 'key -> ref Set<'key> -> bool` | 指定要素が含まれていれば `true` を返す |
 

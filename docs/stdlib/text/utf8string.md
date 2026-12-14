@@ -23,7 +23,7 @@
 - `Utf8String.slice first last text` / `Utf8String.sub first count text`
 - `Utf8String.replace needle replacement text` / `Utf8String.repeat count text`
 - `Utf8String.as_bytes text` / `Utf8String.is_valid bytes` / `Utf8String.valid_up_to bytes` / `Utf8String.try_borrow bytes` / `Utf8String.validate bytes` / `Utf8String.from_slice bytes` / `Utf8String.from_slice_lossy bytes`
-- `Utf8String.decoder_has_pending decoder` / `Utf8String.decode_step eof chunk decoder`（変換対象の `decoder` が最後）
+- `Utf8String.has_pending decoder` / `Utf8String.decode_step eof chunk decoder`（変換対象の `decoder` が最後）
 - `Utf8String.push_lossy state chunk output` / `Utf8String.finish_lossy decoder output`（書き込み先の `output: ref mut Vec<ubyte>` が最後）
 
 ```tsuzuri run=letter%3D%E3%81%84%20twice%3D%E3%81%84%E3%81%84%20bytes%3D6
@@ -37,8 +37,8 @@ $"letter={letter} twice={twice} bytes={Utf8String.len (ref twice)}"
 
 | 関数 | シグネチャ | 失敗 | 計算量 | 説明 |
 | --- | --- | --- | --- | --- |
-| `Utf8String.length` | `ref utf8string -> i64` | なし | $O(1)$ | UTF-8 バイト数を返す（`.length` と等価） |
-| `Utf8String.char_count` | `ref utf8string -> i64` | なし | $O(n)$ | 先頭から走査して Unicode スカラー値の個数を返す |
+| `Utf8String.len` | `ref utf8string -> i64` | なし | $O(1)$ | UTF-8 バイト数を返す（`.length` と等価） |
+| `Utf8String.count_chars` | `ref utf8string -> i64` | なし | $O(n)$ | 先頭から走査して Unicode スカラー値の個数を返す |
 | `Utf8String.chars` | `ref utf8string -> [utf8char]` | なし | $O(n)$ | 全スカラー値を順に格納した配列を返す |
 | `Utf8String.decode_at` | `i64 -> ref utf8string -> (utf8char * i64)` | 非境界・範囲外でトラップ | $O(1)$ | 指定バイト位置のスカラー値と次スカラーの開始バイト位置を返す |
 
@@ -61,15 +61,15 @@ $"mid={mid_text} parts={parts} decoded={decoded} count={Utf8String.count_chars b
 
 空パターン `u8""` の扱いは `String` と同一であり、`find u8"" text` は `Some 0`、`rfind u8"" text` は `Some text.length`、`contains`・`starts_with`・`ends_with` は `true` を返します。
 
-`find`・`rfind`・`contains`・`split`・`replace` は、文字列のバイト列を [Bytes](../encoding/bytes.md) の `Bytes.find_slice`・`Bytes.rfind_slice` で検索します。`needle` の先頭と末尾のバイトをベクトルで走査してから Two-Way 法で照合するので、`"aaaa…ab"` のような周期的な入力でも最悪 $O(n + m)$ 時間です（`n` は `text`、`m` は `needle` のバイト数）。`split` と `replace` は、前の一致の終わりから次の一致を検索します。整形式の UTF-8 では、整形式の `needle` の一致は必ずスカラー境界で始まってスカラー境界で終わるので、結果のオフセットは 1 バイトずつ比較する探索と同じです。`find`・`rfind`・`contains` は確保・複製・トラップをしないので、`@no_alloc`・`@no_copy`・`@no_trap` を表明した関数と `pure def` から呼べます。
+`find`・`rfind`・`contains`・`split`・`replace` は、文字列のバイト列を [Bytes](../encoding/bytes.md) の `Bytes.find_sub`・`Bytes.rfind_sub` で検索します。`needle` の先頭と末尾のバイトをベクトルで走査してから Two-Way 法で照合するので、`"aaaa…ab"` のような周期的な入力でも最悪 $O(n + m)$ 時間です（`n` は `text`、`m` は `needle` のバイト数）。`split` と `replace` は、前の一致の終わりから次の一致を検索します。整形式の UTF-8 では、整形式の `needle` の一致は必ずスカラー境界で始まってスカラー境界で終わるので、結果のオフセットは 1 バイトずつ比較する探索と同じです。`find`・`rfind`・`contains` は確保・複製・トラップをしないので、`@no_alloc`・`@no_copy`・`@no_trap` を表明した関数と `pure def` から呼べます。
 
 | 関数 | シグネチャ | 失敗 | 計算量 | 説明 |
 | --- | --- | --- | --- | --- |
 | `Utf8String.find` | `ref utf8string -> ref utf8string -> Maybe<i64>` | 一致なしで `None` | $O(n + m)$ | 先頭から検索し、最初の一致のバイトオフセットを返す |
 | `Utf8String.rfind` | `ref utf8string -> ref utf8string -> Maybe<i64>` | 一致なしで `None` | $O(n + m)$ | 末尾から検索し、最後の一致のバイトオフセットを返す |
 | `Utf8String.contains` | `ref utf8string -> ref utf8string -> bool` | なし | $O(n + m)$ | `needle` が `text` に含まれるかを判定 |
-| `Utf8String.starts_with` | `ref utf8string -> ref utf8string -> bool` | なし | $O(m)$ | `text` が `prefix` で始まるかを判定 |
-| `Utf8String.ends_with` | `ref utf8string -> ref utf8string -> bool` | なし | $O(m)$ | `text` が `suffix` で終わるかを判定 |
+| `Utf8String.has_pfx` | `ref utf8string -> ref utf8string -> bool` | なし | $O(m)$ | `text` が `prefix` で始まるかを判定 |
+| `Utf8String.has_sfx` | `ref utf8string -> ref utf8string -> bool` | なし | $O(m)$ | `text` が `suffix` で終わるかを判定 |
 | `Utf8String.compare` | `ref utf8string -> ref utf8string -> i64` | なし | $O(\min(n, m))$ | 符号なしバイト順（Unicode スカラー順と一致）で `-1`・`0`・`1` を返す |
 
 UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と完全に一致します（補助平面文字と `U+FFFD` などの順序が逆転しうる UTF-16 コード単位順との相違点です）。
@@ -106,8 +106,8 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 | `Utf8String.trim` | `ref utf8string -> utf8string` | なし | $O(n)$ | 先頭および末尾の ASCII 空白バイトを除去 |
 | `Utf8String.trim_start` | `ref utf8string -> utf8string` | なし | $O(n)$ | 先頭の ASCII 空白バイトを除去 |
 | `Utf8String.trim_end` | `ref utf8string -> utf8string` | なし | $O(n)$ | 末尾の ASCII 空白バイトを除去 |
-| `Utf8String.to_ascii_lower` | `ref utf8string -> utf8string` | なし | $O(n)$ | ASCII 英大文字 `'A'`〜`'Z'` を小文字に変換 |
-| `Utf8String.to_ascii_upper` | `ref utf8string -> utf8string` | なし | $O(n)$ | ASCII 英小文字 `'a'`〜`'z'` を大文字に変換 |
+| `Utf8String.lower` | `ref utf8string -> utf8string` | なし | $O(n)$ | ASCII 英大文字 `'A'`〜`'Z'` を小文字に変換 |
+| `Utf8String.upper` | `ref utf8string -> utf8string` | なし | $O(n)$ | ASCII 英小文字 `'a'`〜`'z'` を大文字に変換 |
 
 対象となる空白はバイト値 `9`〜`13` と `32` のみです。UTF-8 の自己同期性により、ASCII 範囲（`0x00`〜`0x7F`）のバイト操作がマルチバイト文字の後続バイト（`0x80`〜`0xBF`）を誤って書き換えることはありません。Unicode 全域の大小文字変換や正規化には[`Unicode`](unicode.md)の `_utf8` 系関数を使用します。
 
@@ -173,8 +173,8 @@ record StreamStep { r } {
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Utf8String.empty_decoder` | `unit -> Utf8String.StreamDecoder` | 保留バイトを持たない初期状態のデコーダを返す（`pure`・$O(1)$） |
-| `Utf8String.decoder_has_pending` | `own Utf8String.StreamDecoder -> bool` | 前チャンクからの未完了先頭バイト（1〜3 バイト）を保持していれば `true`（`pure`・$O(1)$） |
+| `Utf8String.decoder` | `unit -> Utf8String.StreamDecoder` | 保留バイトを持たない初期状態のデコーダを返す（`pure`・$O(1)$） |
+| `Utf8String.has_pending` | `own Utf8String.StreamDecoder -> bool` | 前チャンクからの未完了先頭バイト（1〜3 バイト）を保持していれば `true`（`pure`・$O(1)$） |
 | `Utf8String.decode_step` | `{ r } own bool -> ref { r } [ubyte] -> own Utf8String.StreamDecoder -> Utf8String.StreamStep { r }` | チャンク `chunk`（最終チャンクは `eof = true`）をヒープ確保なしで 1 ステップ進め、境界跨ぎ文字 `prefix` とゼロコピー整形式スライス `valid` を返す（`pure`・$O(n)$） |
 | `Utf8String.push_lossy` | `ref mut Utf8String.StreamDecoder -> ref [ubyte] -> ref mut Vec<ubyte> -> unit` | 非最終チャンクをデコードし、整形式バイト列と `U+FFFD`（`EF BF BD`）置換を `output` へ追記して末尾の未完了プレフィックスを `state` に残す（$O(n)$） |
 | `Utf8String.finish_lossy` | `own Utf8String.StreamDecoder -> ref mut Vec<ubyte> -> unit` | ストリーム終端時点で `decoder` に未完了バイトが残っていれば `U+FFFD`（`EF BF BD`）を `output` へ追記する（$O(1)$） |
@@ -204,11 +204,11 @@ $"pending={pending} step={stitched} lossy={lossy_ok}"
 | `Utf8String.to_bytes` | `utf8string -> [ubyte]` | 入力をムーブ | なし | 内部バッファを `[ubyte]` 配列へ移譲（ヒープ確保済みならゼロコピー） |
 | `Utf8String.from_bytes` | `[ubyte] -> Maybe<utf8string>` | 入力をムーブ | 不正 UTF-8 で `None` | UTF-8 妥当性を検証し、成功時はバッファを移譲、失敗時は解放して `None` |
 | `Utf8String.clone` | `ref utf8string -> utf8string` | 共有借用 | なし | バイト列を複製して新しい所有値を返す（$O(n)$） |
-| `Utf8String.from_string` | `ref string -> utf8string` | 共有借用 | 孤立サロゲートでトラップ | UTF-16 の `string` を UTF-8 へ符号化（SIMD 対応、$O(n)$） |
+| `Utf8String.of_str` | `ref string -> utf8string` | 共有借用 | 孤立サロゲートでトラップ | UTF-16 の `string` を UTF-8 へ符号化（SIMD 対応、$O(n)$） |
 
 `from_bytes` は入力配列の所有権を受け取るため、結果が `None` であった場合も元の配列を再利用することはできません。`from_string` に外部由来の `string` を渡す際は、あらかじめ `String.is_well_formed` で確認するか `String.to_well_formed` で孤立サロゲートを置換してください。
 
-逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`to_string`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接 Latin-1 `memcpy` または SSO 格納）で実行されます。また、`Os.decode`・`IO.try_readln`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
+逆方向の `utf8string` から `string` への変換（[`String.from_utf8`](string.md)・`to_string`・文字列補間・`Display`）は、入力が整形式 UTF-8 であることが型不変条件で保証されているため、構造の再検証を省略する高速単一パスデコーダ（SIMD レーン独立リダクションによる UTF-16 コード単位数算出、全バイト ASCII 時は直接 Latin-1 `memcpy` または SSO 格納）で実行されます。また、`Os.decode`・`IO.try_gets`・`Cbor.decode` などの `[ubyte]` → `string` 入力境界も中間 `utf8string` を確保せず単一パスで検証・変換します。
 
 ```tsuzuri run=bad%3Dnone%20back%3DA%20bytes%3D%5B65%5D
 let bad_text = match Utf8String.from_bytes [255ubyte] with

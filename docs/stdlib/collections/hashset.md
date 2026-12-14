@@ -17,7 +17,7 @@
 
 ### 生成と重複排除
 
-空集合は `HashSet.empty()`（0引数関数のため括弧を密着させます）、容量事前確保は `HashSet.with_capacity count` で生成します。既存要素と等しい要素を `HashSet.insert` で追加した場合、既存の代表値が維持され新しい値は破棄されます。
+空集合は `HashSet.empty()`（0引数関数のため括弧を密着させます）、容量事前確保は `HashSet.with_cap count` で生成します。既存要素と等しい要素を `HashSet.insert` で追加した場合、既存の代表値が維持され新しい値は破棄されます。
 
 ```tsuzuri run=len%3D3%20has_banana%3Dtrue
 let fruits =
@@ -104,7 +104,7 @@ $"arr={HashSet.to_array chars} total_len={total_len}"
 
 ### シード付き集合（HashDoS 対策）
 
-[HashMap](./hashmap.md) と同様、信頼できない外部入力を格納する際は `HashSet.with_seed seed`、`HashSet.with_capacity_and_seed count seed`、または OS 乱数からシードを得る `HashSet.randomized ()` / `HashSet.try_randomized ()` を使用します（`randomized` 系は `unit` 引数を受け取るため括弧の前に空白を入れて呼び出します。既定の `wasm32` ターゲットでは `E2000` となります）。
+[HashMap](./hashmap.md) と同様、信頼できない外部入力を格納する際は `HashSet.with_seed seed`、`HashSet.with_cap_seed count seed`、または OS 乱数からシードを得る `HashSet.randomized ()` / `HashSet.try_randomized ()` を使用します（`randomized` 系は `unit` 引数を受け取るため括弧の前に空白を入れて呼び出します。既定の `wasm32` ターゲットでは `E2000` となります）。
 
 ```tsuzuri run=2
 let seeded =
@@ -125,14 +125,14 @@ HashSet.len seeded
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `HashSet.empty` | `HashSet<'key>` | 固定混合の空集合を生成する（`HashSet.empty()` で呼び出す） |
-| `HashSet.with_capacity` | `own i64 -> HashSet<'key>` | `count` 件まで再確保なしで格納できる空集合を生成する |
+| `HashSet.with_cap` | `own i64 -> HashSet<'key>` | `count` 件まで再確保なしで格納できる空集合を生成する |
 | `HashSet.with_seed` | `own i64u -> HashSet<'key>` | 指定シードによる SipHash-1-3 混合を行う空集合を生成する |
-| `HashSet.with_capacity_and_seed` | `own i64 -> own i64u -> HashSet<'key>` | 容量事前確保とシード指定を同時に行う空集合を生成する |
+| `HashSet.with_cap_seed` | `own i64 -> own i64u -> HashSet<'key>` | 容量事前確保とシード指定を同時に行う空集合を生成する |
 | `HashSet.randomized` | `own unit -> IO<HashSet<'key>>` | OS 乱数シードで初期化する `IO` アクション（失敗時はトラップ、`random` 権限） |
 | `HashSet.try_randomized` | `own unit -> IO<Result<HashSet<'key>, Os.Error>>` | OS 乱数シードで初期化し失敗を `Result.Error` で返す `IO` アクション（`random` 権限） |
 | `HashSet.reserve_mut` | `own i64 -> ref mut HashSet<'key> -> unit` | 追加 `additional` 件分の容量をインプレースで事前確保する |
 | `HashSet.clear_mut` | `ref mut HashSet<'key> -> unit` | 確保済み容量を維持したまま全要素をインプレース削除する |
-| `HashSet.length` | `ref HashSet<'key> -> i64` | 格納されている要素数を返す |
+| `HashSet.len` | `ref HashSet<'key> -> i64` | 格納されている要素数を返す |
 | `HashSet.is_empty` | `ref HashSet<'key> -> bool` | 要素数が `0` であれば `true` を返す |
 | `HashSet.longest_probe` | `ref HashSet<'key> -> i64` | 内部ハッシュ表の最大線形探査距離を返す（診断用） |
 

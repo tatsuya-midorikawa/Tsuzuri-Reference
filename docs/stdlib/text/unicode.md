@@ -148,7 +148,7 @@ $"clusters={clusters.length} offsets={offsets} words={segs}"
 | `Unicode.case_fold` | `ref string -> string` | 大小文字非依存比較向けの完全ケースフォールディング（状態 C・F） |
 | `Unicode.case_fold_utf8` | `ref utf8string -> utf8string` | `utf8string` の完全ケースフォールディング |
 
-トルコ語の `I` / `i` などロケール依存の条件付きマッピングは適用されません。ASCII 文字のみを高速に変換したい場合は `String.to_ascii_lower` / `Utf8String.to_ascii_lower` を使用します。
+トルコ語の `I` / `i` などロケール依存の条件付きマッピングは適用されません。ASCII 文字のみを高速に変換したい場合は `String.lower` / `Utf8String.lower` を使用します。
 
 ```tsuzuri run=STRASSE%20%CE%BF%CE%B4%CE%BF%CF%82%20Hello%20World%20strasse
 let upper = Unicode.to_upper "straße"

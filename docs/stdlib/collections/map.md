@@ -56,7 +56,7 @@ $"tea={tea} cake={cake} has_tea={Map.has "tea" prices}"
 | 追加・上書き | `Map.insert key value map` | `Map.add key value table` |
 | 検索（`Maybe`） | `Map.get key map` | `Map.tryFind key table` |
 | 参照取得 | `Map.at key map` | `Map.find key table` |
-| キー存在判定 | `Map.contains_key key map` | `Map.containsKey key table` |
+| キー存在判定 | `Map.has key map` | `Map.containsKey key table` |
 | 削除 | `Map.remove key map` | `Map.remove key table` |
 
 なお、`Map.insert 1 "a" >> Map.at 1` のように一時生成された `Map` から内部参照 `ref 'value` を返す関数へ直接合成すると、一時値の寿命を超える参照となるため `E1013` になります。参照を得る場合はいったん `let` で束縛します。

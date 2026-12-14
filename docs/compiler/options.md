@@ -52,7 +52,7 @@
 | `--deny-warnings` | オフ | `check`・`build`・`run`・`test`・`bench`・`doc`・`script`・`audit` で警告が 1 件でもあれば終了コード `1` で停止 |
 | `--warn implicit-copy` | オフ | 配列・リスト・非 Copy `dyn` 値の暗黙ディープコピー箇所に警告 `W1006` を報告 |
 | `--warn untrusted-extern` | オフ | ルートパッケージで宣言・使用されている `@trusted` 未付与の `extern` 関数に警告 `W1010` を報告 |
-| `--warn unwrap` | オフ | ルートパッケージ内の `Maybe.get`・`Result.get`・`Result.get_error` の使用箇所に警告 `W1011` を報告 |
+| `--warn unwrap` | オフ | ルートパッケージ内の `Maybe.get`・`Result.get`・`Result.err` の使用箇所に警告 `W1011` を報告 |
 | `--report parallel` | オフ | `check` 専用。`Parallel` への置換提案とコールバック純粋性判定を標準出力へ報告（`--contracts prove` とは併用不可） |
 | `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | `@requires`・`@ensures` 契約の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可） |
 | `--prove-timeout SECONDS` | `10` | `prove` および `--contracts prove` における 1 検証あたりのソルバー制限時間（1〜3,600 秒） |

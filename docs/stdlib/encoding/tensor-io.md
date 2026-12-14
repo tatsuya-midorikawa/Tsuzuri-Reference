@@ -61,7 +61,7 @@ match missing with
 
 ## 読み取り専用メモリマップ（`MappedTensor`）
 
-`TensorIO.open_mmap_npy path` は `.npy` ファイル全体を読み取り専用でメモリマップし（POSIX は `mmap`、Windows は `CreateFileMappingW` / `MapViewOfFile`）、要素データをコピーすることなくヘッダーのみを検証します。続く `TensorIO.view` により、マッピングされたメモリ領域を直接参照するゼロコピーの `Tensor.View` を取得できます。
+`TensorIO.mmap_npy path` は `.npy` ファイル全体を読み取り専用でメモリマップし（POSIX は `mmap`、Windows は `CreateFileMappingW` / `MapViewOfFile`）、要素データをコピーすることなくヘッダーのみを検証します。続く `TensorIO.view` により、マッピングされたメモリ領域を直接参照するゼロコピーの `Tensor.View` を取得できます。
 
 ```tsuzuri run=float64%20[2,%203]%2015%205%0Aexpected%20dtype%20float32,%20found%20float64%0A15
 let t = Tensor.init [2, 3] (\i -> flt i)
@@ -140,9 +140,9 @@ fn leak mapped = TensorIO.view (ref mapped)
 | `TensorIO.save_npz` | `own string -> ref [(string * TensorCodec.Raw)] -> IO<Result<unit, Error>>` | 名前付きテンソル列を無圧縮 `.npz` ファイルへ書き出す |
 | `TensorIO.save_npz_compressed` | `own string -> ref [(string * TensorCodec.Raw)] -> IO<Result<unit, Error>>` | 名前付きテンソル列を DEFLATE 圧縮 `.npz` ファイルへ書き出す |
 | `TensorIO.load_npz` | `own string -> IO<Result<TensorCodec.Archive, Error>>` | `.npz` ファイルを読み込んで `Archive` を構築 |
-| `TensorIO.save_safetensors` | `own string -> ref [(string * TensorCodec.Raw)] -> IO<Result<unit, Error>>` | 名前付きテンソル列を Safetensors ファイルへ書き出す |
-| `TensorIO.save_safetensors_with` | `ref [(string * string)] -> own string -> ref [(string * TensorCodec.Raw)] -> IO<Result<unit, Error>>` | `__metadata__` 付きで Safetensors ファイルへ書き出す |
-| `TensorIO.load_safetensors` | `own string -> IO<Result<TensorCodec.Archive, Error>>` | Safetensors ファイルを読み込んで `Archive` を構築 |
+| `TensorIO.save_st` | `own string -> ref [(string * TensorCodec.Raw)] -> IO<Result<unit, Error>>` | 名前付きテンソル列を Safetensors ファイルへ書き出す |
+| `TensorIO.save_st_with` | `ref [(string * string)] -> own string -> ref [(string * TensorCodec.Raw)] -> IO<Result<unit, Error>>` | `__metadata__` 付きで Safetensors ファイルへ書き出す |
+| `TensorIO.load_st` | `own string -> IO<Result<TensorCodec.Archive, Error>>` | Safetensors ファイルを読み込んで `Archive` を構築 |
 | `TensorIO.save_csv` | `Display<'a> => own TensorCodec.CsvOptions -> own string -> ref Tensor.View<'a> -> IO<Result<unit, Error>>` | 0〜2 次元ビューを CSV / TSV ファイルへ書き出す |
 | `TensorIO.load_csv` | `Parse<'a> => own TensorCodec.CsvOptions -> own string -> IO<Result<Tensor<'a>, Error>>` | CSV / TSV ファイルを 2 次元テンソルとして読み込む |
 
@@ -152,9 +152,9 @@ fn leak mapped = TensorIO.view (ref mapped)
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `TensorIO.open_mmap_npy` | `own string -> IO<Result<MappedTensor, Error>>` | `.npy` ファイルを読み取り専用でメモリマップする |
-| `TensorIO.open_mmap_npy_as` | `own TensorCodec.Dtype -> own string -> IO<Result<MappedTensor, Error>>` | 期待する `Dtype` の一致も検証して `.npy` をメモリマップする |
-| `TensorIO.open_mmap_safetensors` | `own string -> own string -> IO<Result<MappedTensor, Error>>` | Safetensors 内の指定名テンソル（`name`・`path` の順）をメモリマップする |
+| `TensorIO.mmap_npy` | `own string -> IO<Result<MappedTensor, Error>>` | `.npy` ファイルを読み取り専用でメモリマップする |
+| `TensorIO.mmap_npy_as` | `own TensorCodec.Dtype -> own string -> IO<Result<MappedTensor, Error>>` | 期待する `Dtype` の一致も検証して `.npy` をメモリマップする |
+| `TensorIO.mmap_st` | `own string -> own string -> IO<Result<MappedTensor, Error>>` | Safetensors 内の指定名テンソル（`name`・`path` の順）をメモリマップする |
 | `TensorIO.with_mmap_npy` | `Capture<'a> => own string -> own (ref MappedTensor -> 'a) -> IO<Result<'a, Error>>` | `.npy` をマップしてコールバックを実行し、戻る前に確実にアンマップする |
 | `TensorIO.mapped_dtype` | `ref MappedTensor -> TensorCodec.Dtype` | マッピング済みテンソルの `Dtype` を取得 |
 | `TensorIO.mapped_shape` | `ref { r } MappedTensor -> ref { r } [i64]` | マッピング済みテンソルの形状スライスを共有借用で取得 |

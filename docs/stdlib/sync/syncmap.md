@@ -61,7 +61,7 @@ $"host_len={host_len} entries={SyncMap.len map_ref} char_sum={Atomic.load (ref c
 ## 借用・再入・実装特性に関する注意点
 
 - **`with_value` の戻り値制約**: `SyncMap.with_value` のコールバック戻り値 `'b` は `Send` を満たし、かつ借用を保持しうる型（関数型など）であってはなりません（`E1013`）。またコールバックが受け取った `ref 'v` を別の `Mutex` などへ書き出してロック外へ延命させることも `E1013` で拒否されます（後続の `store` や `delete` によって古い値が解放されるため）。
-- **コールバック内からの再入禁止**: `SyncMap.with_value` および `SyncMap.for_each` は内部の `RwMutex` の読み取りロックを保持した状態でコールバックを実行します。そのコールバック内から同一の `SyncMap` に対して更新操作（`store`・`load_or_store`・`delete`）や再度のロック取得を行うと、`RwMutex` の非再入規則によりトラップします。
+- **コールバック内からの再入禁止**: `SyncMap.with_value` および `SyncMap.each` は内部の `RwMutex` の読み取りロックを保持した状態でコールバックを実行します。そのコールバック内から同一の `SyncMap` に対して更新操作（`store`・`load_or_store`・`delete`）や再度のロック取得を行うと、`RwMutex` の非再入規則によりトラップします。
 - **非 `Capture` 値の格納**: `SyncMap.store` は内部で一時セルを用いて所有権を受け渡すため、`Mutex` などの関数値へ直接捕捉できない型（`Send` を満たすもの）も値 `'v` として格納できます。ただしマップ全体を `Arc<SyncMap<'k, 'v>>` や `Routine.scope` で共有する場合は、読み取りロックで複数タスクが同時に参照するため `'k` と `'v` が `Sync` も満たす必要があります。
 - **`for_each` の反復順序**: ハッシュマップのバケット順を走査するため、要素の訪問順序は規定されません。
 
@@ -81,8 +81,8 @@ $"host_len={host_len} entries={SyncMap.len map_ref} char_sum={Atomic.load (ref c
 | `SyncMap.create` | `(Send<'k>, Send<'v>) => own unit -> SyncMap<'k, 'v>` | 空の `SyncMap` を生成する |
 | `SyncMap.load` | `(Hash<'k>, Eq<'k>, Copy<'v>, Send<'v>) => ref SyncMap<'k, 'v> -> ref 'k -> Maybe<'v>` | キーに対応する値をコピーして `Some` で返す（未登録なら `None`） |
 | `SyncMap.with_value` | `(Hash<'k>, Eq<'k>, Send<'b>) => ref SyncMap<'k, 'v> -> ref 'k -> own (ref 'v -> 'b) -> Maybe<'b>` | 読み取りロック下で値への共有借用をコールバックへ渡し、結果を `Some` で返す |
-| `SyncMap.length` | `ref SyncMap<'k, 'v> -> i64` | 現在格納されているエントリ数を返す |
-| `SyncMap.for_each` | `ref SyncMap<'k, 'v> -> own (ref 'k -> ref 'v -> unit) -> unit` | 読み取りロック下で全エントリのキーと値を走査する（順序未規定、内部からの再入ロックはトラップ） |
+| `SyncMap.len` | `ref SyncMap<'k, 'v> -> i64` | 現在格納されているエントリ数を返す |
+| `SyncMap.each` | `ref SyncMap<'k, 'v> -> own (ref 'k -> ref 'v -> unit) -> unit` | 読み取りロック下で全エントリのキーと値を走査する（順序未規定、内部からの再入ロックはトラップ） |
 
 ### 更新・削除
 

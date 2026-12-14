@@ -9,9 +9,9 @@
 - `Env.args ()` はプログラム名（`argv[0]`）を除いた引数配列を返します。不正な UTF-8 が含まれる場合は置換せず `InvalidEncoding` エラーを返します。
 - `Env.var name` は未設定の環境変数に対してエラーではなく `Ok None` を返し、空文字列に設定されている場合は `Ok (Some "")` を返します。
 - 空文字列・`=` を含む名前・NUL を含む名前を `Env.var` に渡すと、OS 問い合わせ前に `InvalidInput` となります。
-- `Env.current_dir ()` は OS が報告する現在の作業ディレクトリを返します。
-- `Env.os_version ()` はホスト OS のバージョン文字列を返します。
-- `Env.executable_path ()` は実行中プロセス自身の実行ファイル絶対パスを返します。Finder 等から起動した macOS アプリケーションでは作業ディレクトリが `/` になるため、バンドル内リソースの解決にはこのパスを基点とします。
+- `Env.cwd ()` は OS が報告する現在の作業ディレクトリを返します。
+- `Env.os ()` はホスト OS のバージョン文字列を返します。
+- `Env.exe ()` は実行中プロセス自身の実行ファイル絶対パスを返します。Finder 等から起動した macOS アプリケーションでは作業ディレクトリが `/` になるため、バンドル内リソースの解決にはこのパスを基点とします。
 
 ## コマンドライン引数・環境変数・作業ディレクトリの取得
 
@@ -61,13 +61,13 @@ POSIX 環境では親プロセスが分割した `argv` 配列をそのまま受
   - 取得した値が妥当な UTF-8 でない場合も `InvalidEncoding` となります。
   - 環境変数名の大文字・小文字の扱いはホスト OS の規則に従います（POSIX は区別あり、Windows は区別なし）。
   - 子プロセスを起動する [`Process.run`](./process.md) は、現在のプロセスの環境変数とカレントディレクトリをそのまま継承します。
-- **`Env.current_dir ()`**:
+- **`Env.cwd ()`**:
   - 相対パスで [`File`](./file.md) や [`Dir`](./dir.md) を呼び出した際の起点となる作業ディレクトリ文字列を返します。Windows では `C:\work` のように `\` 区切りで返されます。
 
 ## OS バージョンと実行ファイルパスの取得
 
-- **`Env.os_version ()`**: ホスト OS が報告するバージョン文字列を取得します。macOS では製品バージョン（`sysctlbyname("kern.osproductversion")`、例: `"15.1"`）、Linux ではカーネルリリース文字列（`uname` の `release`）、Windows では `RtlGetVersion` に基づく `"major.minor.build"` 形式が返されます。
-- **`Env.executable_path ()`**: `IO` アクションを実行した時点で OS に問い合わせ、現在実行中のバイナリの絶対パスを取得します。
+- **`Env.os ()`**: ホスト OS が報告するバージョン文字列を取得します。macOS では製品バージョン（`sysctlbyname("kern.osproductversion")`、例: `"15.1"`）、Linux ではカーネルリリース文字列（`uname` の `release`）、Windows では `RtlGetVersion` に基づく `"major.minor.build"` 形式が返されます。
+- **`Env.exe ()`**: `IO` アクションを実行した時点で OS に問い合わせ、現在実行中のバイナリの絶対パスを取得します。
   - **macOS / Linux**: macOS は `_NSGetExecutablePath` の結果を `realpath` で正規化したパス、Linux は `/proc/self/exe` のリンク先パスを返します。相対パスやシンボリックリンク経由で起動された場合も実体ファイルのパスに解決されます（Linux で実行中にバイナリファイルが削除された場合は末尾に `" (deleted)"` が付いたパスがそのまま返ります）。
   - **Windows**: `GetModuleFileNameW` が返すパスを正規化せずに返します（8.3 短縮名や大文字・小文字の表記はプロセス起動時の指定に従います）。
   - **文字コード検証**: OS から返されたバイト列が妥当な UTF-8（Windows では妥当な UTF-16）でない場合は、文字置換を行わず `InvalidEncoding`（`code == 0`）を返します。システムコール失敗時は `Os.Error.code` に POSIX `errno` または Win32 エラーコードが格納されます。
@@ -89,7 +89,7 @@ def main :: unit -> i32 = \() ->
 ## 対応環境
 
 - **ネイティブ（Linux・macOS・Windows）**: 5 環境すべてで動作します。Windows では Win32 API で実装され、`Os.Error.code` は Win32 エラーコードとなります。
-- **WebAssembly / WASI**: 既定の `wasm32` ターゲットでは `Env` の関数に到達するビルドが `E2000` で拒否されます。`--wasm-host wasi` 指定時は WASI preview1 の `args_get` / `environ_get` にコンパイルされ、`Env.current_dir ()` は最初の preopen ディレクトリ名を返します（[WebAssembly](../../compiler/webassembly.md)）。WASI preview1 には OS バージョンや実行ファイルパスを取得するインターフェースが存在しないため、`Env.os_version ()` と `Env.executable_path ()` は `Os.Error { kind: Other, code: 52 }`（`ENOSYS`）を返します。
+- **WebAssembly / WASI**: 既定の `wasm32` ターゲットでは `Env` の関数に到達するビルドが `E2000` で拒否されます。`--wasm-host wasi` 指定時は WASI preview1 の `args_get` / `environ_get` にコンパイルされ、`Env.cwd ()` は最初の preopen ディレクトリ名を返します（[WebAssembly](../../compiler/webassembly.md)）。WASI preview1 には OS バージョンや実行ファイルパスを取得するインターフェースが存在しないため、`Env.os ()` と `Env.exe ()` は `Os.Error { kind: Other, code: 52 }`（`ENOSYS`）を返します。
 
 ## 引数の順序
 
@@ -101,9 +101,9 @@ def main :: unit -> i32 = \() ->
 | --- | --- | --- |
 | `Env.args` | `own unit -> IO<Result<[string], Os.Error>>` | プログラム名を除いたコマンドライン引数配列を取得 |
 | `Env.var` | `own string -> IO<Result<Maybe<string>, Os.Error>>` | 環境変数の値を取得（未設定時は `Ok None`） |
-| `Env.current_dir` | `own unit -> IO<Result<string, Os.Error>>` | カレントディレクトリのパス文字列を取得 |
-| `Env.os_version` | `own unit -> IO<Result<string, Os.Error>>` | ホスト OS のバージョン文字列を取得 |
-| `Env.executable_path` | `own unit -> IO<Result<string, Os.Error>>` | 実行中プロセス自身の実行ファイル絶対パスを取得 |
+| `Env.cwd` | `own unit -> IO<Result<string, Os.Error>>` | カレントディレクトリのパス文字列を取得 |
+| `Env.os` | `own unit -> IO<Result<string, Os.Error>>` | ホスト OS のバージョン文字列を取得 |
+| `Env.exe` | `own unit -> IO<Result<string, Os.Error>>` | 実行中プロセス自身の実行ファイル絶対パスを取得 |
 
 ## 関連項目
 

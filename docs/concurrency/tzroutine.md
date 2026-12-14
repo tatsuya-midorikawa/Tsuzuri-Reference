@@ -162,7 +162,7 @@ match ErrGroup.wait eg with
 | `Task.scope` | 同一シグネチャの [`Routine.scope`](../stdlib/sync/routine.md)（`tsuzuri fix` で自動置換可能） |
 | `Task.parallel_results` / `Async.all_results` | [`ErrGroup.go`](../stdlib/sync/errgroup.md) + `ErrGroup.wait`（入力添字順のエラーが必要な場合は `Parallel.init` で `Result` 配列を生成して走査） |
 | `Async.all` | ジョブごとに `tzroutine` を起動し、`WaitGroup` + `Arc<Mutex<[T]>>` または `Channel<T>` で回収 |
-| `Async.sleep ms` / `Async.now ()` / `Async.yield ()` | `Time.sleep (ms * Time.millisecond())`（ナノ秒単位に注意） / `Time.monotonic_ns ()` / `Routine.yield ()` |
+| `Async.sleep ms` / `Async.now ()` / `Async.yield ()` | `Time.sleep (ms * Time.millisecond())`（ナノ秒単位に注意） / `Time.mono ()` / `Routine.yield ()` |
 | `Net.connect_async`・`Net.read_async` 等の 12 関数 | `tzroutine` 内で通常の `Net.connect`・`Net.read` 等を `let!` で呼び出す（netpoller により他 tzroutine を止めずに待機） |
 | タイムアウト付きの `Async` 競合待機 | 対象チャネルと `Time.after`（または `Context.with_timeout` の `Context.done`）を [`select`](select.md) で多重待機 |
 

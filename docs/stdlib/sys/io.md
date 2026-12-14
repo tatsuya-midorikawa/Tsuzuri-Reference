@@ -85,11 +85,11 @@ do! IO.puts text
 
 | 関数（トラップ系） | 関数（`Result` 系） | 対象ストリーム | 改行の扱い |
 | --- | --- | --- | --- |
-| `IO.write` | `IO.try_write` | 標準出力（fd 1） | 付与しない |
-| `IO.writeln` | `IO.try_writeln` | 標準出力（fd 1） | 末尾に LF（`\n`）を付与 |
-| `IO.write_err` | `IO.try_write_err` | 標準エラー出力（fd 2） | 付与しない |
-| `IO.write_errln` | `IO.try_write_errln` | 標準エラー出力（fd 2） | 末尾に LF（`\n`）を付与 |
-| `IO.readln` | `IO.try_readln` | 標準入力（fd 0） | 末尾の LF または CRLF を除去 |
+| `IO.print` | `IO.try_print` | 標準出力（fd 1） | 付与しない |
+| `IO.puts` | `IO.try_puts` | 標準出力（fd 1） | 末尾に LF（`\n`）を付与 |
+| `IO.eprint` | `IO.try_eprint` | 標準エラー出力（fd 2） | 付与しない |
+| `IO.eputs` | `IO.try_eputs` | 標準エラー出力（fd 2） | 末尾に LF（`\n`）を付与 |
+| `IO.gets` | `IO.try_gets` | 標準入力（fd 0） | 末尾の LF または CRLF を除去 |
 
 ### 出力の仕様
 
@@ -100,7 +100,7 @@ do! IO.puts text
 
 ### 入力の仕様
 
-`IO.try_readln ()` は `IO<Result<Maybe<string>, IO.Error>>` を返します（引数には `()` を渡します）。
+`IO.try_gets ()` は `IO<Result<Maybe<string>, IO.Error>>` を返します（引数には `()` を渡します）。
 
 - 1 行読み取れた場合は `Ok (Some line)` を返します。空行は `Ok (Some "")`、末尾に改行がない最終行も `Ok (Some line)` です。
 - 行末の `\n`（LF）および `\r\n`（CRLF）は取り除かれますが、単独の `\r`（CR）は保持されます。
@@ -167,7 +167,7 @@ def main :: unit -> i32 = \() ->
 
 ## 所有権・並行実行・WebAssembly
 
-- **所有権と借用**: `IO.write` などの出力関数は引数を `own 'a` として受け取るため、`string` のような非 `Copy` 値を渡すと所有権がアクション内部へムーブします。元の変数を後続でも使いたい場合は `$"hello {name}"` のように文字列補間で借用するか、参照を渡せる箇所で共有借用を利用します。また、排他借用（`ref mut`）や `Drop` 実装型の値を `IO` クロージャに捕捉させることはできません（`E1005`）。
+- **所有権と借用**: `IO.print` などの出力関数は引数を `own 'a` として受け取るため、`string` のような非 `Copy` 値を渡すと所有権がアクション内部へムーブします。元の変数を後続でも使いたい場合は `$"hello {name}"` のように文字列補間で借用するか、参照を渡せる箇所で共有借用を利用します。また、排他借用（`ref mut`）や `Drop` 実装型の値を `IO` クロージャに捕捉させることはできません（`E1005`）。
 - **`tzroutine` との統合**: `IO` アクションはメインスレッドだけでなく、`tzroutine { ... }` 本体や `Parallel.*` のコールバック内でも `let!` / `do!` で実行できます。tzroutine が OS 入出力で待機している間も、スケジューラは他の tzroutine の実行を継続します（[tzroutine](../../concurrency/tzroutine.md)）。
 - **WebAssembly 対応**: 既定の `wasm32` ターゲットでは、プログラムから実際に到達した標準入出力操作のみを `tsuzuri_io.read_line` / `tsuzuri_io.write` としてホストからインポートします（`IO` 未使用のプログラムではインポートは増えません）。`--wasm-host wasi` を指定した場合は WASI preview1 の `fd_read` / `fd_write` にコンパイルされます（[WebAssembly](../../compiler/webassembly.md)）。
 
@@ -206,16 +206,16 @@ union Error = ReadFailed | WriteFailed | InvalidEncoding | Unavailable
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `IO.readln` | `own unit -> IO<Maybe<string>>` | 標準入力から 1 行読み取る（失敗時はトラップ） |
-| `IO.try_readln` | `own unit -> IO<Result<Maybe<string>, IO.Error>>` | 標準入力から 1 行読み取る（失敗時は `Error`） |
-| `IO.write` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準出力へ改行なしで書き出す（失敗時はトラップ） |
-| `IO.writeln` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準出力へ書き出して LF を付与（失敗時はトラップ） |
-| `IO.write_err` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準エラー出力へ改行なしで書き出す（失敗時はトラップ） |
-| `IO.write_errln` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準エラー出力へ書き出して LF を付与（失敗時はトラップ） |
-| `IO.try_write` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準出力へ改行なしで書き出す（失敗時は `Error`） |
-| `IO.try_writeln` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準出力へ書き出して LF を付与（失敗時は `Error`） |
-| `IO.try_write_err` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準エラー出力へ改行なしで書き出す（失敗時は `Error`） |
-| `IO.try_write_errln` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準エラー出力へ書き出して LF を付与（失敗時は `Error`） |
+| `IO.gets` | `own unit -> IO<Maybe<string>>` | 標準入力から 1 行読み取る（失敗時はトラップ） |
+| `IO.try_gets` | `own unit -> IO<Result<Maybe<string>, IO.Error>>` | 標準入力から 1 行読み取る（失敗時は `Error`） |
+| `IO.print` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準出力へ改行なしで書き出す（失敗時はトラップ） |
+| `IO.puts` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準出力へ書き出して LF を付与（失敗時はトラップ） |
+| `IO.eprint` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準エラー出力へ改行なしで書き出す（失敗時はトラップ） |
+| `IO.eputs` | `(Display<'a>, Capture<'a>) => own 'a -> IO<unit>` | 標準エラー出力へ書き出して LF を付与（失敗時はトラップ） |
+| `IO.try_print` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準出力へ改行なしで書き出す（失敗時は `Error`） |
+| `IO.try_puts` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準出力へ書き出して LF を付与（失敗時は `Error`） |
+| `IO.try_eprint` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準エラー出力へ改行なしで書き出す（失敗時は `Error`） |
+| `IO.try_eputs` | `(Display<'a>, Capture<'a>) => own 'a -> IO<Result<unit, IO.Error>>` | 標準エラー出力へ書き出して LF を付与（失敗時は `Error`） |
 
 ### コンピュテーションビルダー操作（11 関数）
 

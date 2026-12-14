@@ -59,7 +59,7 @@ $"{format_outcome (calc_order 120 3)} / {format_outcome (calc_order 120 0)}"
 また、ゼロ除算や `MIN / -1` も含めて整数演算の失敗をトラップさせずに値で受け取りたい場合は、`Int.checked_add`・`Int.checked_sub`・`Int.checked_mul`・`Int.checked_div`・`Int.checked_rem`・`Int.checked_neg`・`Int.checked_pow` を使用します。これらはすべて `Maybe<'a>` を返し、オーバーフローやゼロ除算時にはトラップせず `Maybe.None` になります。
 
 > [!WARNING]
-> `Maybe.get` や `Result.get` は、値が `None` または `Error` であった場合に言語トラップ（`non-exhaustive match`）を引き起こします。呼び出し元で回復すべき箇所では `match` または `Maybe.default_value` / `Result.default_value` / `let!` を使用してください。
+> `Maybe.get` や `Result.get` は、値が `None` または `Error` であった場合に言語トラップ（`non-exhaustive match`）を引き起こします。呼び出し元で回復すべき箇所では `match` または `Maybe.or` / `Result.or` / `let!` を使用してください。
 
 ---
 
@@ -149,7 +149,7 @@ def main :: unit -> i32 = \() ->
 
 ### スタックアンワインドの不在と Domain.run による隔離
 
-言語トラップが発生すると、プログラムの状態が壊れている可能性があるため**スタックアンワインド（unwinding）は行われません**。したがって、スコープ内に残っているローカル変数の `Drop` デストラクタや `try ... finally` の後処理は実行されず、そのままプロセスが終了します（トラップ前にフラッシュ済みの `IO.writeln` や完了済みの `File` 書き込みは残ります）。
+言語トラップが発生すると、プログラムの状態が壊れている可能性があるため**スタックアンワインド（unwinding）は行われません**。したがって、スコープ内に残っているローカル変数の `Drop` デストラクタや `try ... finally` の後処理は実行されず、そのままプロセスが終了します（トラップ前にフラッシュ済みの `IO.puts` や完了済みの `File` 書き込みは残ります）。
 
 ただし、外部副作用を持たない**純粋な計算**を実行する場面（複雑なインデックス計算や信頼できないデータに対する純粋パーサ・数値カーネルなど）に限り、macOS・Linux・Windows のネイティブ環境では標準ライブラリの **`Domain.run`** を用いてトラップを隔離領域内に封じ込められます。
 

@@ -44,15 +44,15 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-- `File.write_text` / `File.write_bytes` はファイルが存在しなければ新規作成し、存在すれば長さ 0 に切り詰めてから書き込みます。書き込み途中で障害が発生した場合、部分的に書き込まれたファイルが残ります。
-- `File.append_text` はファイルが存在しなければ作成し、存在すれば末尾へ UTF-8 バイト列を追記します。
-- `File.remove` は通常ファイルまたはシンボリックリンク自身を削除します（リンク先のターゲットは削除しません）。ディレクトリの削除には [`Dir.remove`](./dir.md) を使用します。
+- `File.writes` / `File.write_all` はファイルが存在しなければ新規作成し、存在すれば長さ 0 に切り詰めてから書き込みます。書き込み途中で障害が発生した場合、部分的に書き込まれたファイルが残ります。
+- `File.append` はファイルが存在しなければ作成し、存在すれば末尾へ UTF-8 バイト列を追記します。
+- `File.rm` は通常ファイルまたはシンボリックリンク自身を削除します（リンク先のターゲットは削除しません）。ディレクトリの削除には [`Dir.rm`](./dir.md) を使用します。
 
 ## エンコーディング・BOM・メタデータ
 
 `read_bytes` と `write_bytes` は任意のバイト列をそのまま扱います。一方、`read_text` はファイル全体を厳密な UTF-8 として検証し、不正なバイト列が 1 バイトでも含まれていれば部分文字列を返さず `InvalidEncoding` エラーを返します。先頭に UTF-8 BOM（`EF BB BF`、`U+FEFF`）がある場合は除去せず先頭文字として保持します。
 
-`File.metadata` はシンボリックリンクを辿った先の情報を返し、`File.link_metadata` はリンク自身の情報を返します。
+`File.stat` はシンボリックリンクを辿った先の情報を返し、`File.lstat` はリンク自身の情報を返します。
 
 ```text
 union EntryKind = Regular | Directory | Symlink | Other
@@ -222,7 +222,7 @@ def main :: unit -> i32 = \() ->
   - **POSIX（macOS・Linux）**: 標準ディスクリプタ `0`・`1`・`2` を直接使用し、0 バイト書き込みおよび `flush` 時には `fcntl(F_GETFD)` でディスクリプタの有効性を検証します。
   - **WASI（`--wasm-host wasi`）**: 標準ディスクリプタ `0`・`1`・`2` を使用し、0 バイトの `write_slice`・`write` および `flush` 時には WASI の `fd_fdstat_get` でディスクリプタの有効性を検証します。
   - Windows GUI サブシステム等で標準ハンドルが不在（`NULL` / `INVALID_HANDLE_VALUE`）の場合や、POSIX・WASI で標準ディスクリプタ 0〜2 が閉じている場合は、読み書き・フラッシュ時に `Os.Error` を返します。
-- **`File.close` に対する保護**: 標準ストリームハンドルはプロセス共有資源であるため、`File.close` へ渡された場合は OS のディスクリプタ・ハンドルを閉じずに `InvalidInput`（`code = 0`）を返します。直後も標準ストリームおよび `IO.writeln` 等はそのまま利用できます。
+- **`File.close` に対する保護**: 標準ストリームハンドルはプロセス共有資源であるため、`File.close` へ渡された場合は OS のディスクリプタ・ハンドルを閉じずに `InvalidInput`（`code = 0`）を返します。直後も標準ストリームおよび `IO.puts` 等はそのまま利用できます。
 - **最小権限（`stdio`）**: `File.stdin`・`File.stdout`・`File.stderr` は `stdio` 権限に分類され、`File.read_into`・`File.write_slice` はハンドル取得元の権限に従うため、`fs` 権限なしでバイナリ標準入出力フィルタを構成できます（`File.read`・`File.write`・`File.flush`・`File.close` は `fs` 権限を要します）。
 
 ```tsuzuri run=hello%20stdout%0Aclose_guard%3Dtrue%20stdin_write_err%3Dtrue
@@ -262,7 +262,7 @@ def main :: unit -> i32 = \() ->
 
 ## 引数の順序
 
-`File` モジュールは OS リソースを扱うモジュールとして引数順規則のリソースハンドル免除対象です（[標準ライブラリの規約](../conventions.md)）。一括操作では対象パス `path` が第1引数（`File.write_text path text`）、ハンドル操作では `File.Handle` が第1引数（`File.read handle count`、`File.write handle data`、`File.read_into handle buffer`、`File.write_slice handle slice`）に置かれます。
+`File` モジュールは OS リソースを扱うモジュールとして引数順規則のリソースハンドル免除対象です（[標準ライブラリの規約](../conventions.md)）。一括操作では対象パス `path` が第1引数（`File.writes path text`）、ハンドル操作では `File.Handle` が第1引数（`File.read handle count`、`File.write handle data`、`File.read_into handle buffer`、`File.write_slice handle slice`）に置かれます。
 
 ## 公開 API
 
@@ -279,14 +279,14 @@ record Metadata { kind: EntryKind, size: i64, modified_ns: i64 }
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `File.read_bytes` | `own string -> IO<Result<[ubyte], Os.Error>>` | ファイル全体をバイト配列として読み取る |
-| `File.read_text` | `own string -> IO<Result<string, Os.Error>>` | ファイル全体を UTF-8 文字列として読み取る（BOM は保持） |
-| `File.write_bytes` | `own string -> own [ubyte] -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めてバイト配列を書き込む |
-| `File.write_text` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めて UTF-8 文字列を書き込む |
-| `File.append_text` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイル末尾へ UTF-8 文字列を追記（未存在時は新規作成） |
-| `File.remove` | `own string -> IO<Result<unit, Os.Error>>` | ファイルまたはシンボリックリンクを削除 |
-| `File.metadata` | `own string -> IO<Result<File.Metadata, Os.Error>>` | シンボリックリンクを辿ってメタデータを取得 |
-| `File.link_metadata` | `own string -> IO<Result<File.Metadata, Os.Error>>` | シンボリックリンクを辿らずにパス自身のメタデータを取得 |
+| `File.read_all` | `own string -> IO<Result<[ubyte], Os.Error>>` | ファイル全体をバイト配列として読み取る |
+| `File.reads` | `own string -> IO<Result<string, Os.Error>>` | ファイル全体を UTF-8 文字列として読み取る（BOM は保持） |
+| `File.write_all` | `own string -> own [ubyte] -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めてバイト配列を書き込む |
+| `File.writes` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めて UTF-8 文字列を書き込む |
+| `File.append` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイル末尾へ UTF-8 文字列を追記（未存在時は新規作成） |
+| `File.rm` | `own string -> IO<Result<unit, Os.Error>>` | ファイルまたはシンボリックリンクを削除 |
+| `File.stat` | `own string -> IO<Result<File.Metadata, Os.Error>>` | シンボリックリンクを辿ってメタデータを取得 |
+| `File.lstat` | `own string -> IO<Result<File.Metadata, Os.Error>>` | シンボリックリンクを辿らずにパス自身のメタデータを取得 |
 
 ### ハンドル操作（8 関数）
 

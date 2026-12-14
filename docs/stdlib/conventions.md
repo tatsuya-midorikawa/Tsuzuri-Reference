@@ -17,18 +17,18 @@ Tsuzuri の標準ライブラリとコンパイラ組み込み関数は、モジ
 
 | 分類 | 該当モジュール | 対象（最後の引数） | 呼び出し例 |
 | --- | --- | --- | --- |
-| シーケンス・動的配列・優先度キュー・イテレータ | [Array](./collections/array.md), [Vec](./collections/vec.md), [SmallBytes](./collections/small-bytes.md), [SmallVec](./collections/small-vec.md), [PriorityQueue](./collections/priority-queue.md), [List](./collections/list.md), [Seq](./collections/seq.md), [Iter](./collections/iter.md) | 配列、`Vec`、`SmallBytes`、`SmallVec`、`PriorityQueue`、連結リスト、遅延シーケンス、スタック値イテレータ | `Array.sub 1 3 xs`, `Vec.push 10 buf`, `PriorityQueue.enqueue "task" 1 pq`, `Seq.map f seq`, `Iter.take 5 it` |
+| シーケンス・動的配列・優先度キュー・イテレータ | [Array](./collections/array.md), [Vec](./collections/vec.md), [SmallBytes](./collections/small-bytes.md), [SmallVec](./collections/small-vec.md), [PriorityQueue](./collections/priority-queue.md), [List](./collections/list.md), [Seq](./collections/seq.md), [Iter](./collections/iter.md) | 配列、`Vec`、`SmallBytes`、`SmallVec`、`PriorityQueue`、連結リスト、遅延シーケンス、スタック値イテレータ | `Array.sub 1 3 xs`, `Vec.push 10 buf`, `PriorityQueue.push "task" 1 pq`, `Seq.map f seq`, `Iter.take 5 it` |
 | バッファ付きストリーム I/O | [BufIo](./sys/buf-io.md) | `BufReader`、`BufWriter`、`Cursor`、`TcpTimeout`、`Error`（下位ストリームラッパー構築時は対象ストリームが末尾） | `BufIo.read_line 4096 (ref mut out) (ref mut reader)`, `BufIo.write_bytes data (ref mut writer)` |
 | 連想配列・集合 | [Map](./collections/map.md), [Set](./collections/set.md), [HashMap](./collections/hashmap.md), [HashSet](./collections/hashset.md) | マップ、集合 | `Map.insert key value map`, `HashSet.contains item set` |
-| 選択・結果・作用 | [Maybe](./core/maybe.md), [Result](./core/result.md), [IO](./sys/io.md) | `Maybe`、`Result`、`IO` アクション | `Maybe.bind f opt`, `Result.map_error f res`, `IO.bind f act` |
+| 選択・結果・作用 | [Maybe](./core/maybe.md), [Result](./core/result.md), [IO](./sys/io.md) | `Maybe`、`Result`、`IO` アクション | `Maybe.bind f opt`, `Result.map_err f res`, `IO.bind f act` |
 | 文字列・正規表現 | [String](./text/string.md), [Utf8String](./text/utf8string.md), [Text](./text/text.md), [Format](./text/format.md), [Unicode](./text/unicode.md), [Regex](./text/regex.md), [Path](./sys/path.md), [ZString](./text/zstring.md), [ZUtf8String](./text/zutf8string.md) | 検査・加工対象の文字列（または文字列配列） | `String.slice 0 4 text`, `Regex.replace_all re rep text` |
 | 多次元配列・スライス | [Matrix](./numeric/matrix.md), [MatrixView](./numeric/matrix-view.md), [Tensor](./numeric/tensor.md), [Slice](./numeric/slice.md), [Gpu](./numeric/gpu.md) | 行列、ビュー、テンソル、スライス指定、GPU バッファ | `Matrix.get row col mat`, `MatrixView.write r c v view` |
-| 数値変換・線形代数・多項式 | [Linalg](./numeric/linalg.md), [Fft](./numeric/fft.md), [Polynomial](./numeric/polynomial.md) | 変換・分解対象の `Tensor.View`（`matmul_into`・`execute_into` 等は書き込み先を末尾配置）、多項式の係数配列 | `Linalg.qr mode view`, `Fft.fft_axis 0 view`, `Polynomial.eval 2.0 coefficients` |
+| 数値変換・線形代数・多項式 | [Linalg](./numeric/linalg.md), [Fft](./numeric/fft.md), [Polynomial](./numeric/polynomial.md) | 変換・分解対象の `Tensor.View`（`matmul_into`・`execute_into` 等は書き込み先を末尾配置）、多項式の係数配列 | `Linalg.qr mode view`, `Fft.fwd_axis 0 view`, `Polynomial.eval 2.0 coefficients` |
 | 外部の BLAS・LAPACK | [Blas / Lapack](./numeric/blas-lapack.md) | 演算対象の `Tensor.View`（2 つ取る関数は数式の順） | `Blas.matmul left right`, `Lapack.solve coefficients rhs` |
 | メモリ領域・状態 | [Arena](./memory/arena.md), [BumpArena](./memory/bump-arena.md), [Anchor](./memory/anchor.md), [Random](./sys/random.md), [RandomTensor](./numeric/random-tensor.md), [Alloc](./testing/alloc.md) | アリーナ、線形バンプアリーナ、アンカートークン、乱数生成器（`Random.Pcg` / `Random.Pcg64`）・シード列 `SeedSequence`、確保統計値 | `Arena.insert val arena`, `BumpArena.alloc 42 (ref bump)`, `Anchor.read f token`, `Random.pcg64_normal loc scale rng`, `RandomTensor.normal loc scale shape rng`, `Alloc.since snap` |
 | 構造化データ | [Json](./encoding/json.md), [Cbor](./encoding/cbor.md), [Gen](./testing/gen.md) | JSON 値・リーダー（`SliceReader` を含む）・ライター（`unescape_into` は書き込み先の `Vec<ubyte>` を末尾配置）、CBOR バイト配列、ジェネレータ | `Json.write_bool true writer`, `Json.next_token input (ref mut reader)`, `Gen.map f gen` |
 | テンソル符号化・I/O | [TensorCodec](./encoding/tensor-codec.md), [TensorIO](./encoding/tensor-io.md) | テンソルビュー、`Raw`、`Archive`、バイト配列・テキスト、`MappedTensor` | `TensorCodec.archive_get name archive`, `TensorIO.save_npy path view` |
-| バイト列のワード・検索・書式・チェックサム | [Bytes](./encoding/bytes.md), [ByteWriter](./encoding/byte-writer.md), [Checksum](./encoding/checksum.md) | 読み書き・検索・変換・検査和計算するバイト列および出力先バッファ（読み取り・検索・パース・チェックサム計算は `ref [ubyte]`、書き込みは `ref mut [ubyte..]`、追記・書式出力は `ref mut Vec<ubyte>` または `ref mut ByteWriter.SliceWriter`） | `Bytes.load_u32_le position bytes`, `Bytes.write_i64_ascii pos n out`, `Bytes.find_slice needle bytes`, `ByteWriter.write_json_escaped_utf8 text (ref mut buf)`, `Checksum.crc32_update crc bytes` |
+| バイト列のワード・検索・書式・チェックサム | [Bytes](./encoding/bytes.md), [ByteWriter](./encoding/byte-writer.md), [Checksum](./encoding/checksum.md) | 読み書き・検索・変換・検査和計算するバイト列および出力先バッファ（読み取り・検索・パース・チェックサム計算は `ref [ubyte]`、書き込みは `ref mut [ubyte..]`、追記・書式出力は `ref mut Vec<ubyte>` または `ref mut ByteWriter.SliceWriter`） | `Bytes.load_u32_le position bytes`, `Bytes.put_i64 pos n out`, `Bytes.find_sub needle bytes`, `ByteWriter.json_esc_utf8 text (ref mut buf)`, `Checksum.crc32_update crc bytes` |
 
 ### 複数の対象をとる関数
 
@@ -108,7 +108,7 @@ values |> Array.write 0 (values[1] * 10)
 
 `String.find`、`String.replace`、`Regex.replace_all` のように、検索語（needle）や置換文字列と操作対象のテキストが同じ文字列型をとる関数では、型シグネチャだけではどちらが対象かを判別できません。
 
-`String`・`Utf8String`・`Regex`・`Text` モジュールでは、**最後の仮引数名を必ず `text`（文字列の配列やリストの場合は `parts`）とする**規約を設けており、コンパイラのテストスイートで機械的に検証しています。組み込みの [Bytes](./encoding/bytes.md) の `Bytes.find_slice needle bytes`・`Bytes.rfind_slice needle bytes` も同じ順で、検索するバイト列が最後です（組み込みには仮引数名がないので、文書の名前で示します）。
+`String`・`Utf8String`・`Regex`・`Text` モジュールでは、**最後の仮引数名を必ず `text`（文字列の配列やリストの場合は `parts`）とする**規約を設けており、コンパイラのテストスイートで機械的に検証しています。組み込みの [Bytes](./encoding/bytes.md) の `Bytes.find_sub needle bytes`・`Bytes.rfind_sub needle bytes` も同じ順で、検索するバイト列が最後です（組み込みには仮引数名がないので、文書の名前で示します）。
 
 ```text
 String.find :: ref string -> ref string -> Maybe<i64>
@@ -130,14 +130,14 @@ String.join :: ref string -> ref [string] -> string
 
 | 例外分類 | 該当モジュール・関数 | 引数の順序 | 根拠 |
 | --- | --- | --- | --- |
-| リソースハンドル | [File](./sys/file.md), [Net](./sys/net.md), [Process](./sys/process.md), [Atomic](./sync/atomic.md), [Mutex](./sync/mutex.md), [RwMutex](./sync/rwmutex.md), [Cond](./sync/cond.md), [Semaphore](./sync/semaphore.md), [Channel](./sync/channel.md), [DataChannel](./sync/datachannel.md), [WaitGroup](./sync/waitgroup.md), [Once](./sync/once.md), [SyncMap](./sync/syncmap.md), [Context](./sync/context.md), [ErrGroup](./sync/errgroup.md), [Timer](./sync/timer.md), [Rc](./memory/rc.md), [Owned](./memory/owned.md), [`ObjC.Block`](../compiler/objective-c.md) | ハンドル（レシーバ）が第1引数、データ・タイムアウト・コールバックが後続（例: `File.write handle bytes`, `Mutex.with_lock lock callback`, `ObjC.call_block (ref blk) arg`） | 外部資源や同期プリミティブへの副作用操作であり、値変換パイプラインで連鎖させず .NET メソッドのレシーバと同じ語順で記述するため |
+| リソースハンドル | [File](./sys/file.md), [Net](./sys/net.md), [Process](./sys/process.md), [Atomic](./sync/atomic.md), [Mutex](./sync/mutex.md), [RwMutex](./sync/rwmutex.md), [Cond](./sync/cond.md), [Semaphore](./sync/semaphore.md), [Channel](./sync/channel.md), [DataChannel](./sync/datachannel.md), [WaitGroup](./sync/waitgroup.md), [Once](./sync/once.md), [SyncMap](./sync/syncmap.md), [Context](./sync/context.md), [ErrGroup](./sync/errgroup.md), [Timer](./sync/timer.md), [Rc](./memory/rc.md), [Owned](./memory/owned.md), [`ObjC.Block`](../compiler/objective-c.md) | ハンドル（レシーバ）が第1引数、データ・タイムアウト・コールバックが後続（例: `File.write handle bytes`, `Mutex.with_lock lock callback`, `ObjC.call (ref blk) arg`） | 外部資源や同期プリミティブへの副作用操作であり、値変換パイプラインで連鎖させず .NET メソッドのレシーバと同じ語順で記述するため |
 | 数値・文字演算 | [Int](./numeric/int.md), [Math](./numeric/math.md), [Simd](./numeric/simd.md), [Char](./text/char.md) | 数式・定義式のオペランド順（例: `Math.pow base exp`, `Int.clamp value low high`, `Simd.replace vec lane val`） | コレクション変換ではなく、数学的記法の非対称なオペランド順を崩すと誤読を招くため |
 | コンパイラプロトコル | コンピュテーション式ビルダーの大文字メソッド（`Bind`, `Return`, `Combine`, `For` 等）、`derive` が呼ぶ `Json.decode_field`・`Json.case_index` | デシュガー規則・コード生成プロトコルで規定された順序（例: `Maybe.Bind maybe next`） | コンパイラが構文展開時に呼び出す内部規約であり、ユーザーがパイプラインで直接合成する API ではないため |
 | テスト・ベンチマークハーネス | [Gen](./testing/gen.md)（`for_all`, `for_all_cases`, `for_all_where`, `check`, `check_where`）、[Test](./testing/test.md)、[Bench](./testing/bench.md) | ジェネレータや設定が先、テスト本体の複数行ラムダが最後 | 戻り値を次の処理へ流す関数ではなく、末尾に複数行のクロージャブロックを置いて可読性を高めるため |
 
-組み込みモジュール `ObjC`（[Objective-C 連携](../compiler/objective-c.md)）の全関数は単一引数を取り、その引数が操作対象です（弱参照の `ObjC.weak`・`ObjC.load_weak`・`ObjC.copy_weak` を含みます）。また、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり標準ライブラリ API ではないため本規約の対象外となり、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます（例: `NSString.length (ref text)`）。同様に、[`MainThread.after d f`](./sync/mainthread.md) は [`Time.after_func d f`](./sys/time.md) と揃えて遅延ナノ秒 `d` の後にコールバック `f` を取ります。
+組み込みモジュール `ObjC`（[Objective-C 連携](../compiler/objective-c.md)）の全関数は単一引数を取り、その引数が操作対象です（弱参照の `ObjC.weak`・`ObjC.load`・`ObjC.dup_weak` を含みます）。また、`extern class` および `extern category` のメンバーはユーザーが宣言する外部 FFI バインディングであり標準ライブラリ API ではないため本規約の対象外となり、Objective-C のメッセージ構文に合わせてレシーバを第 1 引数に置きます（例: `NSString.length (ref text)`）。同様に、[`MainThread.after d f`](./sync/mainthread.md) は [`Time.after_func d f`](./sys/time.md) と揃えて遅延ナノ秒 `d` の後にコールバック `f` を取ります。
 
-なお、純粋なデータ変換モジュールに例外は一切認められません。また、[Net](./sys/net.md) や [Json](./encoding/json.md) のような例外・複合モジュール内に含まれる純粋関数（`Net.parse_ip`、`Json.serialize_pretty` など）は、原則どおり対象を最後の引数にとります。
+なお、純粋なデータ変換モジュールに例外は一切認められません。また、[Net](./sys/net.md) や [Json](./encoding/json.md) のような例外・複合モジュール内に含まれる純粋関数（`Net.parse_ip`、`Json.encode_pretty` など）は、原則どおり対象を最後の引数にとります。
 
 ## 簡潔・非説明的な命名とモジュール名重複の禁止
 
