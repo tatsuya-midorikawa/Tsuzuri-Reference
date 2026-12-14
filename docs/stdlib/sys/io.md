@@ -143,14 +143,15 @@ def main :: unit -> i32 = \() ->
 
 ### 旧関数名からの移行（`E1040`）
 
-旧来の長大な関数名は廃止され、以下の短い名前に統一されました。旧名を記述するとコンパイルエラー `E1040`（kind: `renamed_io_function`）が報告され、`tsuzuri fix` で安全に自動置換できます（`IO.write` と `IO.try_write` は変更ありません）。
+旧来の 18 関数名（E17 の名前および E17 以前の長大な名前）は廃止され、C 標準ライブラリ風の短い名前に統一されました。旧名を記述するとコンパイルエラー `E1040`（kind: `renamed_io_function`）が報告され、`tsuzuri fix` 1 ラウンドで安全に自動置換できます。
 
-| 廃止された旧名 | 現在の関数名 |
+| 廃止された旧名（E17 / E17 以前） | 現在の関数名 |
 | --- | --- |
-| `IO.read_line` / `IO.try_read_line` | `IO.readln` / `IO.try_readln` |
-| `IO.write_line` / `IO.try_write_line` | `IO.writeln` / `IO.try_writeln` |
-| `IO.write_error` / `IO.try_write_error` | `IO.write_err` / `IO.try_write_err` |
-| `IO.write_error_line` / `IO.try_write_error_line` | `IO.write_errln` / `IO.try_write_errln` |
+| `IO.readln`・`IO.read_line` / `IO.try_readln`・`IO.try_read_line` | `IO.gets` / `IO.try_gets` |
+| `IO.write` / `IO.try_write` | `IO.print` / `IO.try_print` |
+| `IO.writeln`・`IO.write_line` / `IO.try_writeln`・`IO.try_write_line` | `IO.puts` / `IO.try_puts` |
+| `IO.write_err`・`IO.write_error` / `IO.try_write_err`・`IO.try_write_error` | `IO.eprint` / `IO.try_eprint` |
+| `IO.write_errln`・`IO.write_error_line` / `IO.try_write_errln`・`IO.try_write_error_line` | `IO.eputs` / `IO.try_eputs` |
 
 ## 終了コードとトップレベル式の評価
 
