@@ -197,9 +197,9 @@ $"{Char.to_u16 ascii as i64}:{utf16_text.length}:{utf8_text.length}:{Utf8Char.to
   - 括弧なしの符号・接尾辞付きリテラルは `E0002`、負値や `i64` 以外の定数は `E1005`、定数評価中のゼロ除算トラップや循環参照は `E1026` になります。
   - 要素数の上限は **`65,536`**（`MAX_FIXED_ARRAY_LENGTH`）であり、同時に要素ストライド × `N` の合計バイト数が単一値のインラインレイアウト上限 **`64 KiB`**（`MAX_VALUE_BYTES`）以下である必要があります（`[ubyte; 65536]` や `[i64; 8192]` は有効、上限超過は `E1010`）。
 - **スライス変換・固定長参照ビュー・要素排他借用**:
-  - 名前付きプレースの `[T; N]` は共有スライス `ref [T]` へ、また可変な `[T; N]`（`let mut` 束縛、Edition 2027+ の可変レコードフィールド、`ref mut [T; N]` の参照外し）は明示的 `ref mut values[a..<b]`・全体 `ref mut values`・引数渡しによって排他スライス **`ref mut [T..]`** へゼロコピー変換できます（全体置換を許す `ref mut [T]` への変換は `E1003`）。
+  - 名前付きプレースの `[T; N]` は共有スライス `ref [T]` へ、また可変な `[T; N]`（`let mut` 束縛、可変レコードフィールド、`ref mut [T; N]` の参照外し）は明示的 `ref mut values[a..<b]`・全体 `ref mut values`・引数渡しによって排他スライス **`ref mut [T..]`** へゼロコピー変換できます（全体置換を許す `ref mut [T]` への変換は `E1003`）。
   - 逆方向に、スライスから固定長配列参照を境界検査 1 回・ゼロコピーで切り出す組み込み関数 `Array.try_as_fixed`・`Array.try_as_fixed_mut`（`slice.length == N` で `Some`）および `Array.sub_fixed`・`Array.sub_fixed_mut`（`0 <= start && start + N <= slice.length` で `Some`、範囲外はトラップせず `None`）が使用できます（すべて `pure`・`@no_alloc`・`@no_copy`・`@no_trap`、長さ `N` 未確定時は `E1015` / `E1005`）。
-  - Edition 2027+ では可変な `[T; N]`・`[T]`・`ref mut [T..]` に対する要素排他借用 `ref mut values[index]`（および `Array.at_mut` / `Array.try_at_mut`）も使用できます（詳細は [`Array`](../stdlib/collections/array.md) および[借用と参照](../ownership/borrowing.md)を参照）。
+  - 可変な `[T; N]`・`[T]`・`ref mut [T..]` に対する要素排他借用 `ref mut values[index]`（および `Array.at_mut` / `Array.try_at_mut`）も使用できます（詳細は [`Array`](../stdlib/collections/array.md) および[借用と参照](../ownership/borrowing.md)を参照）。
 
 ```tsuzuri run=len%3D24%20tag%3D77%20tail%3D99
 const HEADER_LEN: i64 = 16

@@ -17,7 +17,7 @@
 
 ### 生成と要素追加の2つのスタイル
 
-`Vec.empty()`（0引数関数のため括弧を密着させます）または事前容量確保 `Vec.with_capacity cap` で生成します。Edition 2027 / 2028 では、`let mut` 変数に対して排他借用で追加する `Vec.push item v` と、所有値を変換してつなぐ `Vec.add item v`（または `Vec.push_owned`）のどちらも使用できます。
+`Vec.empty()`（0引数関数のため括弧を密着させます）または事前容量確保 `Vec.with_capacity cap` で生成します。`let mut` 変数に対して排他借用で追加する `Vec.push item v` と、所有値を変換してつなぐ `Vec.add item v`（または `Vec.push_owned`）のどちらも使用できます。
 
 ```tsuzuri run=pushed%3D%5B10%2C%2020%2C%2030%5D%20piped%3D%5B1%2C%2015%2C%202%2C%203%5D
 let mut buf: Vec<i64> = Vec.empty()
@@ -66,7 +66,7 @@ $"cap5={cap5} ensured={ensured} exact={exact} trimmed={Vec.capacity v}"
 
 ### 添字アクセスと借用規則
 
-- **`v[i]` と `v[^k]`**: インデックスには `i8`〜`i128` および `i8u`〜`i128u` の任意の整数型を指定でき、Edition 2028 では末尾相対位置 `v[^0]`（末尾要素）、`v[^1]`（末尾から2番目）も使用できます（負リテラル添字 `v[-1]` は警告 `W1014` かつトラップ）。
+- **`v[i]` と `v[^k]`**: インデックスには `i8`〜`i128` および `i8u`〜`i128u` の任意の整数型を指定でき、末尾相対位置 `v[^0]`（末尾要素）、`v[^1]`（末尾から2番目）も使用できます（負リテラル添字 `v[-1]` は警告 `W1014` かつトラップ）。
 - **`Vec.at` と `Vec.get`**: 非 `Copy` 要素への共有参照は `Vec.at idx v`（または `ref v[idx]`）で取得し、範囲外を `None` として安全に値コピー取得したい場合は `Vec.get idx v` を使用します。
 - **要素単体の排他参照**: 添字の形 `ref mut v[0]` で要素への排他参照を取得することはできません（`E1014`）。要素の書き換えには `v[i] = val`、`Vec.set`、`Vec.swap`、または `Vec` 全体を排他借用する `Vec.at_mut`（次の節）を使用します。
 
@@ -253,9 +253,9 @@ $"has_long={has_long} pos={pos} len={len}"
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Vec.push` | `'a -> ref mut Vec<'a> -> unit` | 排他借用で末尾に要素を追加する（Edition 2027+。Edition 2026 では消費型、組み込み） |
-| `Vec.push_mut` | `'a -> ref mut Vec<'a> -> unit` | 全エディション共通で排他借用により末尾へ要素を追加する（組み込み） |
-| `Vec.push_owned` | `'a -> Vec<'a> -> Vec<'a>` | 全エディション共通で所有 `Vec` を消費し末尾追加後の `Vec` を返す |
+| `Vec.push` | `'a -> ref mut Vec<'a> -> unit` | 排他借用で末尾に要素を追加する（組み込み） |
+| `Vec.push_mut` | `'a -> ref mut Vec<'a> -> unit` | 排他借用により末尾へ要素を追加する（`Vec.push` と同義、組み込み） |
+| `Vec.push_owned` | `'a -> Vec<'a> -> Vec<'a>` | 所有 `Vec` を消費し末尾追加後の `Vec` を返す |
 | `Vec.add` | `own 'a -> own Vec<'a> -> Vec<'a>` | 末尾に1要素を追加した `Vec` を返す（`push_owned` と同一契約） |
 | `Vec.add_range` | `Copy<'a> => ref ['a] -> own Vec<'a> -> Vec<'a>` | 配列の全要素を一時配列なしで複製して末尾へ追加する |
 | `Vec.extend_slice` | `Copy<'a> => ref ['a] -> ref mut Vec<'a> -> unit` | スライスの全要素を排他借用した `Vec` の末尾へその場で複製する（フラット要素は `memcpy` 1 回） |
@@ -345,14 +345,14 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.iter` | $O(1)$ | - | - |
 | `Vec.of_seq` | $O(n)$ | - | - |
 | `Vec.of_list` | $O(n)$ | - | - |
-| `Vec.set_capacity` | $O(k)$ | - | - |
-| `Vec.ensure_capacity` | $O(k)$ | - | - |
+| `Vec.set_cap` | $O(k)$ | - | - |
+| `Vec.grow` | $O(k)$ | - | - |
 | `Vec.reserve_mut` | $O(k)$ | 0.1.0 | - |
-| `Vec.ensure_capacity_mut` | $O(k)$ | 0.1.0 | `Vec.ensure_capacity` |
+| `Vec.grow_mut` | $O(k)$ | 0.1.0 | `Vec.grow` |
 | `Vec.pop_mut` | $O(1)$ | 0.1.0 | - |
 | `Vec.clear_mut` | $O(n)$ | 0.1.0 | - |
 | `Vec.truncate_mut` | $O(n)$ | 0.1.0 | - |
-| `Vec.trim_excess` | $O(n)$ | - | - |
+| `Vec.shrink` | $O(n)$ | - | - |
 | `Vec.add` | 償却 $O(1)$、最悪 $O(n)$ | - | - |
 | `Vec.add_range` | 償却 $O(m)$、最悪 $O(n + m)$ | - | `Vec.extend_slice` |
 | `Vec.extend_slice` | 償却 $O(m)$、最悪 $O(n + m)$ | 0.1.0 | `Vec.add_range` |
@@ -396,20 +396,20 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.find_last_index_range` | $O(n)$ | - | - |
 | `Vec.existsr` | $O(n)$ | - | `Vec.exists` |
 | `Vec.exists` | $O(n)$ | - | `Vec.existsr` |
-| `Vec.true_for_allr` | $O(n)$ | - | `Vec.true_for_all` |
-| `Vec.true_for_all` | $O(n)$ | - | `Vec.true_for_allr` |
+| `Vec.allr` | $O(n)$ | - | `Vec.all` |
+| `Vec.all` | $O(n)$ | - | `Vec.allr` |
 | `Vec.findr` | $O(n)$ | - | `Vec.find` |
 | `Vec.find` | $O(n)$ | - | `Vec.findr` |
 | `Vec.find_lastr` | $O(n)$ | - | `Vec.find_last` |
 | `Vec.find_last` | $O(n)$ | - | `Vec.find_lastr` |
 | `Vec.find_all` | $O(n)$ | - | - |
-| `Vec.binary_searchr` | $O(\log n)$ | - | `Vec.binary_search` |
-| `Vec.binary_search` | $O(\log n)$ | - | `Vec.binary_searchr` |
-| `Vec.binary_search_withr` | $O(\log n)$ | - | `Vec.binary_search_with` |
-| `Vec.binary_search_with` | $O(\log n)$ | - | `Vec.binary_search_withr` |
-| `Vec.binary_search_range` | $O(\log n)$ | - | - |
-| `Vec.for_eachr` | $O(n)$ | - | `Vec.for_each` |
-| `Vec.for_each` | $O(n)$ | - | `Vec.for_eachr` |
+| `Vec.bsearchr` | $O(\log n)$ | - | `Vec.bsearch` |
+| `Vec.bsearch` | $O(\log n)$ | - | `Vec.bsearchr` |
+| `Vec.bsearch_withr` | $O(\log n)$ | - | `Vec.bsearch_with` |
+| `Vec.bsearch_with` | $O(\log n)$ | - | `Vec.bsearch_withr` |
+| `Vec.bsearch_range` | $O(\log n)$ | - | - |
+| `Vec.eachr` | $O(n)$ | - | `Vec.each` |
+| `Vec.each` | $O(n)$ | - | `Vec.eachr` |
 | `Vec.convert_allr` | $O(n)$ | - | `Vec.convert_all` |
 | `Vec.convert_all` | $O(n)$ | - | `Vec.convert_allr` |
 | `Vec.as_slice` | $O(1)$ | 0.1.0 | - |

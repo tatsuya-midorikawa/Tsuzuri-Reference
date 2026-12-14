@@ -49,7 +49,7 @@ let last = text[^0]
 $"decoded={decoded} chars={chars} units={String.len "😀"} last={last}"
 ```
 
-単一コード単位の添字 `text[i]` が返す型は `char` ではなく `i16u` です（`for unit in text` の反復変数も `i16u`）。Edition 2028 では末尾相対インデックス `text[^0]`（末尾のコード単位）も使用できます。一方、負の整数リテラル添字 `text[-1]` は末尾からの位置を意味せず、警告 `W1014` が報告されたうえで実行時にトラップします。
+単一コード単位の添字 `text[i]` が返す型は `char` ではなく `i16u` です（`for unit in text` の反復変数も `i16u`）。末尾相対インデックス `text[^0]`（末尾のコード単位）も使用できます。一方、負の整数リテラル添字 `text[-1]` は末尾からの位置を意味せず、警告 `W1014` が報告されたうえで実行時にトラップします。
 
 ## 検索と比較
 
@@ -68,7 +68,7 @@ $"decoded={decoded} chars={chars} units={String.len "😀"} last={last}"
 
 ## 部分文字列の切り出し
 
-`string` は配列スライス構文（`ref xs[a ..< b]`）の対象外であるため、部分文字列の取得には `String.slice` または `String.sub` を使用します。Edition 2028 の範囲構文では半開区間を `..<`、閉区間を `..=`（または境界付き `..`）で書き分けますが、`String.slice first last text` は全エディション共通で常に半開区間 `[first, last)` を切り出します。
+`string` は配列スライス構文（`ref xs[a ..< b]`）の対象外であるため、部分文字列の取得には `String.slice` または `String.sub` を使用します。範囲構文では半開区間を `..<`、閉区間を `..=`（または境界付き `..`）で書き分けますが、`String.slice first last text` は常に半開区間 `[first, last)` を切り出します。
 
 | 関数 | シグネチャ | 失敗 | 説明 |
 | --- | --- | --- | --- |

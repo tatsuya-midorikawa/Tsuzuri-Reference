@@ -159,18 +159,18 @@ HashSet.length seeded
 | 関数 | 計算量 | 導入版 | 関連 |
 | --- | --- | --- | --- |
 | `HashSet.empty` | $O(1)$ | - | - |
-| `HashSet.with_capacity` | $O(k)$ | - | - |
-| `HashSet.length` | $O(1)$ | - | - |
+| `HashSet.with_cap` | $O(k)$ | - | - |
+| `HashSet.len` | $O(1)$ | - | - |
 | `HashSet.is_empty` | $O(1)$ | - | - |
 | `HashSet.with_seed` | $O(1)$ | - | - |
-| `HashSet.with_capacity_and_seed` | $O(k)$ | - | - |
+| `HashSet.with_cap_seed` | $O(k)$ | - | - |
 | `HashSet.try_randomized` | $O(1)$ | - | - |
 | `HashSet.randomized` | $O(1)$ | - | - |
 | `HashSet.insert_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashSet.insert` |
 | `HashSet.insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | - | - |
 | `HashSet.remove_mut` | 平均 $O(1)$、最悪 $O(n)$ | 0.1.0 | `HashSet.remove_ref` |
 | `HashSet.clear_mut` | $O(k)$ | 0.1.0 | - |
-| `HashSet.reserve_mut` | $O(k)$ | 0.1.0 | `HashSet.with_capacity` |
+| `HashSet.reserve_mut` | $O(k)$ | 0.1.0 | `HashSet.with_cap` |
 | `HashSet.remove_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.remove` |
 | `HashSet.remove` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.remove_ref` |
 | `HashSet.contains_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashSet.contains` |

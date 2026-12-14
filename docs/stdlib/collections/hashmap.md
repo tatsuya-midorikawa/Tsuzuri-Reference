@@ -206,16 +206,16 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 | 関数 | 計算量 | 導入版 | 関連 |
 | --- | --- | --- | --- |
 | `HashMap.empty` | $O(1)$ | - | - |
-| `HashMap.length` | $O(1)$ | - | - |
+| `HashMap.len` | $O(1)$ | - | - |
 | `HashMap.is_empty` | $O(1)$ | - | - |
 | `HashMap.sip13` | $O(1)$ | - | - |
-| `HashMap.with_capacity` | $O(k)$ | - | - |
+| `HashMap.with_cap` | $O(k)$ | - | - |
 | `HashMap.with_seed` | $O(1)$ | - | - |
-| `HashMap.with_capacity_and_seed` | $O(k)$ | - | - |
+| `HashMap.with_cap_seed` | $O(k)$ | - | - |
 | `HashMap.try_randomized` | $O(1)$ | - | - |
 | `HashMap.randomized` | $O(1)$ | - | - |
-| `HashMap.contains_key_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.contains_key` |
-| `HashMap.contains_key` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.contains_key_ref` |
+| `HashMap.has_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.has` |
+| `HashMap.has` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.has_ref` |
 | `HashMap.get_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.get` |
 | `HashMap.get` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.get_ref` |
 | `HashMap.at_ref` | 平均 $O(1)$、最悪 $O(n)$ | - | `HashMap.at` |
@@ -225,7 +225,7 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 | `HashMap.insert` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | - | - |
 | `HashMap.remove_mut` | 平均 $O(1)$、最悪 $O(n)$ | 0.1.0 | `HashMap.remove_ref` |
 | `HashMap.clear_mut` | $O(k)$ | 0.1.0 | - |
-| `HashMap.reserve_mut` | $O(k)$ | 0.1.0 | `HashMap.with_capacity` |
+| `HashMap.reserve_mut` | $O(k)$ | 0.1.0 | `HashMap.with_cap` |
 | `HashMap.get_or_insert_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_with_mut` |
 | `HashMap.get_or_insert_with_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_mut` |
 | `HashMap.get_or_insert_with_ref_mut` | 償却 $O(1)$、最悪 $O(n \cdot n)$ | 0.1.0 | `HashMap.get_or_insert_with_mut` |

@@ -55,7 +55,7 @@ let decoded = match Utf8String.decode_at 0 (ref bytes) with
 $"mid={mid_text} parts={parts} decoded={decoded} count={Utf8String.count_chars bytes}"
 ```
 
-直接添字 `bytes[index]` および `for byte in bytes` が返す要素型は `utf8char` ではなく 1 バイトの `ubyte` です。Edition 2028 では末尾バイトを `bytes[^0]` で参照でき、負の整数リテラル添字 `bytes[-1]` には警告 `W1014` が出力されます。
+直接添字 `bytes[index]` および `for byte in bytes` が返す要素型は `utf8char` ではなく 1 バイトの `ubyte` です。末尾バイトは `bytes[^0]` で参照でき、負の整数リテラル添字 `bytes[-1]` には警告 `W1014` が出力されます。
 
 ## 検索と比較
 
@@ -76,7 +76,7 @@ UTF-8 の符号なしバイト辞書順は Unicode コードポイント順と�
 
 ## 部分文字列の切り出し
 
-`utf8string` には配列スライス構文（`ref xs[a ..< b]`）は適用できないため、`Utf8String.slice` または `Utf8String.sub` を用います（複製せずにバイト単位で区間を参照するだけなら、`Utf8String.as_bytes` で借りたスライスにスライス構文を使えます）。`slice first last text` は全エディション共通で半開区間 `[first, last)` を表します。
+`utf8string` には配列スライス構文（`ref xs[a ..< b]`）は適用できないため、`Utf8String.slice` または `Utf8String.sub` を用います（複製せずにバイト単位で区間を参照するだけなら、`Utf8String.as_bytes` で借りたスライスにスライス構文を使えます）。`slice first last text` は半開区間 `[first, last)` を表します。
 
 | 関数 | シグネチャ | 失敗 | 計算量 | 説明 |
 | --- | --- | --- | --- | --- |

@@ -64,7 +64,7 @@ copilot mcp add tsuzuri -- tsuzuri mcp
 | ツール名 | 必須引数（括弧内は任意引数） | 返却内容 | 対応する CLI コマンド |
 | --- | --- | --- | --- |
 | `tz_check` | なし（`path`, `warnings`, `implicit_copy`） | 型検査・所有権検査の診断配列とエラー・警告件数 | `tsuzuri check --json` |
-| `tz_guide` | なし（`topic`, `module`） | コンパイラ内蔵の英語言語ガイド（省略時は L0 カード、`"list"` でトピック一覧、エディションはルートの `Tsuzuri.toml` に追従） | `tsuzuri guide` |
+| `tz_guide` | なし（`topic`, `module`） | コンパイラ内蔵の英語言語ガイド（省略時は L0 カード、`"list"` でトピック一覧） | `tsuzuri guide` |
 | `tz_explain` | `query` | 診断 `kind` またはエラーコードの原因解説と修正例 | `tsuzuri explain` |
 | `tz_symbol` | `id` | 単一シンボルのシグネチャ、引数渡しモード、推論効果、計装箇所、呼び出し関係、関連テスト | `tsuzuri kg show` |
 | `tz_brief` | なし（`id`, `budget`） | L0（プロジェクト）・L1（モジュール）・L2（宣言）の要約カード | `tsuzuri kg brief` |

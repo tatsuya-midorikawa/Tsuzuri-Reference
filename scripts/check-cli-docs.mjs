@@ -81,10 +81,10 @@ export function checkCodes(emitted, pages) {
 const walk = (directory, extension) => readdirSync(directory, { withFileTypes: true })
     .flatMap((entry) => (entry.isDirectory() ? walk(join(directory, entry.name), extension) : entry.name.endsWith(extension) ? [join(directory, entry.name)] : []));
 
-export const versionMentions = (text) => [...text.matchAll(/\b[Tt]suzuri v?(\d+\.\d+\.\d+)\b/g)].map((match) => match[1]);
+export const versionMentions = (text) => [...text.matchAll(/\b[Tt]suzuri v?(\d+\.\d+\.\d+(?:\+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)?)(?![A-Za-z0-9_+])/g)].map((match) => match[1]);
 
 export function checkVersion(versionOutput, mentions) {
-    const match = /^tsuzuri (\d+\.\d+\.\d+)$/.exec(versionOutput);
+    const match = /^tsuzuri (\d+\.\d+\.\d+(?:\+stable\.[1-9]\d*)?)$/.exec(versionOutput);
     if (!match) return [`unexpected --version output: '${versionOutput}'`];
     const version = match[1];
     return mentions

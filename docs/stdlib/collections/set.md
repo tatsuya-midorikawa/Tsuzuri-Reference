@@ -111,7 +111,7 @@ $"{joined} {total}"
 | --- | --- |
 | `Set.empty` | $O(1)$ |
 | `Set.singleton` | $O(1)$ |
-| `Set.length` | $O(1)$ |
+| `Set.len` | $O(1)$ |
 | `Set.is_empty` | $O(1)$ |
 | `Set.chunk_count` | $O(1)$ |
 | `Set.contains` | $O(\log n)$ |
