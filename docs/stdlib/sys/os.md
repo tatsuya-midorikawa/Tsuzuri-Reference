@@ -21,29 +21,29 @@ record Error { kind: ErrorKind, code: i32 }
 ```tsuzuri run=not%20found%20(os%20error%202)%0Ainvalid%20encoding%0A6%0Ainvalid%20encoding%0Ainvalid%20encoding%0A8%0Aa,b%0Aalready%20exists%20(os%20error%2017)
 def main :: unit -> i32 = \() ->
     let missing = Os.Error { kind: Os.NotFound, code: 2i32 }
-    do! IO.writeln (Os.message missing)
+    do! IO.puts (Os.message missing)
     let local = Os.Error { kind: Os.InvalidEncoding, code: 0i32 }
-    do! IO.writeln (Os.message local)
+    do! IO.puts (Os.message local)
     let encoded = Os.encode "注文"
-    do! IO.writeln (match encoded with
+    do! IO.puts (match encoded with
         | Result.Ok text -> $"{(Utf8String.to_bytes text).length}"
         | Result.Error error -> Os.message error)
     let lone_surrogate = Os.encode "\uD800"
-    do! IO.writeln (match lone_surrogate with
+    do! IO.puts (match lone_surrogate with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     let invalid_utf8 = [255ubyte]
-    do! IO.writeln (match Os.decode invalid_utf8 with
+    do! IO.puts (match Os.decode invalid_utf8 with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     let packed = [8ubyte, 0ubyte, 0ubyte, 0ubyte, 0ubyte, 0ubyte, 0ubyte, 0ubyte]
-    do! IO.writeln $"{Os.decode_i64 0 packed}"
+    do! IO.puts $"{Os.decode_i64 0 packed}"
     let raw_names = [97ubyte, 0ubyte, 98ubyte, 0ubyte]
-    do! IO.writeln (match Os.split_names raw_names with
+    do! IO.puts (match Os.split_names raw_names with
         | Result.Ok items -> String.join "," items
         | Result.Error error -> Os.message error)
     let decoded_status = Os.error_of_status ((3i64 <<< 32) | 17i64)
-    do! IO.writeln (Os.message decoded_status)
+    do! IO.puts (Os.message decoded_status)
     0
 ```
 

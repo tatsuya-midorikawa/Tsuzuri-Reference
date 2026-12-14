@@ -95,7 +95,7 @@ let _active_hook = Context.after_func (ref ctx) (Owned.function (\() ->
     Channel.send tx "cleanup-done"))
 
 Context.cancel (ref ctx)
-let msg = Maybe.default_value "none" (Channel.recv notify)
+let msg = Maybe.or "none" (Channel.recv notify)
 $"stopped_early={stopped_early} ran_on_cancel={msg}"
 ```
 

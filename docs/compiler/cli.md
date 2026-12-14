@@ -166,7 +166,7 @@ namespace = "Acme::Demo"
 namespace Acme::Demo
 
 def main :: unit -> i32 = \() ->
-    do! IO.writeln "Hello, Tsuzuri!"
+    do! IO.puts "Hello, Tsuzuri!"
     0
 
 test "adds numbers" = assert (1 + 2 == 3)
@@ -380,7 +380,7 @@ Tsuzuri の字句解析器はファイル先頭行の `#!` をコメントとし
 ```tsuzuri
 #!/usr/bin/env -S tsuzuri script
 def main :: Array<string> -> i32 = \args ->
-    do! IO.writeln ("hi " + String.join " " args)
+    do! IO.puts ("hi " + String.join " " args)
     0
 ```
 

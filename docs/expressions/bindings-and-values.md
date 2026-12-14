@@ -90,10 +90,10 @@ def parse_endpoint :: Maybe<i64> -> Result<i64, string> -> Result<i64, string> =
     Result.Ok (port + weight)
 
 let ok_val = match parse_endpoint (Maybe.Some 100) (Result.Ok 50) with
-    | Result.Ok n -> to_string n
+    | Result.Ok n -> str n
     | Result.Error e -> e
 let err_val = match parse_endpoint Maybe.None (Result.Ok 50) with
-    | Result.Ok n -> to_string n
+    | Result.Ok n -> str n
     | Result.Error e -> e
 
 $"{ok_val}:{err_val}"
@@ -292,14 +292,14 @@ record CharIndex {
 }
 
 const def build_index :: utf8string -> CharIndex = \text ->
-    let mut codes: Vec<i64> = Vec.with_capacity 8
+    let mut codes: Vec<i64> = Vec.with_cap 8
     let mut offset = 0
-    while offset < Utf8String.length (ref text) do
+    while offset < Utf8String.len (ref text) do
         let (ch, next) = Utf8String.decode_at offset (ref text)
         if Unicode.is_alphabetic ch then
             Vec.push (Utf8Char.to_u32 ch as i64) (ref mut codes)
         offset = next
-    let mut flags: Vec<ubyte> = Vec.with_capacity 128
+    let mut flags: Vec<ubyte> = Vec.with_cap 128
     for code in 0 ..< 128 do
         let ch = Utf8Char.of_u32_unchecked (code as i32u)
         let mut mask: ubyte = 0ubyte

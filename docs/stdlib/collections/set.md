@@ -25,7 +25,7 @@ let nums =
     |> Set.insert 2
     |> Set.insert 1
 
-$"len={Set.length nums} arr={Set.to_array nums} has2={Set.contains 2 nums}"
+$"len={Set.len nums} arr={Set.to_array nums} has2={Set.contains 2 nums}"
 ```
 
 ### 集合演算（`union` / `intersect` / `difference`）
@@ -52,7 +52,7 @@ $"union={Set.to_array combined} inter={Set.to_array inter} diff={Set.to_array di
 ```tsuzuri run=len%3D1%20has1%3Dtrue%20has2%3Dfalse
 let step = Set.insert 1 >> Set.remove 2
 let s = Set.empty() |> Set.insert 2 |> step
-$"len={Set.length s} has1={Set.contains 1 s} has2={Set.contains 2 s}"
+$"len={Set.len s} has1={Set.contains 1 s} has2={Set.contains 2 s}"
 ```
 
 ## 昇順走査

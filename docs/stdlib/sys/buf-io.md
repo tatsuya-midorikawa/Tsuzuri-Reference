@@ -19,13 +19,13 @@
 
 ```tsuzuri run=header=MSG%205%20body=hello%20eof=false
 let sink: Vec<ubyte> = Vec.empty()
-let mut w = BufIo.writer_with_capacity 16 sink
+let mut w = BufIo.writer_cap 16 sink
 let _ = BufIo.write_bytes "MSG 5\r\n"B (ref mut w)
 let _ = BufIo.write_bytes "hello"B (ref mut w)
-let wire = Vec.to_array (Result.get (BufIo.writer_into_inner w))
+let wire = Vec.to_array (Result.get (BufIo.into_winner w))
 
 // 2 バイトずつ細切れに到着するストリームをインメモリで再現
-let mut r = BufIo.reader_with_capacity 4 (BufIo.chunked_cursor 2 wire)
+let mut r = BufIo.reader_cap 4 (BufIo.chunked_cursor 2 wire)
 let mut line_buf: Vec<ubyte> = Vec.empty()
 let _ = BufIo.read_line 64 (ref mut line_buf) (ref mut r)
 let header = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref line_buf)))
@@ -35,7 +35,7 @@ let _ = BufIo.read_exact (ref mut body_buf[0 ..< 5]) (ref mut r)
 let body = Maybe.get (Utf8String.from_bytes body_buf)
 
 Vec.clear_mut (ref mut line_buf)
-let more = BufIo.read_line 64 (ref mut line_buf) (ref mut r) |> Result.default_value true
+let more = BufIo.read_line 64 (ref mut line_buf) (ref mut r) |> Result.or true
 $"header={header} body={body} eof={more}"
 ```
 
@@ -50,12 +50,12 @@ $"header={header} body={body} eof={more}"
 
 ```tsuzuri run=PING%0D%0APONG
 let out: Vec<ubyte> = Vec.empty()
-let mut w = BufIo.writer_with_capacity 16 out
+let mut w = BufIo.writer_cap 16 out
 let ping = "PING\r\n"B
 let pong = "PONG"B
 let _ = ref mut w |> BufIo.write_bytes (ref ping)
 let _ = ref mut w |> BufIo.write_bytes (ref pong)
-let bytes = Vec.to_array (Result.get (BufIo.writer_into_inner w))
+let bytes = Vec.to_array (Result.get (BufIo.into_winner w))
 Maybe.get (Utf8String.from_bytes bytes)
 ```
 
@@ -95,7 +95,7 @@ fn copy_stream src dst =
     let mut running = true
     let mut err: Maybe<BufIo.Error> = Maybe.None
     while running && Maybe.is_none (ref err) do
-        match BufIo.fill_buf src with
+        match BufIo.fill src with
         | Result.Error e -> err = Maybe.Some e
         | Result.Ok 0 -> running = false
         | Result.Ok avail ->
@@ -115,12 +115,12 @@ fn copy_stream src dst =
         | Result.Ok () -> Result.Ok total
         | Result.Error e -> Result.Error e
 
-let mut r = BufIo.reader_with_capacity 4 (BufIo.chunked_cursor 3 "hello world"B)
+let mut r = BufIo.reader_cap 4 (BufIo.chunked_cursor 3 "hello world"B)
 let sink: Vec<ubyte> = Vec.empty()
-let mut w = BufIo.writer_with_capacity 5 sink
-let copied = copy_stream (ref mut r) (ref mut w) |> Result.default_value (-1)
-let cur_ref = BufIo.reader_inner (ref r)
-$"copied={copied} pos={BufIo.cursor_position cur_ref} rem={(BufIo.cursor_remaining cur_ref).length}"
+let mut w = BufIo.writer_cap 5 sink
+let copied = copy_stream (ref mut r) (ref mut w) |> Result.or (-1)
+let cur_ref = BufIo.rinner (ref r)
+$"copied={copied} pos={BufIo.pos cur_ref} rem={(BufIo.rem cur_ref).length}"
 ```
 
 ## `BufReader`：先読み（`fill_buf` と `fill_more`）と上限付きデリミタ走査
@@ -146,26 +146,26 @@ $"copied={copied} pos={BufIo.cursor_position cur_ref} rem={(BufIo.cursor_remaini
 - **`reader_inner`・`reader_inner_mut`・`reader_into_inner`**: `reader_inner_mut` から下位ストリームを直接読み取ると `BufIo.buffered` 内の先読みデータを通過してしまう点、および `reader_into_inner` でアンラップすると未消費バッファ内データが破棄される点に注意してください。
 
 ```tsuzuri run=fill=3,3,4%20limit_err=true%20taken=4%20rest=ef%20crlf=ok
-let mut r = BufIo.reader_with_capacity 6 (BufIo.chunked_cursor 3 "abcdef"B)
-let f1 = BufIo.fill_buf (ref mut r) |> Result.default_value (-1)
+let mut r = BufIo.reader_cap 6 (BufIo.chunked_cursor 3 "abcdef"B)
+let f1 = BufIo.fill (ref mut r) |> Result.or (-1)
 BufIo.consume 1 (ref mut r)
 // 未消費 2 バイト("bc")を先頭へ圧縮し、空き 4 バイトへ次チャンク 3 バイト("def")を追記する
-let added = BufIo.fill_more (ref mut r) |> Result.default_value (-1)
+let added = BufIo.fill_more (ref mut r) |> Result.or (-1)
 BufIo.consume 1 (ref mut r)
 let after_consume = (BufIo.buffered (ref r)).length
 
 // "abcdef\n" に対し上限 4 バイトで '\n' を探すと LimitExceeded となり、後続 "ef\n" が残る
-let mut lim_src = BufIo.reader_with_capacity 4 (BufIo.chunked_cursor 2 "abcdef\n"B)
+let mut lim_src = BufIo.reader_cap 4 (BufIo.chunked_cursor 2 "abcdef\n"B)
 let mut out: Vec<ubyte> = Vec.empty()
 let lim_res = BufIo.read_until 10ubyte 4 (ref mut out) (ref mut lim_src)
 let is_limit = match lim_res with | Result.Error BufIo.LimitExceeded -> true | _ -> false
-let taken = Vec.length (ref out)
+let taken = Vec.len (ref out)
 Vec.clear_mut (ref mut out)
 let _ = BufIo.read_line 16 (ref mut out) (ref mut lim_src)
 let rest = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref out)))
 
 // '\r' と '\n' が 1 バイトずつ別チャンクで到着しても両方除去される
-let mut crlf_r = BufIo.reader_with_capacity 2 (BufIo.chunked_cursor 1 "ok\r\n"B)
+let mut crlf_r = BufIo.reader_cap 2 (BufIo.chunked_cursor 1 "ok\r\n"B)
 Vec.clear_mut (ref mut out)
 let _ = BufIo.read_line 16 (ref mut out) (ref mut crlf_r)
 let crlf = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref out)))
@@ -201,13 +201,13 @@ $"fill={f1},{added},{after_consume} limit_err={is_limit} taken={taken} rest={res
 ```tsuzuri project=bufio_zero_alloc file=ZeroAllocTest.tz
 test "BufReader と BufWriter の定常状態読み書きはヒープ確保 0 回で動作する" =
     let wire_in = "CMD 1\r\nCMD 2\r\n"B
-    let mut r = BufIo.reader_with_capacity 16 (BufIo.chunked_cursor 3 wire_in)
-    let sink: Vec<ubyte> = Vec.with_capacity 32
-    let mut w = BufIo.writer_with_capacity 8 sink
-    let mut scratch: Vec<ubyte> = Vec.with_capacity 16
+    let mut r = BufIo.reader_cap 16 (BufIo.chunked_cursor 3 wire_in)
+    let sink: Vec<ubyte> = Vec.with_cap 32
+    let mut w = BufIo.writer_cap 8 sink
+    let mut scratch: Vec<ubyte> = Vec.with_cap 16
     let start = Alloc.snapshot ()
 
-    while BufIo.read_line 16 (ref mut scratch) (ref mut r) |> Result.default_value false do
+    while BufIo.read_line 16 (ref mut scratch) (ref mut r) |> Result.or false do
         let _ = BufIo.write_bytes (Vec.as_slice (ref scratch)) (ref mut w)
         let _ = BufIo.write_byte 10ubyte (ref mut w)
         Vec.clear_mut (ref mut scratch)
@@ -217,7 +217,7 @@ test "BufReader と BufWriter の定常状態読み書きはヒープ確保 0 �
     Test.is_true (
         used.allocs == 0 && used.reallocs == 0 && used.frees == 0 && used.bytes == 0
         && Result.is_ok (ref flush_res)
-        && Vec.length (BufIo.writer_inner (ref w)) == 12
+        && Vec.len (BufIo.winner (ref w)) == 12
     )
 ```
 

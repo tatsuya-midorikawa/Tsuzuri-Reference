@@ -27,7 +27,7 @@ let fruits =
     |> HashSet.insert "cherry"
     |> HashSet.insert "apple"
 
-$"len={HashSet.length fruits} has_banana={HashSet.contains "banana" fruits}"
+$"len={HashSet.len fruits} has_banana={HashSet.contains "banana" fruits}"
 ```
 
 ### キーを手放さない `contains_ref` と `remove_ref`
@@ -64,9 +64,9 @@ let key = "tea"
 let r1 = HashSet.remove_mut (ref key) (ref mut set)
 let r2 = HashSet.remove_mut (ref key) (ref mut set)
 HashSet.clear_mut (ref mut set)
-let empty_len = HashSet.length (ref set)
+let empty_len = HashSet.len (ref set)
 let _ = HashSet.insert_mut "milk" (ref mut set)
-$"added={a1},{a2} removed={r1},{r2} cleared={empty_len},{HashSet.length (ref set)}"
+$"added={a1},{a2} removed={r1},{r2} cleared={empty_len},{HashSet.len (ref set)}"
 ```
 
 ## 引数の順序
@@ -76,7 +76,7 @@ $"added={a1},{a2} removed={r1},{r2} cleared={empty_len},{HashSet.length (ref set
 ```tsuzuri run=len%3D1%20has1%3Dtrue%20has2%3Dfalse
 let step = HashSet.insert 1 >> HashSet.remove 2
 let set = HashSet.empty() |> HashSet.insert 2 |> step
-$"len={HashSet.length set} has1={HashSet.contains 1 set} has2={HashSet.contains 2 set}"
+$"len={HashSet.len set} has1={HashSet.contains 1 set} has2={HashSet.contains 2 set}"
 ```
 
 ## 反復順序・swap-remove・HashDoS 対策
@@ -108,10 +108,10 @@ $"arr={HashSet.to_array chars} total_len={total_len}"
 
 ```tsuzuri run=2
 let seeded =
-    HashSet.with_capacity_and_seed 16 2028i64u
+    HashSet.with_cap_seed 16 2028i64u
     |> HashSet.insert "alpha"
     |> HashSet.insert "beta"
-HashSet.length seeded
+HashSet.len seeded
 ```
 
 ### 内部スロット表の適応圧縮とキャッシュ効率

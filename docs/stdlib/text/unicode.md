@@ -80,7 +80,7 @@ fn classify_ascii ch =
 
 const def build_table :: own unit -> [i64]
 fn build_table _unit =
-    let mut out: Vec<i64> = Vec.with_capacity 3
+    let mut out: Vec<i64> = Vec.with_cap 3
     out = Vec.push_owned (classify_ascii u8'A') out
     out = Vec.push_owned (classify_ascii u8' ') out
     out = Vec.push_owned (classify_ascii u8'7') out

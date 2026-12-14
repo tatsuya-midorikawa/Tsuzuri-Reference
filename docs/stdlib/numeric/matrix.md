@@ -20,7 +20,7 @@ let edit = Matrix.set 0 1 99 >> Matrix.set 1 2 77
 let m = Matrix.init 2 3 (\row col -> row * 10 + col) |> edit
 let top = ref m |> Matrix.row 0
 let last = ref m |> Matrix.at 1 2
-let found = ref m |> Matrix.get 0 1 |> Maybe.default_value 0
+let found = ref m |> Matrix.get 0 1 |> Maybe.or 0
 $"top={Array.sum top} last={deref last} found={found}"
 ```
 
@@ -40,7 +40,7 @@ let m = Matrix.of_array 2 3 [1, 2, 3, 4, 5, 6]
 let elem = m[1, 1]
 let last = m[^0, ^0]
 let win = ref m[.., 1 ..< 3]
-$"elem={elem} last={last} win={Matrix.to_array (MatrixView.to_matrix win)}"
+$"elem={elem} last={last} win={Matrix.to_array (MatrixView.own win)}"
 ```
 
 ## 公開関数一覧（全 21 関数）

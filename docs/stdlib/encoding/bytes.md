@@ -56,7 +56,7 @@ $"le={le} be={be} signed={signed}"
 `push_*` は、値の `W` バイトをそのバイト順で `Vec<ubyte>` の末尾へ追加し、長さを `W` だけ増加させます。出力の大きさが分からないシリアライザやコンプレッサは、事前にゼロ埋めした配列を用意せずに、`Vec<ubyte>` の未初期化の余剰容量へ直接書けます。書いたバイトは [Vec](../collections/vec.md) の `Vec.as_slice` で `load_*` に渡して読み戻せます。
 
 ```tsuzuri run=length%3D14%20capacity%3D14%20tag%3D1229472850%20size%3D13%20tail%3D11
-let mut out: Vec<ubyte> = Vec.with_capacity 14
+let mut out: Vec<ubyte> = Vec.with_cap 14
 Bytes.push_u32_be 13i32u (ref mut out)
 Bytes.push_u32_be 0x49484452i32u (ref mut out)
 Bytes.push_u16_le 0x0102i16u (ref mut out)
@@ -65,7 +65,7 @@ let bytes = Vec.as_slice (ref out)
 let tag = Bytes.load_u32_be 4 bytes
 let size = Bytes.load_u32_be 0 bytes
 let tail = Bytes.load_u32_le 10 bytes
-$"length={Vec.length (ref out)} capacity={Vec.capacity (ref out)} tag={tag} size={size} tail={tail}"
+$"length={Vec.len (ref out)} capacity={Vec.cap (ref out)} tag={tag} size={size} tail={tail}"
 ```
 
 - 容量が十分な（`length + W <= capacity`）ときは、容量との比較 1 回・非整列のストア 1 回・長さのストア 1 回だけです。`Vec.with_capacity` で最終の大きさを確保しておけば、確保は 0 回です。
@@ -105,13 +105,13 @@ $"slice={s1} vec={s2}"
 ```tsuzuri run=space%3D3%20ending%3D5%20next%3D11%20last%3D12%20crlf%3D5%20tail%3D11%20none%3D-1
 let line: [ubyte] = [71, 69, 84, 32, 47, 13, 10, 72, 111, 115, 116, 13, 10]
 let crlf: [ubyte] = [13, 10]
-let at = \result -> Maybe.default_value (-1) result
-let space = at (Bytes.find_byte 32 (ref line))
+let at = \result -> Maybe.or (-1) result
+let space = at (Bytes.find 32 (ref line))
 let ending = at (Bytes.find_byte2 13 10 line)
-let next = at (Bytes.find_byte_from 6 13 line)
-let last = at (Bytes.rfind_byte 10 line)
-let first = at (Bytes.find_slice (ref crlf) (ref line))
-let tail = at (Bytes.rfind_slice (ref crlf) (ref line))
+let next = at (Bytes.find_from 6 13 line)
+let last = at (Bytes.rfind 10 line)
+let first = at (Bytes.find_sub (ref crlf) (ref line))
+let tail = at (Bytes.rfind_sub (ref crlf) (ref line))
 let none = at (Bytes.find_byte3 0 1 2 line)
 $"space={space} ending={ending} next={next} last={last} crlf={first} tail={tail} none={none}"
 ```
@@ -131,7 +131,7 @@ let mut start = 0
 let mut lines = 0
 let mut longest = 0
 while start <= packet.length do
-    let stop = Bytes.find_byte_from start 10 (ref packet) |> Maybe.default_value packet.length
+    let stop = Bytes.find_from start 10 (ref packet) |> Maybe.or packet.length
     lines = lines + 1
     if stop - start > longest then longest = stop - start
     start = stop + 1
@@ -162,20 +162,20 @@ let s_umax = u8"18446744073709551615"
 let s_hex = u8"deadBEEF"
 let line = u8"x=-42;u=1024;h=fFf!"
 
-let v_min = Bytes.parse_i64_ascii (Utf8String.as_bytes (ref s_min)) |> Maybe.default_value 0
-let v_neg0 = Bytes.parse_i64_ascii (Utf8String.as_bytes (ref s_neg0)) |> Maybe.default_value (-1)
-let ovf = Maybe.is_none (ref (Bytes.parse_i64_ascii (Utf8String.as_bytes (ref s_ovf))))
-let v_umax = Bytes.parse_u64_ascii (Utf8String.as_bytes (ref s_umax)) |> Maybe.default_value 0i64u
-let v_hex = Bytes.parse_u64_hex_ascii (Utf8String.as_bytes (ref s_hex)) |> Maybe.default_value 0i64u
+let v_min = Bytes.parse_i64 (Utf8String.as_bytes (ref s_min)) |> Maybe.or 0
+let v_neg0 = Bytes.parse_i64 (Utf8String.as_bytes (ref s_neg0)) |> Maybe.or (-1)
+let ovf = Maybe.is_none (ref (Bytes.parse_i64 (Utf8String.as_bytes (ref s_ovf))))
+let v_umax = Bytes.parse_u64 (Utf8String.as_bytes (ref s_umax)) |> Maybe.or 0i64u
+let v_hex = Bytes.parse_hex (Utf8String.as_bytes (ref s_hex)) |> Maybe.or 0i64u
 
 let raw_line = Utf8String.as_bytes (ref line)
-let r1 = match Bytes.read_i64_ascii 2 raw_line with
+let r1 = match Bytes.read_i64 2 raw_line with
     | Maybe.Some (v, next) -> $"{v}@{next}"
     | Maybe.None -> "none"
-let r2 = match Bytes.read_u64_ascii 8 raw_line with
+let r2 = match Bytes.read_u64 8 raw_line with
     | Maybe.Some (v, next) -> $"{v}@{next}"
     | Maybe.None -> "none"
-let r3 = match Bytes.read_u64_hex_ascii 15 raw_line with
+let r3 = match Bytes.read_hex 15 raw_line with
     | Maybe.Some (v, next) -> $"{v}@{next}"
     | Maybe.None -> "none"
 $"min={v_min} neg0={v_neg0} umax={v_umax} hex={v_hex} ovf={ovf} stream={r1},{r2},{r3}"
@@ -189,18 +189,18 @@ $"min={v_min} neg0={v_neg0} umax={v_umax} hex={v_hex} ovf={ovf} stream={r1},{r2}
 ```tsuzuri run=digits%3D20%2C20%2C16%20out%3D-9223372036854775808%3A18446744073709551615%3Adeadbeef%3ADEADBEEF%20end%3D59
 let min_i = -9223372036854775808
 let max_u = 18446744073709551615i64u
-let d_i = Bytes.ascii_digits_i64 min_i
-let d_u = Bytes.ascii_digits_u64 max_u
-let d_h = Bytes.ascii_hex_digits_u64 max_u
+let d_i = Bytes.digits_i64 min_i
+let d_u = Bytes.digits_u64 max_u
+let d_h = Bytes.hex_digits max_u
 
 let mut buf = new [ubyte](64, \_ -> 0ubyte)
-let p1 = Bytes.write_i64_ascii 0 min_i (ref mut buf)
+let p1 = Bytes.put_i64 0 min_i (ref mut buf)
 Array.write p1 58ubyte (ref mut buf)
-let p2 = Bytes.write_u64_ascii (p1 + 1) max_u (ref mut buf)
+let p2 = Bytes.put_u64 (p1 + 1) max_u (ref mut buf)
 Array.write p2 58ubyte (ref mut buf)
-let p3 = Bytes.write_u64_hex_lower_ascii (p2 + 1) 3735928559i64u (ref mut buf)
+let p3 = Bytes.put_hex (p2 + 1) 3735928559i64u (ref mut buf)
 Array.write p3 58ubyte (ref mut buf)
-let p4 = Bytes.write_u64_hex_upper_ascii (p3 + 1) 3735928559i64u (ref mut buf)
+let p4 = Bytes.put_hex_up (p3 + 1) 3735928559i64u (ref mut buf)
 
 let text = Maybe.get (Utf8String.from_slice (ref buf[0 ..< p4]))
 $"digits={d_i},{d_u},{d_h} out={text} end={p4}"
@@ -217,13 +217,13 @@ HTTP ヘッダ・RESP フレーム・ファイルパス・設定行などのバ�
 
 ```tsuzuri run=host=example.com%20port=8080%20dir=a/b%20file=c.tz%20hdr=Content-Type|text/plain
 let addr = "example.com:8080"B
-let (host, port) = match Bytes.split_once_byte ':'B (ref addr) with
+let (host, port) = match Bytes.split_byte ':'B (ref addr) with
     | Maybe.Some (h, p) ->
         (Maybe.get (Utf8String.from_slice h), Maybe.get (Utf8String.from_slice p))
     | Maybe.None -> (u8"", u8"")
 
 let path = "a/b/c.tz"B
-let (dir, file) = match Bytes.rsplit_once_byte '/'B (ref path) with
+let (dir, file) = match Bytes.rsplit_byte '/'B (ref path) with
     | Maybe.Some (d, f) ->
         (Maybe.get (Utf8String.from_slice d), Maybe.get (Utf8String.from_slice f))
     | Maybe.None -> (u8"", u8"")
@@ -244,8 +244,8 @@ $"host={host} port={port} dir={dir} file={file} hdr={hdr}"
 
 ```tsuzuri run=true%20true%20path=/api/v1
 let req = "GET /api/v1 HTTP/1.1"B
-let is_get = Bytes.starts_with "GET "B (ref req)
-let is_h1 = Bytes.ends_with "HTTP/1.1"B (ref req)
+let is_get = Bytes.has_pfx "GET "B (ref req)
+let is_h1 = Bytes.has_sfx "HTTP/1.1"B (ref req)
 let path_slice =
     Bytes.strip_prefix "GET "B (ref req)
     |> Maybe.bind (\s -> Bytes.strip_suffix " HTTP/1.1"B s)
@@ -263,15 +263,15 @@ $"{is_get} {is_h1} path={route}"
 ```tsuzuri run=start=[hi%20]%20end=[%20hi]%20both=[keep-alive]%20eq=true,false%20bearer=true
 let padded = " \tkeep-alive\r\n"B
 let sample = " hi "B
-let s1 = Maybe.get (Utf8String.from_slice (Bytes.trim_ascii_start (ref sample)))
-let s2 = Maybe.get (Utf8String.from_slice (Bytes.trim_ascii_end (ref sample)))
-let both = Bytes.trim_ascii (ref padded)
+let s1 = Maybe.get (Utf8String.from_slice (Bytes.trim_start (ref sample)))
+let s2 = Maybe.get (Utf8String.from_slice (Bytes.trim_end (ref sample)))
+let both = Bytes.trim (ref padded)
 let both_str = Maybe.get (Utf8String.from_slice both)
 
-let eq_ok = Bytes.eq_ignore_ascii_case "KEEP-ALIVE"B both
-let eq_sym = Bytes.eq_ignore_ascii_case "@"B "`"B
+let eq_ok = Bytes.eq_fold "KEEP-ALIVE"B both
+let eq_sym = Bytes.eq_fold "@"B "`"B
 let auth = "bEaReR tok_123"B
-let is_bearer = Bytes.starts_with_ignore_ascii_case "Bearer "B (ref auth)
+let is_bearer = Bytes.has_pfx_fold "Bearer "B (ref auth)
 $"start=[{s1}] end=[{s2}] both=[{both_str}] eq={eq_ok},{eq_sym} bearer={is_bearer}"
 ```
 
@@ -358,7 +358,7 @@ fn read_tail bytes =
 ```tsuzuri run=true%20false
 @no_alloc @no_copy @no_trap @terminates
 def has :: ref [ubyte] -> ref [ubyte] -> bool
-fn has needle bytes = Maybe.is_some (ref (Bytes.find_slice needle bytes))
+fn has needle bytes = Maybe.is_some (ref (Bytes.find_sub needle bytes))
 
 let crlf: [ubyte] = [13, 10]
 let good: [ubyte] = [79, 75, 13, 10]
@@ -388,12 +388,12 @@ ASCII 整数変換の 13 関数およびゼロコピー分割・プレフィッ�
 @no_alloc @no_copy @no_trap @terminates
 pure def measure_signed :: ref [ubyte] -> (i64 * i64)
 fn measure_signed bytes =
-    let v = Maybe.default_value 0 (Bytes.parse_i64_ascii bytes)
-    (v, Bytes.ascii_digits_i64 v)
+    let v = Maybe.or 0 (Bytes.parse_i64 bytes)
+    (v, Bytes.digits_i64 v)
 
 @no_alloc @no_copy @terminates
 def format_signed :: own i64 -> ref mut [ubyte..] -> i64
-fn format_signed v target = Bytes.write_i64_ascii 0 v target
+fn format_signed v target = Bytes.put_i64 0 v target
 
 let src = u8"-42"
 let (v, d) = measure_signed (Utf8String.as_bytes (ref src))

@@ -135,7 +135,7 @@ to_int   :: f64 -> i64
 
 ```tsuzuri run=45
 let scores = [10.9, 20.1, 15.8]
-scores |> Array.map (\x -> to_int x) |> Array.sum
+scores |> Array.map (\x -> int x) |> Array.sum
 ```
 
 ## `as` を使わない変換（文字・多倍長整数・文字列・真偽値）
@@ -155,10 +155,10 @@ scores |> Array.map (\x -> to_int x) |> Array.sum
 ```tsuzuri run=65:true:true:42
 let code = Char.to_u16 'A'
 let invalid_surrogate = Maybe.is_none (ref (Utf8Char.of_u32 0xD800i32u))
-let big_ok = Maybe.default_value 0 (BigInt.to_i64 (ref 42I)) == 42
+let big_ok = Maybe.or 0 (BigInt.to_i64 (ref 42I)) == 42
 let parsed: Maybe<i64> = Parse.parse "42"
 
-$"{code as i64}:{invalid_surrogate}:{big_ok}:{Maybe.default_value 0 parsed}"
+$"{code as i64}:{invalid_surrogate}:{big_ok}:{Maybe.or 0 parsed}"
 ```
 
 ## 関連項目

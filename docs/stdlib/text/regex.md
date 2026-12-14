@@ -27,9 +27,9 @@
 let re = Regex.compile "\\d+" |> Result.get
 let text = "order 66 shipped 7"
 let mark = "#"
-let later = ref text |> Regex.find_at (ref re) 8 |> Maybe.default_value (-1, -1)
+let later = ref text |> Regex.find_at (ref re) 8 |> Maybe.or (-1, -1)
 let masked = ref text |> Regex.replace_all (ref re) (ref mark)
-let count = ref text |> (Regex.find_all (ref re) >> Array.length)
+let count = ref text |> (Regex.find_all (ref re) >> Array.len)
 $"{later} {masked} {count}"
 ```
 
@@ -54,8 +54,8 @@ def match_count :: RegexText.RegexText<'s> => ref Regex -> ref 's -> i64
 fn match_count re text = (Regex.find_all_text re text).length
 
 let re = Regex.compile "\\d+" |> Result.get
-let first16 = Regex.find_text (ref re) "a1b22" |> Maybe.default_value (-1, -1)
-let first8 = Regex.find_text (ref re) u8"😀a1b22" |> Maybe.default_value (-1, -1)
+let first16 = Regex.find_text (ref re) "a1b22" |> Maybe.or (-1, -1)
+let first8 = Regex.find_text (ref re) u8"😀a1b22" |> Maybe.or (-1, -1)
 $"{first16} {first8} {match_count (ref re) "a1b22"} {match_count (ref re) u8"😀a1b22"}"
 ```
 
@@ -80,20 +80,20 @@ let raw: [ubyte] = [0xFFubyte, 32ubyte, 120ubyte, 32ubyte, 52ubyte, 50ubyte, 32u
 let kv_bytes = "id: k=108"B
 
 let hit = Regex.is_match_bytes (ref re_digits) (ref raw)
-let first = Regex.find_bytes (ref re_digits) (ref raw) |> Maybe.default_value (-1, -1)
-let at = Regex.find_at_bytes (ref re_word_num) 1 "66 and 77"B |> Maybe.default_value (-1, -1)
+let first = Regex.find_bytes (ref re_digits) (ref raw) |> Maybe.or (-1, -1)
+let at = Regex.find_at_bytes (ref re_word_num) 1 "66 and 77"B |> Maybe.or (-1, -1)
 let all = Regex.find_all_bytes (ref re_digits) "a12 b34"B
-let caps = Regex.captures_bytes (ref re_kv) (ref kv_bytes) |> Maybe.default_value []
+let caps = Regex.captures_bytes (ref re_kv) (ref kv_bytes) |> Maybe.or []
 
-let mut buf: Vec<(i64 * i64)> = Vec.with_capacity 8
+let mut buf: Vec<(i64 * i64)> = Vec.with_cap 8
 Regex.find_all_into (ref re_digits) "10, 20" (ref mut buf)
-let n16 = Vec.length (ref buf)
+let n16 = Vec.len (ref buf)
 Vec.clear_mut (ref mut buf)
 Regex.find_all_utf8_into (ref re_digits) u8"é99" (ref mut buf)
-let n8 = Vec.length (ref buf)
+let n8 = Vec.len (ref buf)
 Vec.clear_mut (ref mut buf)
 Regex.find_all_bytes_into (ref re_digits) (ref raw) (ref mut buf)
-let nb = Vec.length (ref buf)
+let nb = Vec.len (ref buf)
 $"hit={hit} first={first} at={at} all={all} caps={caps} reused={n16},{n8},{nb}"
 ```
 

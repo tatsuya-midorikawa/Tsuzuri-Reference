@@ -62,7 +62,7 @@ let pipeline = Result.bind positive >> Result.bind halve
 
 let a = Ok 12 |> pipeline |> Result.map (\n -> n * 10)
 let b = Ok 7 |> pipeline |> Result.or_else (\() -> Ok 0)
-$"{Result.default_value (-1) a} {Result.default_value (-1) b}"
+$"{Result.or (-1) a} {Result.or (-1) b}"
 ```
 
 ## コンピュテーション式 `Result { ... }`
@@ -86,7 +86,7 @@ let halted: Result<i64, string> = Result {
 }
 
 let msg = match halted with | Ok _ -> "ok" | Error e -> e
-$"{Result.default_value 0 ok_sum} {msg}"
+$"{Result.or 0 ok_sum} {msg}"
 ```
 
 ### `and!` による複数入力の結合
@@ -107,7 +107,7 @@ let both_ok: Result<i64, string> = Result {
 }
 
 let tag = match both_err with | Ok _ -> "ok" | Error e -> e
-$"{tag} {Result.default_value 0 both_ok}"
+$"{tag} {Result.or 0 both_ok}"
 ```
 
 ## 公開関数一覧（全26関数）
@@ -139,7 +139,7 @@ $"{tag} {Result.default_value 0 both_ok}"
 ```tsuzuri run=5%20code-404
 let item: Result<string, i64> = Ok "order"
 let len = Result.map_ref (\s -> s.length) item
-let mapped: Result<i64, string> = Result.map_error (\code -> $"code-{code}") (Error 404)
+let mapped: Result<i64, string> = Result.map_err (\code -> $"code-{code}") (Error 404)
 let err_text = match mapped with | Ok _ -> "ok" | Error e -> e
 $"{Result.get len} {err_text}"
 ```
@@ -184,7 +184,7 @@ def checked_mul :: i32 -> i32 -> Result<i32, Exception> = \x y ->
     | e is OverflowException -> e
 
 match checked_mul 65536 65536 with
-| Ok v -> to_string (v as i64)
+| Ok v -> str (v as i64)
 | Error _ -> "overflow"
 ```
 

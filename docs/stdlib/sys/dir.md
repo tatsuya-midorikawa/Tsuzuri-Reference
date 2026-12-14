@@ -36,33 +36,33 @@ fn format_status result =
 
 def main :: unit -> i32 = \() ->
     let root = "_tsuzuri_ref_dir"
-    let! _ = File.remove $"{root}/a/x.txt"
-    let! _ = File.remove $"{root}/Z.txt"
-    let! _ = File.remove $"{root}/b.txt"
-    let! _ = Dir.remove $"{root}/a"
-    let! _ = Dir.remove $"{root}"
-    let! created = Dir.create $"{root}"
-    do! IO.writeln (format_status created)
-    let! duplicate = Dir.create $"{root}"
-    do! IO.writeln (format_status duplicate)
-    let! _ = Dir.create $"{root}/a"
-    let! _ = File.write_text $"{root}/Z.txt" "z"
-    let! _ = File.write_text $"{root}/a/x.txt" "x"
-    let! _ = File.write_text $"{root}/b.txt" "b"
-    let! listed = Dir.list $"{root}"
-    do! IO.writeln (format_names listed)
+    let! _ = File.rm $"{root}/a/x.txt"
+    let! _ = File.rm $"{root}/Z.txt"
+    let! _ = File.rm $"{root}/b.txt"
+    let! _ = Dir.rm $"{root}/a"
+    let! _ = Dir.rm $"{root}"
+    let! created = Dir.make $"{root}"
+    do! IO.puts (format_status created)
+    let! duplicate = Dir.make $"{root}"
+    do! IO.puts (format_status duplicate)
+    let! _ = Dir.make $"{root}/a"
+    let! _ = File.writes $"{root}/Z.txt" "z"
+    let! _ = File.writes $"{root}/a/x.txt" "x"
+    let! _ = File.writes $"{root}/b.txt" "b"
+    let! listed = Dir.ls $"{root}"
+    do! IO.puts (format_names listed)
     let! walked = Dir.walk $"{root}"
-    do! IO.writeln (format_names walked)
-    let! non_empty = Dir.remove $"{root}"
-    do! IO.writeln (format_status non_empty)
-    let! missing_parent = Dir.create "_tsuzuri_ref_dir_missing_parent/child"
-    do! IO.writeln (format_status missing_parent)
-    let! _ = File.remove $"{root}/a/x.txt"
-    let! _ = File.remove $"{root}/Z.txt"
-    let! _ = File.remove $"{root}/b.txt"
-    let! _ = Dir.remove $"{root}/a"
-    let! removed = Dir.remove $"{root}"
-    do! IO.writeln (format_status removed)
+    do! IO.puts (format_names walked)
+    let! non_empty = Dir.rm $"{root}"
+    do! IO.puts (format_status non_empty)
+    let! missing_parent = Dir.make "_tsuzuri_ref_dir_missing_parent/child"
+    do! IO.puts (format_status missing_parent)
+    let! _ = File.rm $"{root}/a/x.txt"
+    let! _ = File.rm $"{root}/Z.txt"
+    let! _ = File.rm $"{root}/b.txt"
+    let! _ = Dir.rm $"{root}/a"
+    let! removed = Dir.rm $"{root}"
+    do! IO.puts (format_status removed)
     0
 ```
 

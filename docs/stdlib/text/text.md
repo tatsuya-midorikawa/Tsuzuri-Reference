@@ -39,11 +39,11 @@ $"{a} {b} {c} {d} {e}"
 [標準ライブラリの設計規約](../conventions.md)に従い、`Text` の全メソッドでも操作対象のテキスト `'s`（または配列 `['s]`）が最後の引数です。検索パターン・区切り・開始位置・個数は対象テキストの前に置かれます。
 
 ```tsuzuri run=word%3Dsuz%20loud%3DSUZ%20at%3D2
-let middle = Text.sub 1 3 >> Maybe.default_value u8""
+let middle = Text.sub 1 3 >> Maybe.or u8""
 let word = u8"Tsuzuri" |> middle
 let loud = word |> Text.to_ascii_upper
 let z = u8"z"
-let at = word |> Text.find z |> Maybe.default_value (-1)
+let at = word |> Text.find z |> Maybe.or (-1)
 $"word={word} loud={loud} at={at}"
 ```
 

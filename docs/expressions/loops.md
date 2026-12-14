@@ -101,7 +101,7 @@ def partial_sum :: unit -> (i64 * i64) = \() ->
         sum = sum + x
         if x == 3 then
             break
-    let next_val = Maybe.default_value (-1) (Iterator.next (ref mut it))
+    let next_val = Maybe.or (-1) (Iterator.next (ref mut it))
     (sum, next_val)
 
 let (sum, next_val) = partial_sum ()

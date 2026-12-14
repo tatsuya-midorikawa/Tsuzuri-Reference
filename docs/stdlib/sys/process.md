@@ -26,25 +26,25 @@ flowchart LR
 ```tsuzuri run=code=0%20signal=0%0Aa%20b%20$HOME%0Anot-found%0Ainvalid%20input%0Ainvalid%20input
 def main :: unit -> i32 = \() ->
     let! echoed = Process.run "/bin/echo" ["a b", "$HOME"] []
-    do! IO.write (match echoed with
+    do! IO.print (match echoed with
         | Result.Ok out ->
             match Os.decode out.stdout with
             | Result.Ok text -> $"code={out.code} signal={out.signal}\n{text}"
             | Result.Error error -> Os.message error
         | Result.Error error -> Os.message error)
     let! missing = Process.run "definitely-missing-tsuzuri-binary" [] []
-    do! IO.writeln (match missing with
+    do! IO.puts (match missing with
         | Result.Ok _ -> "unexpected"
         | Result.Error error ->
             match error.kind with
             | Os.NotFound -> "not-found"
             | _ -> Os.message error)
     let! empty_prog = Process.run "" [] []
-    do! IO.writeln (match empty_prog with
+    do! IO.puts (match empty_prog with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     let! nul_arg = Process.run "/bin/echo" ["bad\u0000arg"] []
-    do! IO.writeln (match nul_arg with
+    do! IO.puts (match nul_arg with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     0

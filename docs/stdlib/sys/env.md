@@ -20,24 +20,24 @@
 ```tsuzuri run=0%0Anone%0Ainvalid%20input%0Ainvalid%20input%0Atrue
 def main :: unit -> i32 = \() ->
     let! arguments = Env.args ()
-    do! IO.writeln (match arguments with
+    do! IO.puts (match arguments with
         | Result.Ok items -> $"{items.length}"
         | Result.Error error -> Os.message error)
     let! unset = Env.var "TSUZURI_REF_UNSET_EXAMPLE_VAR"
-    do! IO.writeln (match unset with
+    do! IO.puts (match unset with
         | Result.Ok (Maybe.Some _) -> "some"
         | Result.Ok Maybe.None -> "none"
         | Result.Error error -> Os.message error)
     let! invalid_eq = Env.var "KEY=VALUE"
-    do! IO.writeln (match invalid_eq with
+    do! IO.puts (match invalid_eq with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
     let! invalid_empty = Env.var ""
-    do! IO.writeln (match invalid_empty with
+    do! IO.puts (match invalid_empty with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
-    let! cwd = Env.current_dir ()
-    do! IO.writeln (match cwd with
+    let! cwd = Env.cwd ()
+    do! IO.puts (match cwd with
         | Result.Ok dir -> $"{dir.length > 0}"
         | Result.Error error -> Os.message error)
     0
@@ -75,12 +75,12 @@ POSIX 環境では親プロセスが分割した `argv` 配列をそのまま受
 
 ```tsuzuri run=true%0Atrue
 def main :: unit -> i32 = \() ->
-    let! version = Env.os_version ()
-    do! IO.writeln (match version with
+    let! version = Env.os ()
+    do! IO.puts (match version with
         | Result.Ok text -> $"{text.length > 0}"
         | Result.Error error -> Os.message error)
-    let! executable = Env.executable_path ()
-    do! IO.writeln (match executable with
+    let! executable = Env.exe ()
+    do! IO.puts (match executable with
         | Result.Ok path -> $"{path.length > 0}"
         | Result.Error error -> Os.message error)
     0

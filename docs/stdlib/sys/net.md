@@ -26,14 +26,14 @@ fn show_addr input =
     | Maybe.None -> "none"
 
 def main :: unit -> i32 = \() ->
-    do! IO.writeln (show_addr "127.0.0.1:8080")
-    do! IO.writeln (show_addr "[2001:DB8:0:0:0:0:0:1]:443")
+    do! IO.puts (show_addr "127.0.0.1:8080")
+    do! IO.puts (show_addr "[2001:DB8:0:0:0:0:0:1]:443")
     let mapped = Maybe.get (Net.parse_ip 53 "::ffff:192.0.2.1")
-    do! IO.writeln (Net.address_text mapped)
-    do! IO.writeln (show_addr "127.1:80")
-    do! IO.writeln (show_addr "010.0.0.1:80")
-    do! IO.writeln (show_addr "[fe80::1%en0]:80")
-    do! IO.writeln $"{Net.is_ipv6 mapped} {Net.port mapped}"
+    do! IO.puts (Net.address_text mapped)
+    do! IO.puts (show_addr "127.1:80")
+    do! IO.puts (show_addr "010.0.0.1:80")
+    do! IO.puts (show_addr "[fe80::1%en0]:80")
+    do! IO.puts $"{Net.is_ipv6 mapped} {Net.port mapped}"
     0
 ```
 
@@ -68,7 +68,7 @@ def main :: unit -> i32 = \() ->
     let! result = Net.with_listener loopback (\listener ->
         Net.with_connection (Net.local_addr listener) (Maybe.Some 1000) (\client ->
             Net.with_accepted listener (Maybe.Some 1000) (\server -> exchange client server)))
-    do! IO.writeln (match result with
+    do! IO.puts (match result with
         | Result.Ok (Result.Ok (Result.Ok line)) -> line
         | _ -> "failed")
     0
@@ -108,12 +108,12 @@ let! served = Net.with_listener_with opts addr (\listener ->
         let! accepted = Net.accept listener (Maybe.Some 1000)
         let server = Result.get accepted
         let mut buf = Array.init 64 (\_ -> 0ubyte)
-        let n = Result.default_value 0 (Net.read_into server (ref mut buf[0..]) (Maybe.Some 1000))
+        let n = Result.or 0 (Net.read_into server (ref mut buf[0..]) (Maybe.Some 1000))
         let _ = Net.write_slice server (ref buf[0 ..< n]) (Maybe.Some 1000)
         let! _ = Net.close server
         return n
     }))
-do! IO.writeln $"{Result.is_ok (ref served)}"
+do! IO.puts $"{Result.is_ok (ref served)}"
 ```
 
 `Net.send_file` で、開いているファイルの一部の範囲を接続へ送信する例です。
@@ -129,10 +129,10 @@ let! served = Net.with_listener addr (\listener ->
         // HTTP の `Range: bytes=100-499` に相当する 400 バイトを、ユーザー空間へコピーせずに送信する
         let sent = Net.send_file server file 100 400 (Maybe.Some 1000)
         let! _ = Net.close server
-        return Result.default_value 0 sent
+        return Result.or 0 sent
     }))
 let! _ = File.close file
-do! IO.writeln $"{Result.is_ok (ref served)}"
+do! IO.puts $"{Result.is_ok (ref served)}"
 ```
 
 ## Context 連動キャンセル・デッドライン（`*_ctx`）
@@ -157,7 +157,7 @@ let outcome = {
 }
 match outcome with
 | Result.Ok (stream, _) -> do! IO.map (\_ -> ()) (Net.close stream)
-| Result.Error err -> do! IO.writeln (Os.message err)
+| Result.Error err -> do! IO.puts (Os.message err)
 ```
 
 ## Unix ドメインストリームソケット（`AF_UNIX`）
@@ -175,10 +175,10 @@ let! outcome = Net.with_unix_listener "service.sock" (\listener ->
             let _ = Net.write_slice_unix client (ref msg) (Maybe.Some 1000)
             let! _ = Net.shutdown_unix client Net.Write
             let mut buf = Array.init 32 (\_ -> 0ubyte)
-            let n = Result.default_value 0 (Net.read_into_unix server (ref mut buf[0..]) (Maybe.Some 1000))
+            let n = Result.or 0 (Net.read_into_unix server (ref mut buf[0..]) (Maybe.Some 1000))
             return n
         })))
-do! IO.writeln $"{Result.is_ok (ref outcome)}"
+do! IO.puts $"{Result.is_ok (ref outcome)}"
 ```
 
 ## UDP 通信
@@ -194,11 +194,11 @@ def main :: unit -> i32 = \() ->
             let! got = Net.recv_from receiver 64 (Maybe.Some 1000)
             return match got with
                 | Result.Ok (bytes, from) ->
-                    let text = Result.default_value "?" (Os.decode bytes)
+                    let text = Result.or "?" (Os.decode bytes)
                     $"{text} {from == Net.udp_local_addr sender}"
                 | Result.Error error -> Os.message error
         }))
-    do! IO.writeln (match outcome with
+    do! IO.puts (match outcome with
         | Result.Ok (Result.Ok line) -> line
         | _ -> "failed")
     0
@@ -238,17 +238,17 @@ def main :: unit -> i32 = \() ->
     let loopback = Maybe.get (Net.parse_ip 0 "127.0.0.1")
     let! bound = Net.bind loopback
     match bound with
-    | Result.Error _ -> do! IO.writeln "bind-failed"
+    | Result.Error _ -> do! IO.puts "bind-failed"
     | Result.Ok listener ->
         let! quiet = Net.accept listener (Maybe.Some 30)
         let! _ = Net.close_listener listener
         let! closed_again = Net.close_listener listener
         let! zero_timeout = Net.accept listener (Maybe.Some 0)
-        do! IO.writeln (match quiet with
+        do! IO.puts (match quiet with
             | Result.Error err -> $"{Net.error_kind err}"
             | Result.Ok _ -> "unexpected")
-        do! IO.writeln (show_os_kind closed_again)
-        do! IO.writeln (show_os_kind zero_timeout)
+        do! IO.puts (show_os_kind closed_again)
+        do! IO.puts (show_os_kind zero_timeout)
     0
 ```
 
@@ -275,10 +275,10 @@ def main :: unit -> i32 = \() ->
     let! v6 = Net.resolve "::1" 80
     let! shorthand = Net.resolve "127.1" 80
     let! fullwidth = Net.resolve "１２７．０．０．１" 80
-    do! IO.writeln (show_resolved v4)
-    do! IO.writeln (show_resolved v6)
-    do! IO.writeln (show_resolved shorthand)
-    do! IO.writeln (show_resolved fullwidth)
+    do! IO.puts (show_resolved v4)
+    do! IO.puts (show_resolved v6)
+    do! IO.puts (show_resolved shorthand)
+    do! IO.puts (show_resolved fullwidth)
     0
 ```
 
@@ -321,7 +321,7 @@ def main :: unit -> i32 = \() ->
         match Channel.recv done with
         | Maybe.Some true -> ok_count = ok_count + 1
         | _ -> ()
-    do! IO.writeln $"echoes: {ok_count}"
+    do! IO.puts $"echoes: {ok_count}"
     0
 ```
 

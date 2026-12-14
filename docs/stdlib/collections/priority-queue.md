@@ -25,26 +25,26 @@
 ```tsuzuri run=peek%3Dlow%3A10%20first%3Dlow%20mut_order%3D%5B10%2C%2020%2C%2030%5D
 let q0 =
     PriorityQueue.empty()
-    |> PriorityQueue.enqueue "high" 30
-    |> PriorityQueue.enqueue "low" 10
-    |> PriorityQueue.enqueue "mid" 20
+    |> PriorityQueue.push "high" 30
+    |> PriorityQueue.push "low" 10
+    |> PriorityQueue.push "mid" 20
 
 let peek_text = match PriorityQueue.peek q0 with
     | Maybe.Some (el, pr) -> $"{el}:{deref pr}"
     | Maybe.None -> "empty"
 
-let first = match PriorityQueue.dequeue q0 with
+let first = match PriorityQueue.pop q0 with
     | (_rest, Maybe.Some (el, _pr)) -> el
     | (_, Maybe.None) -> ""
 
-let mut q_mut: PriorityQueue<i64, i64> = PriorityQueue.with_capacity 4
-PriorityQueue.enqueue_mut 1 30 (ref mut q_mut)
-PriorityQueue.enqueue_mut 2 10 (ref mut q_mut)
-PriorityQueue.enqueue_mut 3 20 (ref mut q_mut)
+let mut q_mut: PriorityQueue<i64, i64> = PriorityQueue.with_cap 4
+PriorityQueue.push_mut 1 30 (ref mut q_mut)
+PriorityQueue.push_mut 2 10 (ref mut q_mut)
+PriorityQueue.push_mut 3 20 (ref mut q_mut)
 
 let mut drained: Vec<i64> = Vec.empty()
 while !(PriorityQueue.is_empty (ref q_mut)) do
-    match PriorityQueue.dequeue_mut (ref mut q_mut) with
+    match PriorityQueue.pop_mut (ref mut q_mut) with
     | Maybe.Some (_el, pr) -> Vec.push_mut pr (ref mut drained)
     | Maybe.None -> ()
 
@@ -65,7 +65,7 @@ for (_el, pr) in PriorityQueue.iter q do
 
 let pairs = [(1, 40), (2, 10), (3, 25)]
 let q_seq = PriorityQueue.of_seq (Array.to_seq (ref pairs))
-let min_seq = match PriorityQueue.dequeue q_seq with
+let min_seq = match PriorityQueue.pop q_seq with
     | (_, Maybe.Some (_, pr)) -> pr
     | (_, Maybe.None) -> -1
 
@@ -84,12 +84,12 @@ $"sum={sum} min_seq={min_seq}"
 | 容量確保 | `PriorityQueue.ensure_capacity capacity queue` | `queue.EnsureCapacity(capacity)` |
 
 ```tsuzuri run=len%3D2%20top%3D1
-let add_pair = PriorityQueue.enqueue "b" 2 >> PriorityQueue.enqueue "a" 1
+let add_pair = PriorityQueue.push "b" 2 >> PriorityQueue.push "a" 1
 let queue = PriorityQueue.empty() |> add_pair
 let top = match PriorityQueue.peek queue with
     | Maybe.Some (_, pr) -> deref pr
     | Maybe.None -> -1
-$"len={PriorityQueue.length queue} top={top}"
+$"len={PriorityQueue.len queue} top={top}"
 ```
 
 ## 単一 `sift_down` の複合操作と容量再利用
@@ -105,18 +105,18 @@ $"len={PriorityQueue.length queue} top={top}"
 
 ```tsuzuri run=top3%3D%5B70%2C%2080%2C%2090%5D%20cap%3D3
 let samples = [40, 90, 10, 70, 30, 80, 20, 60]
-let mut top3: PriorityQueue<i64, i64> = PriorityQueue.with_capacity 3
+let mut top3: PriorityQueue<i64, i64> = PriorityQueue.with_cap 3
 for value in samples do
-    if PriorityQueue.length (ref top3) < 3 then
-        PriorityQueue.enqueue_mut value value (ref mut top3)
+    if PriorityQueue.len (ref top3) < 3 then
+        PriorityQueue.push_mut value value (ref mut top3)
     else
-        let _discarded = PriorityQueue.enqueue_dequeue_mut value value (ref mut top3)
+        let _discarded = PriorityQueue.push_pop_mut value value (ref mut top3)
         ()
 
-let cap = PriorityQueue.capacity (ref top3)
+let cap = PriorityQueue.cap (ref top3)
 let mut out: Vec<i64> = Vec.empty()
 while !(PriorityQueue.is_empty (ref top3)) do
-    match PriorityQueue.dequeue_mut (ref mut top3) with
+    match PriorityQueue.pop_mut (ref mut top3) with
     | Maybe.Some (v, _) -> Vec.push_mut v (ref mut out)
     | Maybe.None -> ()
 
@@ -131,22 +131,22 @@ $"top3={Vec.to_array out} cap={cap}"
 
 ```tsuzuri run=cleared_cap%3Dtrue%20trimmed%3D2%20nan_first%3Dtrue
 let q1 =
-    PriorityQueue.with_capacity 16
-    |> PriorityQueue.enqueue 1 20
-    |> PriorityQueue.enqueue 2 10
+    PriorityQueue.with_cap 16
+    |> PriorityQueue.push 1 20
+    |> PriorityQueue.push 2 10
     |> PriorityQueue.clear
-let cleared_cap = PriorityQueue.capacity q1 >= 16
+let cleared_cap = PriorityQueue.cap q1 >= 16
 
 let q2 =
-    PriorityQueue.with_capacity 32
-    |> PriorityQueue.enqueue 1 2
-    |> PriorityQueue.enqueue 2 1
-    |> PriorityQueue.trim_excess
-let trimmed = PriorityQueue.capacity q2
+    PriorityQueue.with_cap 32
+    |> PriorityQueue.push 1 2
+    |> PriorityQueue.push 2 1
+    |> PriorityQueue.shrink
+let trimmed = PriorityQueue.cap q2
 
 let nan = 0.0 / 0.0
 let qf = PriorityQueue.of_array [(1, -1.0 / 0.0), (2, nan), (3, 1.0)]
-let nan_first = match PriorityQueue.dequeue qf with
+let nan_first = match PriorityQueue.pop qf with
     | (_, Maybe.Some (_, pr)) -> pr != pr
     | (_, Maybe.None) -> false
 

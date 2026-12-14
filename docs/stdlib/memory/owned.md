@@ -48,7 +48,7 @@ $"first={first} second={second}"
 ```tsuzuri run=24
 let label = String.repeat 3 (ref "abcdefgh")
 let make_thunk = Owned.function (\() -> {
-    let len = String.length (ref label);
+    let len = String.len (ref label);
     \() -> len
 })
 let thunk = Owned.call (ref make_thunk) ()
@@ -66,13 +66,13 @@ thunk ()
 record Guard { id: i64 }
 
 instance Drop<Guard> {
-    fn drop g = do! IO.writeln $"closing {g.id}"
+    fn drop g = do! IO.puts $"closing {g.id}"
 }
 
 def main :: unit -> i32 = \() ->
     let g = Guard { id: 3 }
     Owned.drop g
-    do! IO.writeln "after drop"
+    do! IO.puts "after drop"
     0
 ```
 

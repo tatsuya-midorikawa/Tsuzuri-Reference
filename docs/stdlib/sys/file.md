@@ -30,17 +30,17 @@ fn show_text result =
 
 def main :: unit -> i32 = \() ->
     let path = "_tsuzuri_ref_file_note.txt"
-    let! _ = File.remove $"{path}"
-    let! _ = File.write_text $"{path}" "hello\n"
-    let! first = File.read_text $"{path}"
-    do! IO.write (show_text first)
-    let! _ = File.append_text $"{path}" "world"
-    let! both = File.read_text $"{path}"
-    do! IO.writeln (show_text both)
-    let! removed = File.remove $"{path}"
-    do! IO.writeln (if Result.is_ok (ref removed) then "removed" else "failed")
-    let! missing = File.read_text $"{path}"
-    do! IO.writeln (show_text missing)
+    let! _ = File.rm $"{path}"
+    let! _ = File.writes $"{path}" "hello\n"
+    let! first = File.reads $"{path}"
+    do! IO.print (show_text first)
+    let! _ = File.append $"{path}" "world"
+    let! both = File.reads $"{path}"
+    do! IO.puts (show_text both)
+    let! removed = File.rm $"{path}"
+    do! IO.puts (if Result.is_ok (ref removed) then "removed" else "failed")
+    let! missing = File.reads $"{path}"
+    do! IO.puts (show_text missing)
     0
 ```
 
@@ -66,23 +66,23 @@ record Metadata { kind: EntryKind, size: i64, modified_ns: i64 }
 ```tsuzuri run=true%202%0Ainvalid%20encoding%0A1%0Afile%201%0Aremoved
 def main :: unit -> i32 = \() ->
     let path = "_tsuzuri_ref_file_bin.bin"
-    let! _ = File.remove $"{path}"
-    let! _ = File.write_bytes $"{path}" [239ubyte, 187ubyte, 191ubyte, 65ubyte]
-    let! text = File.read_text $"{path}"
-    do! IO.writeln (match text with
+    let! _ = File.rm $"{path}"
+    let! _ = File.write_all $"{path}" [239ubyte, 187ubyte, 191ubyte, 65ubyte]
+    let! text = File.reads $"{path}"
+    do! IO.puts (match text with
         | Result.Ok value -> $"{value[0] == 65279i16u} {value.length}"
         | Result.Error error -> Os.message error)
-    let! _ = File.write_bytes $"{path}" [255ubyte]
-    let! bad = File.read_text $"{path}"
-    do! IO.writeln (match bad with
+    let! _ = File.write_all $"{path}" [255ubyte]
+    let! bad = File.reads $"{path}"
+    do! IO.puts (match bad with
         | Result.Ok _ -> "unexpected"
         | Result.Error error -> Os.message error)
-    let! raw = File.read_bytes $"{path}"
-    do! IO.writeln (match raw with
+    let! raw = File.read_all $"{path}"
+    do! IO.puts (match raw with
         | Result.Ok data -> $"{data.length}"
         | Result.Error error -> Os.message error)
-    let! meta = File.metadata $"{path}"
-    do! IO.writeln (match meta with
+    let! meta = File.stat $"{path}"
+    do! IO.puts (match meta with
         | Result.Ok info ->
             match info.kind with
             | File.Regular -> $"file {info.size}"
@@ -90,8 +90,8 @@ def main :: unit -> i32 = \() ->
             | File.Symlink -> "link"
             | File.Other -> "other"
         | Result.Error error -> Os.message error)
-    let! removed = File.remove $"{path}"
-    do! IO.writeln (if Result.is_ok (ref removed) then "removed" else "failed")
+    let! removed = File.rm $"{path}"
+    do! IO.puts (if Result.is_ok (ref removed) then "removed" else "failed")
     0
 ```
 
@@ -129,26 +129,26 @@ sequenceDiagram
 ```tsuzuri run=wrote%0Ahi%0Aalready-exists%0Aremoved
 def main :: unit -> i32 = \() ->
     let path = "_tsuzuri_ref_file_stream.txt"
-    let! _ = File.remove $"{path}"
+    let! _ = File.rm $"{path}"
     let! outcome = File.with_open $"{path}" File.Write (\handle ->
         File.write handle [104ubyte, 105ubyte])
-    do! IO.writeln (match outcome with
+    do! IO.puts (match outcome with
         | Result.Ok (Result.Ok _) -> "wrote"
         | Result.Ok (Result.Error error) -> Os.message error
         | Result.Error error -> Os.message error)
-    let! content = File.read_text $"{path}"
-    do! IO.writeln (Result.default_value "?" content)
+    let! content = File.reads $"{path}"
+    do! IO.puts (Result.or "?" content)
     let! exclusive = File.open $"{path}" File.CreateNew
     match exclusive with
     | Result.Ok handle ->
         let! _ = File.close handle
-        do! IO.writeln "unexpected"
+        do! IO.puts "unexpected"
     | Result.Error error ->
-        do! IO.writeln (match error.kind with
+        do! IO.puts (match error.kind with
             | Os.AlreadyExists -> "already-exists"
             | _ -> Os.message error)
-    let! removed = File.remove $"{path}"
-    do! IO.writeln (if Result.is_ok (ref removed) then "removed" else "failed")
+    let! removed = File.rm $"{path}"
+    do! IO.puts (if Result.is_ok (ref removed) then "removed" else "failed")
     0
 ```
 
@@ -183,7 +183,7 @@ fn is_invalid error =
 
 def main :: unit -> i32 = \() ->
     let path = "_tsuzuri_ref_file_buf.bin"
-    let! _ = File.remove $"{path}"
+    let! _ = File.rm $"{path}"
     let payload = [97ubyte, 98ubyte, 99ubyte, 100ubyte, 101ubyte, 102ubyte]
     let! _ = File.with_open $"{path}" File.Write (\handle ->
         IO.pure (File.write_slice handle (ref payload)))
@@ -203,12 +203,12 @@ def main :: unit -> i32 = \() ->
             let empty_err = match File.read_into handle (ref mut buf[0 ..< 0]) with
                 | Result.Error e -> is_invalid e
                 | Result.Ok _ -> false;
-            let text = Result.default_value "?" (Os.decode acc);
+            let text = Result.or "?" (Os.decode acc);
             $"total={total} eof={eof} empty_err={empty_err} text={text}"
         }) (IO.pure ()))
-    do! IO.writeln (Result.default_value "failed" read_result)
-    let! removed = File.remove $"{path}"
-    do! IO.writeln (if Result.is_ok (ref removed) then "removed" else "failed")
+    do! IO.puts (Result.or "failed" read_result)
+    let! removed = File.rm $"{path}"
+    do! IO.puts (if Result.is_ok (ref removed) then "removed" else "failed")
     0
 ```
 
@@ -242,7 +242,7 @@ def main :: unit -> i32 = \() ->
     let stdin_write_err = match File.write_slice (File.stdin ()) (ref [65ubyte]) with
         | Result.Error e -> is_invalid e
         | Result.Ok _ -> false
-    do! IO.writeln $"close_guard={close_guard} stdin_write_err={stdin_write_err}"
+    do! IO.puts $"close_guard={close_guard} stdin_write_err={stdin_write_err}"
     0
 ```
 

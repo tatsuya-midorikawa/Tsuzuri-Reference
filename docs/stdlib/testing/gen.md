@@ -70,7 +70,7 @@ test "bind で生成した組は常に low <= high を満たす" =
 
 test "Display を持たない Maybe 型を Gen.check で検査する" =
     Gen.check show_maybe 50 (Gen.maybe (Gen.range 1 20)) (\item ->
-        Maybe.default_value 0 item >= 0)
+        Maybe.or 0 item >= 0)
 
 test "ゼロを除いた平方の正値性を for_all_where で検査する" =
     Gen.for_all_where (Gen.range (-30) 30) (\n ->

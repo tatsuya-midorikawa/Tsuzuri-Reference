@@ -29,7 +29,7 @@ $"{Job.wait left} {Job.wait right}"
 ```tsuzuri run=done
 let ch: Channel<string> = Channel.make 1
 let tx = Channel.share ch
-let job = Job.spawn (Owned.function (\() -> Maybe.default_value "" (Channel.recv ch)))
+let job = Job.spawn (Owned.function (\() -> Maybe.or "" (Channel.recv ch)))
 match Job.try_wait job with
 | Result.Ok v -> v
 | Result.Error pending ->
@@ -48,7 +48,7 @@ let timeout = Timer.channel timer
 select
 | recv item from rx ->
     let _stopped = Timer.stop timer
-    Maybe.default_value "" item
+    Maybe.or "" item
 | recv _ from timeout -> "timeout"
 ```
 

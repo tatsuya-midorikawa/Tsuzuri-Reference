@@ -27,7 +27,7 @@ record DNode {
 
 def build_and_walk :: unit -> string
 fn build_and_walk _ =
-    let mut list: Arena<DNode> = Arena.with_capacity 4
+    let mut list: Arena<DNode> = Arena.with_cap 4
     let h1 = Arena.insert (DNode { value: 10, prev: Maybe.None, next: Maybe.None }) list
     let h2 = Arena.insert (DNode { value: 20, prev: Maybe.Some h1, next: Maybe.None }) list
     let h3 = Arena.insert (DNode { value: 30, prev: Maybe.None, next: Maybe.None }) list
@@ -35,8 +35,8 @@ fn build_and_walk _ =
     let (n2, n3) = ref mut list[h2, h3]
     n2.next = Maybe.Some h3
     n3.prev = Maybe.Some h2
-    let forward = Maybe.default_value 0 (list?[list?[list?[h1]?.next]?.next]?.value)
-    let backward = Maybe.default_value 0 (list?[list?[list?[h3]?.prev]?.prev]?.value)
+    let forward = Maybe.or 0 (list?[list?[list?[h1]?.next]?.next]?.value)
+    let backward = Maybe.or 0 (list?[list?[list?[h3]?.prev]?.prev]?.value)
     let mut sum = 0
     for (_h, node) in Arena.iter list do
         sum = sum + node.value
@@ -58,7 +58,7 @@ record RingNode {
     next: Arena.Handle<RingNode>,
 }
 
-let mut ring: Arena<RingNode> = Arena.with_capacity 3
+let mut ring: Arena<RingNode> = Arena.with_cap 3
 let (h1, _h2, _h3) = Arena.cyclic ring {
     let a = RingNode { value: 10, prev: c, next: b }
     let b = RingNode { value: 20, prev: a, next: c }
@@ -81,7 +81,7 @@ record RingNode {
     next: Arena.Handle<RingNode>,
 }
 
-let mut ring: Arena<RingNode> = Arena.with_capacity 3
+let mut ring: Arena<RingNode> = Arena.with_cap 3
 let (h1, h2, _h3) = Arena.cyclic ring {
     let a = RingNode { value: 10, prev: c, next: b }
     let b = RingNode { value: 20, prev: a, next: c }
@@ -110,7 +110,7 @@ match init |> Arena.insert_owned 40 with
     let updated = arena |> bump_twice
     let val = updated[h]
     let present = updated |> Arena.contains h
-    $"count={Arena.length updated} val={val} present={present}"
+    $"count={Arena.len updated} val={val} present={present}"
 ```
 
 なお、`Arena.update_owned h f >> Arena.at h` のように一時生成された `Arena` から内部参照 `ref 'a` を返す関数を直接合成すると、一時値の寿命を超える参照返却となるため `E1013` で検出されます。参照を取り出す際は、更新後の `Arena` を一度ローカル束縛に置いてから借用します。
@@ -150,7 +150,7 @@ for v in 0i64 ..= 4 do
 let _ = Arena.remove hs[1] arena
 let mut out = ""
 for (_h, item) in Arena.iter arena do
-    out = out + to_string (deref item)
+    out = out + str (deref item)
 out
 ```
 
@@ -168,7 +168,7 @@ let tx = Channel.share ch
 tzroutine {
     Channel.send tx a[h]
 }
-Maybe.default_value 0 (Channel.recv ch)
+Maybe.or 0 (Channel.recv ch)
 ```
 
 ## API リファレンス

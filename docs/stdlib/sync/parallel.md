@@ -24,7 +24,7 @@
 let squares = Parallel.init 10 (\i -> i * i)
 let doubled = Parallel.map (\x -> x * 2) (ref squares)
 let words = ["parallel", "chunk", "simd"]
-let lengths = Parallel.map_ref String.length (ref words)
+let lengths = Parallel.map_ref String.len (ref words)
 $"doubled_sum={Parallel.sum (ref doubled)} lengths_sum={Array.sum (ref lengths)}"
 ```
 

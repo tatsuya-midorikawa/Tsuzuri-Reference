@@ -40,7 +40,7 @@ def main :: unit -> i32 = \() ->
         match stale_tok |> Anchor.read (\(state: ref UiState) -> state.clicks) with
         | Result.Ok n -> $"{n}"
         | Result.Error err -> $"{err}"
-    do! IO.writeln $"clicks={count} after_drop={after}"
+    do! IO.puts $"clicks={count} after_drop={after}"
     0
 ```
 
@@ -117,7 +117,7 @@ let results: Channel<i64> = Channel.make 1
 let inbox = Anchor.create_shared (Inbox { out: Channel.share results, base: 41 })
 let token = Anchor.shared_token (ref inbox)
 deliver token
-let received = Maybe.default_value 0 (Channel.recv results)
+let received = Maybe.or 0 (Channel.recv results)
 Owned.drop inbox
 let after = match Anchor.read_shared (\(inbox: ref Inbox) -> inbox.base) token with
     | Result.Ok _ -> "live"

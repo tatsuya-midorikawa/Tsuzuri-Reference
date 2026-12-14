@@ -30,7 +30,7 @@ let mut head = -1
 for x in ref mut it do
     head = x
     break
-let after_break = Iter.next (ref mut it) |> Maybe.default_value (-1)
+let after_break = Iter.next (ref mut it) |> Maybe.or (-1)
 
 let raw = "alpha\r\nbeta\n"B
 let mut lines = u8""
@@ -51,7 +51,7 @@ $"sum={sum} head={head} next={after_break} lines={lines}"
 - **生成子とデリミタ走査**: デリミタ（区切り）を取る `Iter.split_byte sep bytes`・`Iter.split_bytes sep bytes`・`Iter.split_utf8 sep text`・`Iter.split_ranges sep text` はすべて区切り `sep` を第 1 引数、走査対象の `bytes` / `text` を最後の引数に置きます。また `Iter.repeat_n count value` は回数 `count` が先、`Iter.unfold step state` は遷移コールバック `step` が先で初期状態 `state` が最後、`Iter.range start finish` は半開区間 `[start, finish)` の境界順です（`Iter.empty()` は 0 引数生成子です）。
 
 ```tsuzuri run=[12,%2024,%2036]
-let mut out: Vec<i64> = Vec.with_capacity 4
+let mut out: Vec<i64> = Vec.with_cap 4
 let evens =
     Iter.range 0 10
     |> Iter.skip 1
@@ -103,7 +103,7 @@ let mut stepped = Iter.range 1 5 |> Iter.map (\x -> x * 10)
 let mut picked: Vec<i64> = Vec.empty()
 for v in ref mut stepped do
     Vec.push_mut v (ref mut picked)
-    if Vec.length (ref picked) == 2 then break
+    if Vec.len (ref picked) == 2 then break
 
 let a = (Vec.as_slice (ref picked))[0]
 let b = (Vec.as_slice (ref picked))[1]
@@ -148,7 +148,7 @@ let u16_len = Iter.count (Iter.chars (ref emoji))
 let lines_src = "ab\r\ncde\n"
 let spans = Iter.to_array (Iter.lines_ranges (ref lines_src))
 
-$"drain={drained} rem={Vec.length (ref stack)} csv={csv_parts} u8chars={u8_len} u16units={u16_len} spans={spans}"
+$"drain={drained} rem={Vec.len (ref stack)} csv={csv_parts} u8chars={u8_len} u16units={u16_len} spans={spans}"
 ```
 
 ## アダプタ・終端消費とゼロアロケーション検証
@@ -165,11 +165,11 @@ $"drain={drained} rem={Vec.length (ref stack)} csv={csv_parts} u8chars={u8_len} 
 ```tsuzuri project=iter_zero_alloc file=ZeroAllocTest.tz
 test "Iter の生成・ゼロコピー走査・アダプタ・終端集計はヒープ確保 0 回で動作する" =
     let payload = "10,20,30,40\r\n50,60\n"B
-    let mut out: Vec<i64> = Vec.with_capacity 8
+    let mut out: Vec<i64> = Vec.with_cap 8
     let start = Alloc.snapshot ()
 
     for line in Iter.lines_bytes (ref payload) do
-        let parsed = Iter.filter_map (\field -> Bytes.parse_i64_ascii field) (Iter.split_byte ','B line)
+        let parsed = Iter.filter_map (\field -> Bytes.parse_i64 field) (Iter.split_byte ','B line)
         let kept = Iter.filter (\n -> deref n >= 20) parsed
         Iter.collect_into kept (ref mut out)
 
@@ -183,7 +183,7 @@ test "Iter の生成・ゼロコピー走査・アダプタ・終端集計はヒ
     let used = Alloc.since start
     Test.is_true (
         used.allocs == 0 && used.reallocs == 0 && used.frees == 0 && used.bytes == 0
-        && Vec.length (ref out) == 5
+        && Vec.len (ref out) == 5
         && unfolded_sum == (0 + 1) + (1 + 2) + (2 + 4) + (3 + 8)
     )
 ```

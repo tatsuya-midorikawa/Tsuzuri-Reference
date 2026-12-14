@@ -48,7 +48,7 @@ WaitGroup.go (ref wg) (Owned.function (\() ->
 WaitGroup.wait (ref wg)
 
 let summary = RwMutex.with_read (Arc.get (ref store)) (\s ->
-    $"version={s.version} name_len={String.length (ref s.name)}")
+    $"version={s.version} name_len={String.len (ref s.name)}")
 summary
 ```
 

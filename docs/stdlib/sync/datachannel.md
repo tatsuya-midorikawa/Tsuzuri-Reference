@@ -66,8 +66,8 @@ match DataChannel.bounded 2 with
     let _a = DataChannel.send (ref tx1) 10
     Owned.drop tx1
     let _b = DataChannel.send (ref tx2) 20
-    let first = Maybe.default_value 0 (DataChannel.recv (ref rx))
-    let second = Maybe.default_value 0 (DataChannel.recv (ref rx))
+    let first = Maybe.or 0 (DataChannel.recv (ref rx))
+    let second = Maybe.or 0 (DataChannel.recv (ref rx))
     Owned.drop rx
     let returned =
         match DataChannel.send (ref tx2) 99 with

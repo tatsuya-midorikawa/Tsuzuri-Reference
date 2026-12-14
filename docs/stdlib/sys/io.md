@@ -29,9 +29,9 @@ flowchart TD
 
 ```tsuzuri run=now%0Atick%0Atick
 def main :: unit -> i32 = \() ->
-    let _unused = IO.writeln "not yet"
-    do! IO.writeln "now"
-    let tick = IO.writeln "tick"
+    let _unused = IO.puts "not yet"
+    do! IO.puts "now"
+    let tick = IO.puts "tick"
     do! tick
     do! tick
     0
@@ -46,24 +46,24 @@ def main :: unit -> i32 = \() ->
 ```tsuzuri run=1%0A2%0Ahello%20Tsuzuri%0A7%0A42
 def greet :: string -> IO<i64>
 fn greet name = IO {
-    do! IO.writeln $"hello {name}"
+    do! IO.puts $"hello {name}"
     return name.length
 }
 
 def main :: unit -> i32 = \() ->
     do! IO {
         for n in [1, 2] do
-            do! IO.writeln n
+            do! IO.puts n
     }
     let title = "Tsuzuri"
     let! length = greet title
-    do! IO.writeln length
+    do! IO.puts length
     let! sum = IO {
         let! left = IO.pure 20
         and! right = IO.pure 22
         return left + right
     }
-    do! IO.writeln sum
+    do! IO.puts sum
     0
 ```
 
@@ -72,9 +72,9 @@ def main :: unit -> i32 = \() ->
 - ビルダー名を省略したコンピュテーション本体で `IO` と `Maybe`（または `Result`）を組み合わせて `let!` すると、`IO.Using` を介して `IO<Maybe<...>>` や `IO<Result<...>>` が合成されます。途中で `None` や `Error` になった場合は後続ステップをスキップし、エラー型を勝手に平坦化したり変換したりしません。
 
 ```tsuzuri
-let! line = IO.readln ()
+let! line = IO.gets ()
 let! text = line
-do! IO.writeln text
+do! IO.puts text
 ```
 
 上記のトップレベル式は `IO<Maybe<unit>>` 型を持ちます。標準入力から 1 行読み取り、`Some` のときのみ標準出力へ書き出し、EOF（`None`）なら何も出力せずに終了します。
@@ -126,18 +126,18 @@ union Error = ReadFailed | WriteFailed | InvalidEncoding | Unavailable
 
 ```tsuzuri run=encoding%0Aok%0Aaccepted%0Astdout
 def main :: unit -> i32 = \() ->
-    let! bad = IO.try_write "\uD800"
-    do! IO.writeln (match bad with
+    let! bad = IO.try_print "\uD800"
+    do! IO.puts (match bad with
         | Result.Error IO.InvalidEncoding -> "encoding"
         | Result.Error IO.WriteFailed -> "write-failed"
         | Result.Error IO.ReadFailed -> "read-failed"
         | Result.Error IO.Unavailable -> "unavailable"
         | Result.Ok _ -> "wrote")
-    let! ok = IO.try_writeln "ok"
-    do! IO.writeln (if Result.is_ok (ref ok) then "accepted" else "failed")
-    do! IO.write_err "note: "
-    do! IO.write_errln "stderr"
-    do! IO.writeln "stdout"
+    let! ok = IO.try_puts "ok"
+    do! IO.puts (if Result.is_ok (ref ok) then "accepted" else "failed")
+    do! IO.eprint "note: "
+    do! IO.eputs "stderr"
+    do! IO.puts "stdout"
     0
 ```
 
@@ -179,7 +179,7 @@ def main :: unit -> i32 = \() ->
 def main :: unit -> i32 = \() ->
     let pipeline = IO.bind (\n -> IO.pure (n * 2)) >> IO.map (\n -> n + 2)
     let! answer = IO.pure 20 |> pipeline
-    do! IO.writeln answer
+    do! IO.puts answer
     0
 ```
 

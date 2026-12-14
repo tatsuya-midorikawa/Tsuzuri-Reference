@@ -37,12 +37,12 @@ ui_element = true
 
 ```tsuzuri
 def main :: unit -> i32 = \() ->
-    let! directory = Env.current_dir ()
-    let! executable = Env.executable_path ()
-    do! IO.writeln (match directory with
+    let! directory = Env.cwd ()
+    let! executable = Env.exe ()
+    do! IO.puts (match directory with
         | Result.Ok text -> "cwd=" + text
         | Result.Error error -> Os.message error)
-    do! IO.writeln (match executable with
+    do! IO.puts (match executable with
         | Result.Ok text -> "exe=" + text
         | Result.Error error -> Os.message error)
     0

@@ -45,12 +45,12 @@ $"total={total}"
 let ch: Channel<i64> = Channel.make 3
 Channel.send ch 10
 Channel.send ch 20
-let len = Channel.length ch
-let cap = Channel.capacity ch
+let len = Channel.len ch
+let cap = Channel.cap ch
 Channel.send ch 30
-let a = Maybe.default_value 0 (Channel.recv ch)
-let b = Maybe.default_value 0 (Channel.recv ch)
-let c = Maybe.default_value 0 (Channel.recv ch)
+let a = Maybe.or 0 (Channel.recv ch)
+let b = Maybe.or 0 (Channel.recv ch)
+let c = Maybe.or 0 (Channel.recv ch)
 $"len={len} cap={cap} order={a}-{b}-{c}"
 ```
 

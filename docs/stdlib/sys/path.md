@@ -22,18 +22,18 @@ fn show item =
 
 def main :: unit -> i32 = \() ->
     let base = "notes"
-    do! IO.writeln (Path.join base "2026")
-    do! IO.writeln (Path.join "notes/" "2026")
-    do! IO.writeln (Path.join "" "2026")
-    do! IO.writeln (Path.join base "/etc")
-    do! IO.writeln (show (Path.parent "/usr/bin/"))
-    do! IO.writeln (show (Path.parent "/"))
-    do! IO.writeln (show (Path.file_name "docs/report.txt"))
-    do! IO.writeln (show (Path.file_name "docs/.."))
-    do! IO.writeln (show (Path.extension "backup.tar.gz"))
-    do! IO.writeln (show (Path.extension ".bashrc"))
-    do! IO.writeln (show (Path.extension "archive."))
-    do! IO.writeln (show (Path.file_name "C:\\dir\\note.txt"))
+    do! IO.puts (Path.join base "2026")
+    do! IO.puts (Path.join "notes/" "2026")
+    do! IO.puts (Path.join "" "2026")
+    do! IO.puts (Path.join base "/etc")
+    do! IO.puts (show (Path.up "/usr/bin/"))
+    do! IO.puts (show (Path.up "/"))
+    do! IO.puts (show (Path.base "docs/report.txt"))
+    do! IO.puts (show (Path.base "docs/.."))
+    do! IO.puts (show (Path.ext "backup.tar.gz"))
+    do! IO.puts (show (Path.ext ".bashrc"))
+    do! IO.puts (show (Path.ext "archive."))
+    do! IO.puts (show (Path.base "C:\\dir\\note.txt"))
     0
 ```
 

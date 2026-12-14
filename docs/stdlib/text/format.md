@@ -51,20 +51,20 @@ Parse.parse : Parse<'a> => ref string -> Maybe<'a>
 - 浮動小数点数では最近接偶数で 1 回だけ丸められ、オーバーフローして無限大になる有限リテラルは `None` となります（無限大・NaN は小文字の `inf` / `-inf` / `nan` のみ受理）。
 
 ```tsuzuri run=text%3D0.1%20back%3D0.1%20neg0%3D-0%20hex%3D255%20bad%3Dnone
-let text = to_string 0.1
+let text = str 0.1
 let back: Maybe<f64> = Parse.parse (ref text)
 let value = match back with
-    | Some number -> to_string number
+    | Some number -> str number
     | None -> "none"
 let hex: Maybe<i32> = Parse.parse "0xff"
 let hex_text = match hex with
-    | Some number -> to_string number
+    | Some number -> str number
     | None -> "none"
 let bad: Maybe<i32u> = Parse.parse "-1"
 let bad_text = match bad with
     | Some _ -> "some"
     | None -> "none"
-$"text={text} back={value} neg0={to_string (-0.0)} hex={hex_text} bad={bad_text}"
+$"text={text} back={value} neg0={str (-0.0)} hex={hex_text} bad={bad_text}"
 ```
 
 ## 書式指定の型と公開関数（全 2 関数）

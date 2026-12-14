@@ -53,7 +53,7 @@ fn positive_only x =
 
 test "0 以下の入力でトラップすることを検証する" =
     let outcome = Domain.run (\() -> positive_only 0)
-    Test.is_true (Result.is_error outcome)
+    Test.is_true (Result.is_err outcome)
 ```
 
 ## `tsuzuri test` ランナーとの連携

@@ -17,7 +17,7 @@ HTML テンプレート生成、HTTP レスポンス構築、Server-Sent Events�
 `Vec.with_capacity` で出力先バッファを事前確保し、リテラル `utf8string`・数値・UTF-16 `string`・HTML/URL エスケープ済みテキストを順に書き出します。完成したバイト列は `Vec.as_slice` でそのまま送信・検査するか、`Utf8String.from_bytes` で `utf8string` へ変換できます。
 
 ```tsuzuri run=<a%20href="/item?q=a%2520b%2526c"%20data-id="42">Deluxe%20&lt;Set&gt;%20($19.95)</a>
-let mut out: Vec<ubyte> = Vec.with_capacity 128
+let mut out: Vec<ubyte> = Vec.with_cap 128
 let open_tag = u8"<a href=\"/item?q="
 let mid_id = u8"\" data-id=\""
 let close_open = u8"\">"
@@ -25,17 +25,17 @@ let close_tag = u8"</a>"
 let query = u8"a b&c"
 let label = "Deluxe <Set>"
 
-ByteWriter.write_utf8 (ref open_tag) (ref mut out)
-ByteWriter.write_url_encoded (Utf8String.as_bytes (ref query)) (ref mut out)
-ByteWriter.write_utf8 (ref mid_id) (ref mut out)
-ByteWriter.write_i64 42 (ref mut out)
-ByteWriter.write_utf8 (ref close_open) (ref mut out)
-ByteWriter.write_html_escaped_string (ref label) (ref mut out)
+ByteWriter.utf8 (ref open_tag) (ref mut out)
+ByteWriter.url_enc (Utf8String.as_bytes (ref query)) (ref mut out)
+ByteWriter.utf8 (ref mid_id) (ref mut out)
+ByteWriter.i64 42 (ref mut out)
+ByteWriter.utf8 (ref close_open) (ref mut out)
+ByteWriter.html_esc_str (ref label) (ref mut out)
 let price_prefix = u8" ($"
-ByteWriter.write_utf8 (ref price_prefix) (ref mut out)
-ByteWriter.write_f64_fixed 2 19.95 (ref mut out)
-ByteWriter.write_byte 41ubyte (ref mut out)
-ByteWriter.write_utf8 (ref close_tag) (ref mut out)
+ByteWriter.utf8 (ref price_prefix) (ref mut out)
+ByteWriter.f64_fixed 2 19.95 (ref mut out)
+ByteWriter.u8 41ubyte (ref mut out)
+ByteWriter.utf8 (ref close_tag) (ref mut out)
 
 Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 ```
@@ -51,10 +51,10 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 対象が最後にあるため、直接呼び出しでは先行する引数式の中で出力先の長さなどを読み取れます（例: `ByteWriter.write_i64 (Vec.length (ref out)) (ref mut out)`）。一方、パイプライン `ref mut out |> ByteWriter.write_i64 ...` は `out` を先に排他借用するため、後続引数で同じ `out` を読むと `E1014` になります。
 
 ```tsuzuri run=abc3
-let mut out: Vec<ubyte> = Vec.with_capacity 16
+let mut out: Vec<ubyte> = Vec.with_cap 16
 let head = u8"abc"
-ref mut out |> ByteWriter.write_utf8 (ref head)
-ByteWriter.write_i64 (Vec.length (ref out)) (ref mut out)
+ref mut out |> ByteWriter.utf8 (ref head)
+ByteWriter.i64 (Vec.len (ref out)) (ref mut out)
 Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 ```
 
@@ -75,24 +75,24 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 - `ByteWriter.write_f64_fixed precision value output`: 小数点以下 `precision` 桁（`0..=4096`）の固定小数点表記を書き出します。標準 [`Format`](../text/format.md) の `$"{value:.Nf}"` と同一の単一最近接偶数丸めおよび特殊値表現（`nan`・`inf`・`-inf`・`-0`）に従い、`precision` が `0` 未満または `4096` 超の場合はトラップします。
 
 ```tsuzuri run=-9223372036854775808|18446744073709551615|deadbeef|DEADBEEF|3.14|-0.00|inf|aé😀
-let mut out: Vec<ubyte> = Vec.with_capacity 128
+let mut out: Vec<ubyte> = Vec.with_cap 128
 let sep = 124ubyte
 let u16_text = "aé😀"
-ByteWriter.write_i64 (-9223372036854775808) (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_u64 18446744073709551615i64u (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_hex_lower 3735928559i64u (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_hex_upper 3735928559i64u (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_f64 3.14 (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_f64_fixed 2 (-0.0) (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_f64 (1.0 / 0.0) (ref mut out)
-ByteWriter.write_byte sep (ref mut out)
-ByteWriter.write_string (ref u16_text) (ref mut out)
+ByteWriter.i64 (-9223372036854775808) (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.u64 18446744073709551615i64u (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.hex 3735928559i64u (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.hex_up 3735928559i64u (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.f64 3.14 (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.f64_fixed 2 (-0.0) (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.f64 (1.0 / 0.0) (ref mut out)
+ByteWriter.u8 sep (ref mut out)
+ByteWriter.str (ref u16_text) (ref mut out)
 Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 ```
 
@@ -128,26 +128,26 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 - `decode_url_into plus_as_space bytes output`: パーセント符号化列を `output` へ直接復号します。`plus_as_space` が `true` のとき（クエリ文字列の form 符号化）は `+` を ASCII 空白（`0x20`）へ復号し、`false` のときは `+` をそのまま保持します。入力全体を事前に検証するため、末尾の欠けた `%` や 16 進数字以外を含む不正な `%` 列を検出した場合は **`output` を 1 バイトも変更せずに** `Result.Error ByteWriter.InvalidPercentEscape` を返します。
 
 ```tsuzuri run=html%3D%26lt%3Bb%26gt%3BA%26amp%3B%26%2339%3BB%26%2339%3B%26lt%3B%2Fb%26gt%3B%20json%3Dx%5C%22y%5Cn%5Cu0001%20url%3Da%2520b%252Fc~1%20dec%3Da%20b%2Bc%20err%3Dtrue%20untouched%3Dtrue
-let mut html_out: Vec<ubyte> = Vec.with_capacity 64
+let mut html_out: Vec<ubyte> = Vec.with_cap 64
 let raw_html = u8"<b>A&'B'</b>"
-ByteWriter.write_html_escaped_utf8 (ref raw_html) (ref mut html_out)
+ByteWriter.html_esc_utf8 (ref raw_html) (ref mut html_out)
 
-let mut json_out: Vec<ubyte> = Vec.with_capacity 64
+let mut json_out: Vec<ubyte> = Vec.with_cap 64
 let raw_json: [ubyte] = [120ubyte, 34ubyte, 121ubyte, 10ubyte, 1ubyte]
-ByteWriter.write_json_escaped_bytes (ref raw_json) (ref mut json_out)
+ByteWriter.json_esc (ref raw_json) (ref mut json_out)
 
-let mut url_out: Vec<ubyte> = Vec.with_capacity 64
+let mut url_out: Vec<ubyte> = Vec.with_cap 64
 let raw_url = u8"a b/c~1"
-ByteWriter.write_url_encoded (Utf8String.as_bytes (ref raw_url)) (ref mut url_out)
+ByteWriter.url_enc (Utf8String.as_bytes (ref raw_url)) (ref mut url_out)
 
-let mut dec_out: Vec<ubyte> = Vec.with_capacity 64
+let mut dec_out: Vec<ubyte> = Vec.with_cap 64
 let enc_q = u8"a+b%2Bc"
-let _ = ByteWriter.decode_url_into true (Utf8String.as_bytes (ref enc_q)) (ref mut dec_out)
-let len_before = Vec.length (ref dec_out)
+let _ = ByteWriter.url_dec_into true (Utf8String.as_bytes (ref enc_q)) (ref mut dec_out)
+let len_before = Vec.len (ref dec_out)
 let bad_q = u8"ok%2Gbad"
-let err_res = ByteWriter.decode_url_into false (Utf8String.as_bytes (ref bad_q)) (ref mut dec_out)
+let err_res = ByteWriter.url_dec_into false (Utf8String.as_bytes (ref bad_q)) (ref mut dec_out)
 let is_err = err_res == Result.Error ByteWriter.InvalidPercentEscape
-let untouched = Vec.length (ref dec_out) == len_before
+let untouched = Vec.len (ref dec_out) == len_before
 
 let h = Maybe.get (Utf8String.from_bytes (Vec.to_array html_out))
 let j = Maybe.get (Utf8String.from_bytes (Vec.to_array json_out))
@@ -170,22 +170,22 @@ record SliceWriter { r } { buf: ref mut { r } [ubyte..], pos: i64 }
 
 ```tsuzuri run=text%3Did%3A-42%3Aff%3A1.50%20written%3D14%20rem%3D2%20overflow%3Dtrue%20kept%3D14
 let mut backing = new [ubyte](16, \_ -> 0ubyte)
-let mut w = ByteWriter.slice_writer (ref mut backing)
+let mut w = ByteWriter.buf (ref mut backing)
 let prefix = u8"id:"
-let _ = ByteWriter.slice_write_utf8 (ref prefix) (ref mut w)
-let _ = ByteWriter.slice_write_i64 (-42) (ref mut w)
-let _ = ByteWriter.slice_write_byte 58ubyte (ref mut w)
-let _ = ByteWriter.slice_write_hex_lower 255i64u (ref mut w)
-let _ = ByteWriter.slice_write_byte 58ubyte (ref mut w)
-let _ = ByteWriter.slice_write_f64_fixed 2 1.5 (ref mut w)
-let written = ByteWriter.slice_written (ref w)
-let rem = ByteWriter.slice_remaining (ref w)
+let _ = ByteWriter.buf_utf8 (ref prefix) (ref mut w)
+let _ = ByteWriter.buf_i64 (-42) (ref mut w)
+let _ = ByteWriter.buf_u8 58ubyte (ref mut w)
+let _ = ByteWriter.buf_hex 255i64u (ref mut w)
+let _ = ByteWriter.buf_u8 58ubyte (ref mut w)
+let _ = ByteWriter.buf_f64_fixed 2 1.5 (ref mut w)
+let written = ByteWriter.buf_len (ref w)
+let rem = ByteWriter.buf_rem (ref w)
 
 // 残り 2 バイトに対して収まらない書出しは BufferFull となり pos を復元する
 let long_text = u8"overflow"
-let overflow = ByteWriter.slice_write_utf8 (ref long_text) (ref mut w) == Result.Error ByteWriter.BufferFull
-let kept = ByteWriter.slice_written (ref w)
-let text = Maybe.get (Utf8String.from_slice (ByteWriter.slice_as_bytes (ref w)))
+let overflow = ByteWriter.buf_utf8 (ref long_text) (ref mut w) == Result.Error ByteWriter.BufferFull
+let kept = ByteWriter.buf_len (ref w)
+let text = Maybe.get (Utf8String.from_slice (ByteWriter.buf_bytes (ref w)))
 $"text={text} written={written} rem={rem} overflow={overflow} kept={kept}"
 ```
 
@@ -195,27 +195,27 @@ $"text={text} written={written} rem={rem} overflow={overflow} kept={kept}"
 
 ```tsuzuri project=byte_writer_zero_alloc file=ZeroAllocTest.tz
 test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せる" =
-    let mut out: Vec<ubyte> = Vec.with_capacity 256
+    let mut out: Vec<ubyte> = Vec.with_cap 256
     let mut fixed = new [ubyte](128, \_ -> 0ubyte)
     let html = u8"<div class=\"item\">A & 'B'</div>"
     let json = u8"line1\n\"ok\""
     let u16 = "UTF-16 日本語 😀"
     let start = Alloc.snapshot ()
 
-    ByteWriter.write_html_escaped_utf8 (ref html) (ref mut out)
-    ByteWriter.write_json_escaped_utf8 (ref json) (ref mut out)
-    ByteWriter.write_string (ref u16) (ref mut out)
-    ByteWriter.write_i64 (-9223372036854775808) (ref mut out)
-    ByteWriter.write_f64_fixed 2 123.45 (ref mut out)
+    ByteWriter.html_esc_utf8 (ref html) (ref mut out)
+    ByteWriter.json_esc_utf8 (ref json) (ref mut out)
+    ByteWriter.str (ref u16) (ref mut out)
+    ByteWriter.i64 (-9223372036854775808) (ref mut out)
+    ByteWriter.f64_fixed 2 123.45 (ref mut out)
 
-    let mut w = ByteWriter.slice_writer (ref mut fixed)
-    let r1 = ByteWriter.slice_write_html_escaped_bytes (Utf8String.as_bytes (ref html)) (ref mut w)
-    let r2 = ByteWriter.slice_write_f64 2.5 (ref mut w)
+    let mut w = ByteWriter.buf (ref mut fixed)
+    let r1 = ByteWriter.buf_html_esc (Utf8String.as_bytes (ref html)) (ref mut w)
+    let r2 = ByteWriter.buf_f64 2.5 (ref mut w)
     let used = Alloc.since start
 
     Test.is_true (
         used.allocs == 0 && used.reallocs == 0 && used.frees == 0 && used.bytes == 0
-        && Vec.length (ref out) > 0
+        && Vec.len (ref out) > 0
         && r1 == Result.Ok ()
         && r2 == Result.Ok ()
     )
@@ -285,12 +285,12 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
 @no_alloc @no_copy
 def format_into :: own i64 -> ref [ubyte] -> ref mut [ubyte..] -> i64
 fn format_into n suffix buf =
-    let mut w = ByteWriter.slice_writer buf
+    let mut w = ByteWriter.buf buf
     let label = u8"val="
-    let _ = ByteWriter.slice_write_utf8 (ref label) (ref mut w)
-    let _ = ByteWriter.slice_write_i64 n (ref mut w)
-    let _ = ByteWriter.slice_write_html_escaped_bytes suffix (ref mut w)
-    ByteWriter.slice_written (ref w)
+    let _ = ByteWriter.buf_utf8 (ref label) (ref mut w)
+    let _ = ByteWriter.buf_i64 n (ref mut w)
+    let _ = ByteWriter.buf_html_esc suffix (ref mut w)
+    ByteWriter.buf_len (ref w)
 
 let mut buf = new [ubyte](32, \_ -> 0ubyte)
 let raw = u8"<!"

@@ -53,13 +53,13 @@ $"pushed={Vec.to_array buf} piped={Vec.to_array piped}"
 let mut v: Vec<i64> = Vec.empty()
 for n in 1 ..= 5 do
     Vec.push n v
-let cap5 = Vec.capacity v
-v = Vec.ensure_capacity 40 v
-let ensured = Vec.capacity v
-v = Vec.set_capacity 12 v
-let exact = Vec.capacity v
-v = Vec.trim_excess v
-$"cap5={cap5} ensured={ensured} exact={exact} trimmed={Vec.capacity v}"
+let cap5 = Vec.cap v
+v = Vec.grow 40 v
+let ensured = Vec.cap v
+v = Vec.set_cap 12 v
+let exact = Vec.cap v
+v = Vec.shrink v
+$"cap5={cap5} ensured={ensured} exact={exact} trimmed={Vec.cap v}"
 ```
 
 ## 要素アクセス・削除・ソート・二分探索
@@ -81,14 +81,14 @@ let mut v = Vec.of_array [4, 1, 3, 2]
 let sum = Array.sum (Vec.as_slice (ref v))
 let more = [6, 5]
 Vec.extend_slice (ref more) (ref mut v)
-Array.sort_in_place (Vec.as_mut_slice (ref mut v))
+Array.sort_mut (Vec.as_mut_slice (ref mut v))
 let sorted = Vec.to_array (Vec.clone (ref v))
 let last = Vec.at_mut 5 (ref mut v)
 deref last = deref last * 100
 let mut stack = Vec.of_array [Vec.of_array [1], Vec.of_array [2]]
 Vec.push_mut 3 (Vec.at_mut 1 (ref mut stack))
 Vec.push_mut 4 (Vec.at_mut 1 (ref mut stack))
-$"sum={sum} sorted={sorted} last={v[5]} rows={Vec.length (Vec.at 1 (ref stack))}"
+$"sum={sum} sorted={sorted} last={v[5]} rows={Vec.len (Vec.at 1 (ref stack))}"
 ```
 
 これらが返す参照は `Vec` 全体を借用します。参照が生きている間に `Vec` を伸ばす・移動すること（`push`・`extend_slice`・`reserve`・`clear`・move など）は `E1014`、`Vec` より長く生きる参照は `E1013` です。共有スライス（`as_slice`）は同時にいくつでも作れ、その間も `Vec` を読めますが、排他借用（`as_mut_slice`・`at_mut`・`ref mut v`）は `E1014` です。排他スライスと `at_mut` の参照が生きている間は、共有借用と読み取りも `E1014` です。同じ `Vec` のスライスを `extend_slice`・`add_range`・`insert_range` へ渡すことも `E1014` なので、自身の要素を追記するときは `Vec.extend_from_within`（次の節）を使います（`Vec.clone` で作った複製のスライスも渡せます）。
@@ -110,7 +110,7 @@ s.length
 ```tsuzuri run=doubled%3D%5B1%2C%202%2C%203%2C%202%2C%203%5D%20bytes%3D%5B97%2C%2098%2C%2099%2C%2097%2C%2098%2C%2099%2C%2097%2C%2098%5D%20capacity%3D16
 let mut v = Vec.of_array [1, 2, 3]
 Vec.extend_from_within 1 2 (ref mut v)
-let mut out: Vec<ubyte> = Vec.with_capacity 16
+let mut out: Vec<ubyte> = Vec.with_cap 16
 Vec.push_mut 97 (ref mut out)
 Vec.push_mut 98 (ref mut out)
 Vec.push_mut 99 (ref mut out)
@@ -118,9 +118,9 @@ Vec.push_mut 99 (ref mut out)
 let mut remaining = 5
 while remaining > 0 do
     let chunk = if remaining < 3 then remaining else 3
-    Vec.extend_from_within (Vec.length (ref out) - 3) chunk (ref mut out)
+    Vec.extend_from_within (Vec.len (ref out) - 3) chunk (ref mut out)
     remaining = remaining - chunk
-let capacity = Vec.capacity (ref out)
+let capacity = Vec.cap (ref out)
 $"doubled={Vec.to_array v} bytes={Vec.to_array out} capacity={capacity}"
 ```
 
@@ -138,7 +138,7 @@ let v0 = Vec.of_array [5, 3, 5, 1, 30]
 let (v1, last_opt) = Vec.pop v0
 let (v2, found) = Vec.remove 5 v1
 let (v3, removed) = Vec.remove_all (\n -> n > 2) v2
-$"popped={Maybe.default_value 0 last_opt} found={found} removed={removed} rest={Vec.to_array v3}"
+$"popped={Maybe.or 0 last_opt} found={found} removed={removed} rest={Vec.to_array v3}"
 ```
 
 ### `ref mut` によるインプレース容量調整・縮小操作（`*_mut`）
@@ -152,17 +152,17 @@ $"popped={Maybe.default_value 0 last_opt} found={found} removed={removed} rest={
 ```tsuzuri run=cap=8%20ensured=16%20popped=40%20trunc=[10,%2020]%20cleared=0,16
 let mut v = Vec.of_array [10, 20]
 Vec.reserve_mut 5 (ref mut v)
-let cap = Vec.capacity (ref v)
-Vec.ensure_capacity_mut 12 (ref mut v)
-let ensured = Vec.capacity (ref v)
+let cap = Vec.cap (ref v)
+Vec.grow_mut 12 (ref mut v)
+let ensured = Vec.cap (ref v)
 Vec.push_mut 30 (ref mut v)
 Vec.push_mut 40 (ref mut v)
 
-let popped = Vec.pop_mut (ref mut v) |> Maybe.default_value 0
+let popped = Vec.pop_mut (ref mut v) |> Maybe.or 0
 Vec.truncate_mut 2 (ref mut v)
 let trunc = Vec.to_array (Vec.clone (ref v))
 Vec.clear_mut (ref mut v)
-$"cap={cap} ensured={ensured} popped={popped} trunc={trunc} cleared={Vec.length (ref v)},{Vec.capacity (ref v)}"
+$"cap={cap} ensured={ensured} popped={popped} trunc={trunc} cleared={Vec.len (ref v)},{Vec.cap (ref v)}"
 ```
 
 ### 安定ソートと二分探索
@@ -172,8 +172,8 @@ $"cap={cap} ensured={ensured} popped={popped} trunc={trunc} cleared={Vec.length 
 
 ```tsuzuri run=found%3D3%20missing%3D-3%20inserted%3D%5B1%2C%203%2C%204%2C%205%2C%207%2C%209%5D
 let mut nums = Vec.of_array [5, 3, 9, 1, 7] |> Vec.sort
-let found = Vec.binary_search 7 nums
-let missing = Vec.binary_search 4 nums
+let found = Vec.bsearch 7 nums
+let missing = Vec.bsearch 4 nums
 nums = Vec.insert (-1 - missing) 4 nums
 $"found={found} missing={missing} inserted={Vec.to_array nums}"
 ```

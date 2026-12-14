@@ -17,7 +17,7 @@
 
 ```tsuzuri run=corner%3D22%20row_sum%3D86%20buf%3D%5B7%2C%207%2C%205%2C%200%5D
 let m = Matrix.init 3 4 (\row col -> row * 10 + col)
-let view = MatrixView.of_matrix (ref m)
+let view = MatrixView.of (ref m)
 let corner = view |> MatrixView.sub 1 1 2 2 |> MatrixView.at 1 1
 let row_sum = view |> (MatrixView.row 2 >> MatrixView.fold (\acc x -> acc + x) 0)
 let mut buf = [0, 0, 0, 0]
@@ -75,7 +75,7 @@ $"corner={deref corner} row_sum={row_sum} buf={buf}"
 
 ```tsuzuri run=gram%3D%5B17%2C%2022%2C%2027%2C%2022%2C%2029%2C%2036%2C%2027%2C%2036%2C%2045%5D%20contig%3Dfalse
 let a = Matrix.of_array 2 3 [1, 2, 3, 4, 5, 6]
-let v = MatrixView.of_matrix (ref a)
+let v = MatrixView.of (ref a)
 let vt = MatrixView.transpose v
 let gram = MatrixView.mul vt v
 $"gram={Matrix.to_array gram} contig={MatrixView.is_contiguous vt}"
@@ -99,7 +99,7 @@ $"gram={Matrix.to_array gram} contig={MatrixView.is_contiguous vt}"
 let mut data = [1, 2, 3, 4]
 let mut grid = MatrixView.of_array_mut 2 2 (ref mut data)
 grid[0, 1] = 3
-MatrixView.map_in_place (\x -> x * x) (ref mut grid)
+MatrixView.map_mut (\x -> x * x) (ref mut grid)
 let snap = MatrixView.freeze (ref grid)
 let frozen_sum = MatrixView.fold (\acc x -> acc + x) 0 snap
 $"frozen_sum={frozen_sum} final={data}"

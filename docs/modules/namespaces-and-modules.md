@@ -188,7 +188,7 @@ Utf8String      Vec             WaitGroup       ZString         ZUtf8String
 
 ```tsuzuri run=ready
 def main :: unit -> i32 = \() ->
-    do! IO.writeln "ready"
+    do! IO.puts "ready"
     0
 ```
 
@@ -196,7 +196,7 @@ def main :: unit -> i32 = \() ->
 
 ```tsuzuri run=argc%3D0
 def main :: Array<string> -> i32 = \args ->
-    do! IO.writeln $"argc={args.length}"
+    do! IO.puts $"argc={args.length}"
     0
 ```
 

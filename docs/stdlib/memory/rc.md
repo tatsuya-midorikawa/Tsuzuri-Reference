@@ -132,8 +132,8 @@ let table = Arc.new (new [i64](100, \i -> i))
 let results: Channel<i64> = Channel.make 2
 spawn_worker (Arc.share (ref table)) 0 (Channel.share results)
 spawn_worker (Arc.share (ref table)) 1 (Channel.share results)
-let first = Maybe.default_value 0 (Channel.recv results)
-let second = Maybe.default_value 0 (Channel.recv results)
+let first = Maybe.or 0 (Channel.recv results)
+let second = Maybe.or 0 (Channel.recv results)
 let lo = Int.min first second
 let hi = Int.max first second
 $"even={lo} odd={hi} owners={Arc.strong_count (ref table)}"
@@ -184,7 +184,7 @@ record TreeNode {
 def parent_id :: ref Arc<TreeNode> -> i64
 fn parent_id node =
     let Maybe.Some weak = node.parent else return 0
-    Maybe.default_value (-1) ((Arc.upgrade weak)?.id)
+    Maybe.or (-1) ((Arc.upgrade weak)?.id)
 
 let root = Arc.new (TreeNode { id: 10, parent: Maybe.None, children: Mutex.create (Vec.empty()) })
 let leaf = Arc.new (TreeNode { id: 20, parent: Maybe.Some (Arc.downgrade root), children: Mutex.create (Vec.empty()) })
