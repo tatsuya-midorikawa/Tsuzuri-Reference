@@ -23,7 +23,7 @@ Tsuzuri は用途とエンコーディング契約の異なる 2 種類の不変
 | リテラル / 補間リテラル | `"こんにちは"` / `$"x={x}"` | `u8"こんにちは"` / `u8$"x={x}"` |
 | 対応する 1 文字型 | `char`（`'A'`、1 コード単位） | `utf8char`（`u8'😀'`、1 Unicode スカラー） |
 | `.length` の意味 | UTF-16 コード単位数（`"😀".length == 2`） | UTF-8 バイト数（`u8"😀".length == 4`） |
-| 長さ取得関数 | `String.length :: ref string -> i64` | `Utf8String.length :: ref utf8string -> i64` |
+| 長さ取得関数 | `String.len :: ref string -> i64` | `Utf8String.len :: ref utf8string -> i64` |
 | 添字 `text[i]` / `text[^0]` | `i16u` を返す（範囲外はトラップ） | `ubyte`（`i8u`）を返す（範囲外はトラップ） |
 | `for unit in text do` | コード単位を `i16u` として先頭から列挙 | バイトを `ubyte` として先頭から列挙 |
 | 連結演算子 `+` | 両辺を消費してコード単位列を連結 | 両辺を消費して UTF-8 バイト列を連結 |
@@ -130,7 +130,7 @@ $"lines={(String.split "\n" message).length} matched={digits}"
 
 `String.slice` はサロゲートペアの途中位置であっても有効なインデックス範囲内ならそのまま切り出しますが、`Utf8String.slice` / `Utf8String.sub` は始点と終点の双方が Unicode スカラー境界でなければ（空区間であっても）安全に `Maybe.None` を返します。
 
-なお、文字列のバッファを `String.to_code_units` や `Utf8String.to_bytes` で配列へ移せば、半開スライス `ref units[1 ..< ^0]` や閉区間スライス `ref units[1 ..= 3]` でゼロコピーの部分参照を作ることができます。`utf8string` は `Utf8String.as_bytes (ref text)` で文字列を手放さずにバイト列の共有スライスを借りられます（借りている間、元の文字列は置き換え・移動できません）。
+なお、文字列のバッファを `String.to_u16` や `Utf8String.to_bytes` で配列へ移せば、半開スライス `ref units[1 ..< ^0]` や閉区間スライス `ref units[1 ..= 3]` でゼロコピーの部分参照を作ることができます。`utf8string` は `Utf8String.as_bytes (ref text)` で文字列を手放さずにバイト列の共有スライスを借りられます（借りている間、元の文字列は置き換え・移動できません）。
 
 ```tsuzuri run=part%3DTsu%20utf8_mid%3Dnone%20window_len%3D5
 let title = "Tsuzuri"
@@ -167,10 +167,10 @@ $"equal={equal} utf16_gt={utf16_gt} utf8_lt={utf8_lt}"
 | 関数 | シグネチャ | 契約と失敗時の挙動 |
 | --- | --- | --- |
 | `String.from_utf8` | `ref utf8string -> string` | UTF-8 を UTF-16 へ変換（入力は借用のみ） |
-| `Utf8String.from_string` | `ref string -> utf8string` | UTF-16 を UTF-8 へ変換。**孤立サロゲートが含まれる場合はトラップ** |
+| `Utf8String.of_str` | `ref string -> utf8string` | UTF-16 を UTF-8 へ変換。**孤立サロゲートが含まれる場合はトラップ** |
 | `String.is_well_formed` | `ref string -> bool` | 孤立サロゲートを含まない整形式 UTF-16 であれば `true` |
 | `String.to_well_formed` | `ref string -> string` | 孤立サロゲートを 1 単位ずつ `U+FFFD` に置換した新しい `string` を返す |
-| `String.to_code_units` / `from_code_units` | `own string -> [i16u]` / `own [i16u] -> string` | ヒープバッファのポインタをそのまま移譲（`compact` モードの Latin-1 文字列のみ拡縮変換） |
+| `String.to_u16` / `from_code_units` | `own string -> [i16u]` / `own [i16u] -> string` | ヒープバッファのポインタをそのまま移譲（`compact` モードの Latin-1 文字列のみ拡縮変換） |
 | `Utf8String.to_bytes` / `from_bytes` | `own utf8string -> [ubyte]` / `own [ubyte] -> Maybe<utf8string>` | バイト配列との間で所有権を移譲。`from_bytes` は不正 UTF-8 なら解放して `None` |
 | `Utf8String.as_bytes` / `is_valid` / `from_slice` | `ref utf8string -> ref [ubyte]` / `ref [ubyte] -> bool` / `ref [ubyte] -> Maybe<utf8string>` | 複製なしの借用、消費しない検証、検証してから 1 回の確保で複製（不正なら確保せずに `None`） |
 
@@ -203,7 +203,7 @@ $"well_formed={well_formed} repaired={repaired}"
 
 | 用途・連携先 | 推奨する型・モジュール | 理由 |
 | --- | --- | --- |
-| コンソール表示・`Display`・文字列補間 | `string` | `Display.display` や `IO.writeln` の標準型が `string` であるため |
+| コンソール表示・`Display`・文字列補間 | `string` | `Display.display` や `IO.puts` の標準型が `string` であるため |
 | JavaScript / WebAssembly バインディング | `string` | `--emit bindings-js` が UTF-16 ベースで JS 文字列と相互変換するため |
 | Windows Win32 ワイド文字列 / C の `uint16_t*` | `string` + [`ZString`](../stdlib/text/zstring.md) | 内部 NUL 検査付きの NUL 終端 UTF-16 バッファとして安全に渡せるため |
 | ファイル入出力・ネットワーク・HTTP / JSON バイト列 | `utf8string` | 不正バイト列を型レベルで排除でき、UTF-8 プロトコルと無変換で対応するため |

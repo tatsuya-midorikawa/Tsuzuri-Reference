@@ -147,7 +147,7 @@ check_len 0
 呼び出し区間内で呼び出し元と同一の実行コンテキスト上で同期的・直列にのみ実行され、呼び出し完了後に決して保持されない非エスケープコールバック引数に**直接記述された無名ラムダ式**（パイプライン `xs |> f (\x -> ...)`・`(\() -> ...) |> g`、および配列・リスト初期化子 `new [T](n, \i -> ...)`・`new [|T|](n, \i -> ...)` を含む。計算式ビルダー操作 `.tc` および `IO { ... }` のデシュガーは対象外）では、外側の排他参照 `ref mut T`（可変スライス `ref mut [T..]` を含む）の再借用捕捉、および外側の `let mut` 変数の暗黙排他借用捕捉・直接代入が許可されます。
 
 - **対象となる高階関数・組み込み**:
-  - 同期直列組み込み（`Mutex.with_lock`・`RwMutex.with_read`・`RwMutex.with_write`・`OnceValue.get`・`Anchor.read`・`Anchor.read_shared`・`Anchor.update`・`Routine.with_locked_thread`・`ObjC.with_autorelease_pool`・`Array.update`・`FixedArray.init`・`Cond.wait_with`。スタックアンワインドを伴う `Domain.run` および `pure` 関数型仮引数は対象外）。
+  - 同期直列組み込み（`Mutex.with_lock`・`RwMutex.with_read`・`RwMutex.with_write`・`OnceValue.get`・`Anchor.read`・`Anchor.read_shared`・`Anchor.update`・`Routine.with_locked_thread`・`ObjC.pool`・`Array.update`・`FixedArray.init`・`Cond.wait_with`。スタックアンワインドを伴う `Domain.run` および `pure` 関数型仮引数は対象外）。
   - コールグラフ解析により、コールバック仮引数が返却・格納・部分適用・並列／並行実行（`Parallel.*`・`tzroutine`）・ホスト関数渡し・同一呼び出し内での重複渡し・自己再入呼び出しのいずれも行われないと証明された非 `pure` 関数仮引数の完全適用位置（`Array.iter`・`Array.map`・`Array.fold`・`Maybe.map`・`Result.map`・`Once.call` や利用者定義の直列高階関数）。直接渡しのコールバックでは捕捉した `ref mut` ポインタがヒープ確保ゼロで受け渡されます。
 - **排他性と寿命の検査規則**:
   - **再利用・エスケープ・遅延・並列・再入の拒否**: ラムダを変数へ束縛・返却・部分適用する場合、遅延列（`Seq.map` 等）・再入呼び出し・重複渡し（`both f f`）・`Domain.run`・`pure` 仮引数・`Owned.function` で排他借用を捕捉する場合は `E1005`（`capture_exclusive_in_reusable_function` 等）、`tzroutine` や `Parallel.*` 等の並行・並列境界を跨ぐ場合は `E1013` で拒否されます。
@@ -261,7 +261,7 @@ Tsuzuri コンパイラは、意味論・評価順序・所有権・公開 ABI �
 - **クロージャアダプタのオンデマンド生成**: 部分適用や関数値（`%tz.closure`）として参照される関数には静的ディスクリプタ `@tz.desc.*`・段階適用アダプタ `@tz.apply.*`・捕捉環境の複製／解放ヘルパー `@tz.env.clone.*`・`@tz.env.drop.*` が必要になりますが、コンパイラはこれらを全関数へ無条件には出力せず、コード生成中に実際に関数値や `tzroutine` 起動経路から参照された関数に対してのみオンデマンドで生成します。直接完全適用のみで呼ばれる多引数関数、組み込みラッパー、直接呼び出しへ展開される配列初期化ラムダ（`new [T](n, \i -> ...)` 等）にはアダプタが生成されないため、生成 IR サイズとコンパイル時間が削減されます。
 - **同期高階関数・高階組み込みへの非エスケープラムダ直接展開と捕捉環境スタック化**:
   - ユーザー定義の高階関数および標準ライブラリの同期高階関数（`Array.init`・`Array.map`・`Array.fold`・`List.map`・`Maybe.bind`・`Seq.*` 等）へ非エスケープなラムダ式を渡す場合、コンパイラの継続特殊化によって既知ラムダの直接呼び出しと捕捉環境の関数フレーム（スタック）配置へ最適化されます。
-  - さらに、コンパイラ組み込みとして直接 IR 生成される同期高階組み込み関数群（`Array.update`・`Mutex.with_lock`・`RwMutex.with_read`／`RwMutex.with_write`・`Anchor.read`／`Anchor.read_shared`／`Anchor.update`・`OnceValue.get`・`Routine.with_locked_thread`・`ObjC.with_autorelease_pool`・`Cond.wait_with`）についても、非エスケープなラムダ式を直接（またはパイプライン `|>` 経由で）完全適用すると、`%tz.closure` を構築せずに呼び出し地点へインライン展開し捕捉値を直接受け渡します。これにより、16 バイトのインライン即値スロットを超える複数ローカル変数を捕捉するラムダを渡しても、クロージャ環境のヒープ確保および間接呼び出しが発生しません（左から右の引数評価順序・境界検査・ロックや autorelease pool の獲得／解放境界・`Drop` 順序は完全に維持されます）。
+  - さらに、コンパイラ組み込みとして直接 IR 生成される同期高階組み込み関数群（`Array.update`・`Mutex.with_lock`・`RwMutex.with_read`／`RwMutex.with_write`・`Anchor.read`／`Anchor.read_shared`／`Anchor.update`・`OnceValue.get`・`Routine.with_locked_thread`・`ObjC.pool`・`Cond.wait_with`）についても、非エスケープなラムダ式を直接（またはパイプライン `|>` 経由で）完全適用すると、`%tz.closure` を構築せずに呼び出し地点へインライン展開し捕捉値を直接受け渡します。これにより、16 バイトのインライン即値スロットを超える複数ローカル変数を捕捉するラムダを渡しても、クロージャ環境のヒープ確保および間接呼び出しが発生しません（左から右の引数評価順序・境界検査・ロックや autorelease pool の獲得／解放境界・`Drop` 順序は完全に維持されます）。
   - トラップ隔離境界を持つ `Domain.run` については、`setjmp` / VEH の関数呼び出し境界を保ったまま単一特殊化経由で呼び出し、1 KiB 以下（1 関数あたり追加スタック予算合計 4 KiB 以下）の捕捉環境を呼び出し元のスタックフレーム（エントリーブロックの `alloca`）へ配置してヒープ確保を省略します（再帰関数・`tzroutine` 本体などの対象外経路では従来どおりヒープ確保へフォールバックします）。
 
 ```tsuzuri run=115

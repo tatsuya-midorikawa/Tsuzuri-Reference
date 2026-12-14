@@ -13,7 +13,7 @@
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、`ZString.of` と `ZString.to_string` はどちらも変換元の文字列参照 1 つを引数に取り、`"hello" |> ZString.of` のようにパイプラインで渡せます。なお `ZString.literal "..."` は文字列リテラルを直接取る特別なコンパイル時構文であり、高階関数へ関数値として渡したりパイプラインの右辺に置いたりはできません。
+[標準ライブラリの設計規約](../conventions.md)に従い、`ZString.of` と `ZString.str` はどちらも変換元の文字列参照 1 つを引数に取り、`"hello" |> ZString.of` のようにパイプラインで渡せます。なお `ZString.literal "..."` は文字列リテラルを直接取る特別なコンパイル時構文であり、高階関数へ関数値として渡したりパイプラインの右辺に置いたりはできません。
 
 ## 型と公開関数一覧（全 2 関数 + コンパイル時リテラル構文）
 
@@ -32,7 +32,7 @@ union Error = InteriorNul of i64         // Eq, Display を実装
 | --- | --- | --- | --- | --- |
 | `ZString.literal` | `string -> ref ZString`（リテラル専用） | 内部 NUL でコンパイル時 `E1005` | $O(1)$ | 静的領域の NUL 終端 UTF-16 データを指す共有参照を返す |
 | `ZString.of` | `ref string -> Result<ZString, ZString.Error>` | 内部 NUL で `Error (InteriorNul i)` | $O(n)$ | `text` を検証し、末尾 NUL を付加した所有 `ZString` を構築 |
-| `ZString.to_string` | `ref ZString -> string` | なし | $O(n)$ | 末尾 NUL を除いたコード単位列から通常の所有 `string` を生成 |
+| `ZString.str` | `ref ZString -> string` | なし | $O(n)$ | 末尾 NUL を除いたコード単位列から通常の所有 `string` を生成 |
 
 `InteriorNul` が保持するオフセット `i` は 0 始まりの UTF-16 コード単位位置です（サロゲートペアの絵文字は 2 コード単位として数えられます）。
 

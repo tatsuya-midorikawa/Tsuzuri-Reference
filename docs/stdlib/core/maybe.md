@@ -28,7 +28,7 @@ match parsed with
 | None -> 0
 ```
 
-`None` 単独では要素型 `'a` が決まらないため、文脈から型が推論できない場合は `E1015` となります。`let missing: Maybe<i64> = None` のように型注釈を添えるか、`Maybe.default_value 0 None` のように型が確定する関数へ渡します。
+`None` 単独では要素型 `'a` が決まらないため、文脈から型が推論できない場合は `E1015` となります。`let missing: Maybe<i64> = None` のように型注釈を添えるか、`Maybe.or 0 None` のように型が確定する関数へ渡します。
 
 ### パターンマッチと所有権
 
@@ -132,8 +132,8 @@ Maybe.or "stopped" checked
 | `Maybe.is_some` | `ref (Maybe<'a>) -> bool` | `Some` であれば `true` を返す（共有借用） |
 | `Maybe.is_none` | `ref (Maybe<'a>) -> bool` | `None` であれば `true` を返す（共有借用） |
 | `Maybe.get` | `own Maybe<'a> -> 'a` | 所有値を消費して `Some` の中身を返す。`None` の場合はトラップする |
-| `Maybe.default_value` | `own 'a -> own Maybe<'a> -> 'a` | `Some` なら中身を、`None` なら事前評価済みの既定値 `fallback` を返す |
-| `Maybe.default_with` | `own (unit -> 'a) -> own Maybe<'a> -> 'a` | `Some` なら中身を、`None` のときのみ `fallback ()` を呼び出してその結果を返す |
+| `Maybe.or` | `own 'a -> own Maybe<'a> -> 'a` | `Some` なら中身を、`None` なら事前評価済みの既定値 `fallback` を返す |
+| `Maybe.or_fn` | `own (unit -> 'a) -> own Maybe<'a> -> 'a` | `Some` なら中身を、`None` のときのみ `fallback ()` を呼び出してその結果を返す |
 
 `default_value` の第1引数は正格評価されるため、構築コストが高い既定値や副作用・トラップを伴う式には遅延評価版の `default_with` を使用します。
 

@@ -80,7 +80,7 @@ Tsuzuri 内の `string` は UTF-16 コード単位列であり、OS との境界
 
 - **`Os.encode text`**: `string` が整形式（孤立サロゲートを含まない）であれば `Ok utf8string` を返し、孤立サロゲートを含めば `Error { kind: InvalidEncoding, code: 0 }` を返します。
 - **`Os.decode bytes`**: `[ubyte]` が妥当な UTF-8 であれば `Ok string` を返し、不正なバイト列であれば置換せずに `Error { kind: InvalidEncoding, code: 0 }` を返します。
-- **`Os.split_names bytes`**: 各要素が NUL（`0ubyte`）で終端されたバイト列（[`Dir.list`](./dir.md) や [`Env.args`](./env.md) の内部形式）を `[string]` に分割します。1 要素でも不正な UTF-8 があれば全体が `InvalidEncoding` となります。
+- **`Os.split_names bytes`**: 各要素が NUL（`0ubyte`）で終端されたバイト列（[`Dir.ls`](./dir.md) や [`Env.args`](./env.md) の内部形式）を `[string]` に分割します。1 要素でも不正な UTF-8 があれば全体が `InvalidEncoding` となります。
 - **`Os.decode_i64 offset bytes`**: `bytes` の `offset` から 8 バイトをリトルエンディアンの `i64` として読み取ります。
 - **`Os.error_of_status status`**: ランタイム内部のステータスワード `(kind <<< 32) | code`（`kind` は宣言順 1〜6、その他は `Other`）を `Os.Error` に変換します。
 

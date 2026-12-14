@@ -33,12 +33,11 @@ $"word={word} loud={loud} twice={twice}"
 
 | 関数 | シグネチャ | 失敗 | 説明 |
 | --- | --- | --- | --- |
-| `String.length` | `ref string -> i64` | なし | UTF-16 コード単位数を返す（`.length` と等価、$O(1)$） |
-| `String.char_count` | `ref string -> i64` | なし | `char` 要素数（`length` と同値、スカラー数ではない、$O(1)$） |
+| `String.len` | `ref string -> i64` | なし | UTF-16 コード単位数（`char` 要素数。スカラー数ではない。`.length` と等価、$O(1)$） |
 | `String.chars` | `ref string -> [char]` | なし | 各コード単位を `char` に変換した新しい配列を返す（$O(n)$） |
 | `String.decode_at` | `i64 -> ref string -> (char * i64)` | 範囲外でトラップ | 指定位置の `char` と次のオフセット `offset + 1` の組を返す（$O(1)$） |
 
-`decode_at` はサロゲートペアを合成せず、常に 1 コード単位だけ進みます。補助平面の文字（例: `"😀"`）は 2 コード単位で構成されるため、`char_count` は `2`、`chars` は長さ 2 の配列になります。
+`decode_at` はサロゲートペアを合成せず、常に 1 コード単位だけ進みます。補助平面の文字（例: `"😀"`）は 2 コード単位で構成されるため、`String.len` は `2`、`chars` は長さ 2 の配列になります。
 
 ```tsuzuri run=decoded%3D%5BA%5D1%20chars%3D%5B%27%5CuD83D%27%2C%20%27%5CuDE00%27%5D%20units%3D2%20last%3D66
 let text = "AB"
@@ -60,8 +59,8 @@ $"decoded={decoded} chars={chars} units={String.len "😀"} last={last}"
 | `String.find` | `ref string -> ref string -> Maybe<i64>` | 一致なしで `None` | 先頭から検索し、最初の一致の開始オフセットを返す |
 | `String.rfind` | `ref string -> ref string -> Maybe<i64>` | 一致なしで `None` | 末尾から検索し、最後の一致の開始オフセットを返す |
 | `String.contains` | `ref string -> ref string -> bool` | なし | `needle` が `text` に含まれるかを判定 |
-| `String.starts_with` | `ref string -> ref string -> bool` | なし | `text` が `prefix` で始まるかを判定 |
-| `String.ends_with` | `ref string -> ref string -> bool` | なし | `text` が `suffix` で終わるかを判定 |
+| `String.has_pfx` | `ref string -> ref string -> bool` | なし | `text` が `prefix` で始まるかを判定 |
+| `String.has_sfx` | `ref string -> ref string -> bool` | なし | `text` が `suffix` で終わるかを判定 |
 | `String.compare` | `ref string -> ref string -> i64` | なし | 符号なし 16 ビットコード単位の辞書順で `-1`・`0`・`1` を返す（$O(\min(n, m))$） |
 
 `String.compare` の比較順序は演算子 `<` と同一であり、ロケールには依存しません。
@@ -107,8 +106,8 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 | `String.trim` | `ref string -> string` | なし | 先頭および末尾の ASCII 空白文字を除去 |
 | `String.trim_start` | `ref string -> string` | なし | 先頭の ASCII 空白文字を除去 |
 | `String.trim_end` | `ref string -> string` | なし | 末尾の ASCII 空白文字を除去 |
-| `String.to_ascii_lower` | `ref string -> string` | なし | ASCII 英大文字 `'A'`〜`'Z'` を小文字に変換 |
-| `String.to_ascii_upper` | `ref string -> string` | なし | ASCII 英小文字 `'a'`〜`'z'` を大文字に変換 |
+| `String.lower` | `ref string -> string` | なし | ASCII 英大文字 `'A'`〜`'Z'` を小文字に変換 |
+| `String.upper` | `ref string -> string` | なし | ASCII 英小文字 `'a'`〜`'z'` を大文字に変換 |
 
 除去対象となる ASCII 空白文字はコード単位 `9`〜`13`（`\t`, `\n`, `\v`, `\f`, `\r`）および `32`（半角空白）のみであり、全角空白（U+3000）などの非 ASCII 空白は保持されます。Unicode 全域の大小文字変換や正規化には[`Unicode`](unicode.md)モジュールを使用します。
 
@@ -116,8 +115,8 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 
 | 関数 | シグネチャ | 所有権 | 失敗 | 説明 |
 | --- | --- | --- | --- | --- |
-| `String.to_code_units` | `string -> [i16u]` | 入力をムーブ | なし | 内部コード単位列を配列へ変換（孤立サロゲートも保持） |
-| `String.from_code_units` | `[i16u] -> string` | 入力をムーブ | 長さ $> 2^{53}-1$ でトラップ | コード単位配列から `string` を構築 |
+| `String.to_u16` | `string -> [i16u]` | 入力をムーブ | なし | 内部コード単位列を配列へ変換（孤立サロゲートも保持） |
+| `String.of_u16` | `[i16u] -> string` | 入力をムーブ | 長さ $> 2^{53}-1$ でトラップ | コード単位配列から `string` を構築 |
 | `clone_string` | `ref string -> string` | 共有借用 | なし | 文字列を複製して新しい所有値を返す（モジュール修飾なし、$O(n)$） |
 | `String.from_utf8` | `ref utf8string -> string` | 共有借用 | 長さ上限超過でトラップ | 妥当な UTF-8 文字列を UTF-16 の `string` へ変換（$O(n)$） |
 | `String.is_well_formed` | `ref string -> bool` | 共有借用 | なし | 孤立サロゲートを含まない整形式 UTF-16 であれば `true`（$O(n)$） |
@@ -125,7 +124,7 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 
 非 Latin-1 コード単位（$\ge \text{0x0100}$）を含むヒープ確保された `string` に対する `to_code_units`、およびそのような配列に対する `from_code_units` はバッファの所有権をそのまま移譲し、要素コピーを行いません（定数領域のリテラルや SSO 文字列はヒープへ複製されます）。コンパクト文字列表現により内部で Latin-1（全コード単位 $\le \text{0xFF}$）として保持されている文字列については、1 バイト幅と 2 バイト幅の相互変換が $O(n)$ で行われますが、観測される値・孤立サロゲートの保持・トラップ条件は完全に同一です。
 
-標準出力や `Utf8String.from_string` は整形式の UTF-16 を要求するため、孤立サロゲートを含む可能性がある文字列を出力・変換する前には `String.is_well_formed` で検査するか、`String.to_well_formed` で置換してください。
+標準出力や `Utf8String.of_str` は整形式の UTF-16 を要求するため、孤立サロゲートを含む可能性がある文字列を出力・変換する前には `String.is_well_formed` で検査するか、`String.to_well_formed` で置換してください。
 
 ### SIMD による比較・UTF 変換の高速化
 

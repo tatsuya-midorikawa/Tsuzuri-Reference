@@ -9,7 +9,7 @@
 ## 要点
 
 - 型は `SmallBytes` で、常に非 `Copy` のオペークな標準レコード（値サイズ 64 バイト）です。外部からの構築・フィールド参照・パターン分解・レコード更新構文は `E1022`、公開 ABI への `export def` は `E1008` となります。
-- インライン上限は固定で **30 バイト**（`SmallBytes.inline_capacity()`）です。長さ `0..=30` の間は内部のヒープ `Vec` を未確保のまま保持するため、`empty`・`of_slice`・`of_utf8`・`clone`・`as_slice`・比較・ハッシュ・インライン範囲内の追加／削除／上書き／クリアのすべてが**ヒープ確保 0 回**で完結します。
+- インライン上限は固定で **30 バイト**（`SmallBytes.inline_cap()`）です。長さ `0..=30` の間は内部のヒープ `Vec` を未確保のまま保持するため、`empty`・`of_slice`・`of_utf8`・`clone`・`as_slice`・比較・ハッシュ・インライン範囲内の追加／削除／上書き／クリアのすべてが**ヒープ確保 0 回**で完結します。
 - バイナリセーフであり、内部の NUL バイト（`0ubyte`）や不正な UTF-8 バイト列もそのまま保持できます。UTF-8 検証付き変換には `to_utf8` を使用します。
 - 31 バイト以上に達すると、容量 `max(必要長, 60)` の `Vec<ubyte>` へ自動でスピルします。一度スピルした後（`is_inline == false`）は `pop` や `clear` で長さを減らしてもヒープ容量を維持して再利用しますが、`SmallBytes.clone` は現在長が 30 バイト以下ならインライン表現へ戻して 0 回確保で複製します。
 - `SmallBytes.as_slice` はコピーも確保もせずに連続スライス `ref [ubyte]` を共有借用します。
@@ -20,7 +20,7 @@
 
 ### 生成・検査・ゼロコピー借用
 
-空の `SmallBytes` は `SmallBytes.empty()`、インライン上限は `SmallBytes.inline_capacity()` で取得します（どちらも 0 引数関数のため括弧を密着させます）。
+空の `SmallBytes` は `SmallBytes.empty()`、インライン上限は `SmallBytes.inline_cap()` で取得します（どちらも 0 引数関数のため括弧を密着させます）。
 
 - **`of_slice`** / **`of_utf8`**: 30 バイト以下ならヒープ確保 0 回でインライン格納します。
 - **`of_bytes`**: 所有 `[ubyte]` を受け取り、30 バイト以下ならインライン格納、31 バイト以上ならコピーなしで直接ヒープバッファを移送します。
@@ -73,7 +73,7 @@ $"valid={valid} byte1={byte1}"
 
 ## 引数の順序
 
-構築関数と `SmallBytes.inline_capacity()` を除くすべての関数は、対象となる `SmallBytes` を**最後の引数**に配置します（[標準ライブラリの設計規約と引数の順序](../conventions.md)）。
+構築関数と `SmallBytes.inline_cap()` を除くすべての関数は、対象となる `SmallBytes` を**最後の引数**に配置します（[標準ライブラリの設計規約と引数の順序](../conventions.md)）。
 
 ```tsuzuri run=bytes%3D%5B10%2C%2099%2C%2030%5D%20len%3D3
 let updated =
@@ -124,24 +124,24 @@ $"eq={eq} hash_eq={hash_eq} lookup={lookup}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `SmallBytes.empty` | `SmallBytes` | インライン格納の空 `SmallBytes` を生成する（確保なし、`SmallBytes.empty()` で呼び出す） |
-| `SmallBytes.inline_capacity` | `i64` | ヒープ確保なしで格納できる最大バイト数 `30` を返す（`SmallBytes.inline_capacity()` で呼び出す） |
+| `SmallBytes.inline_cap` | `i64` | ヒープ確保なしで格納できる最大バイト数 `30` を返す（`SmallBytes.inline_cap()` で呼び出す） |
 | `SmallBytes.of_slice` | `ref [ubyte] -> SmallBytes` | スライスを複製して生成する（30 バイト以下はヒープ確保 0 回） |
-| `SmallBytes.of_bytes` | `own [ubyte] -> SmallBytes` | 所有配列を受け取る（30 バイト以下はインライン化、超過時はコピーなしでヒープ移送） |
+| `SmallBytes.of` | `own [ubyte] -> SmallBytes` | 所有配列を受け取る（30 バイト以下はインライン化、超過時はコピーなしでヒープ移送） |
 | `SmallBytes.of_utf8` | `ref utf8string -> SmallBytes` | `utf8string` の UTF-8 バイト列を複製して生成する（30 バイト以下はヒープ確保 0 回） |
 
 ### 検査・参照・変換
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `SmallBytes.length` | `ref SmallBytes -> i64` | 保持しているバイト数を返す |
-| `SmallBytes.capacity` | `ref SmallBytes -> i64` | 再確保なしで保持できる容量を返す（インライン時は `30`、スピル後は `Vec` の容量） |
+| `SmallBytes.len` | `ref SmallBytes -> i64` | 保持しているバイト数を返す |
+| `SmallBytes.cap` | `ref SmallBytes -> i64` | 再確保なしで保持できる容量を返す（インライン時は `30`、スピル後は `Vec` の容量） |
 | `SmallBytes.is_empty` | `ref SmallBytes -> bool` | バイト数が `0` であれば `true` を返す |
 | `SmallBytes.is_inline` | `ref SmallBytes -> bool` | ヒープバッファを使わずインライン領域に格納していれば `true` を返す |
 | `SmallBytes.as_slice` | `ref SmallBytes -> ref [ubyte]` | 保持中のバイト列をコピー・確保なしで連続スライスとして借用する |
 | `SmallBytes.get` | `own i64 -> ref SmallBytes -> Maybe<ubyte>` | `index` 位置のバイトを `Some` で返す（範囲外は `None`） |
 | `SmallBytes.at` | `own i64 -> ref SmallBytes -> ubyte` | `index` 位置のバイトを返す（範囲外はトラップ） |
 | `SmallBytes.clone` | `ref SmallBytes -> SmallBytes` | 複製を返す（現在長が 30 バイト以下ならヒープ確保 0 回でインライン格納） |
-| `SmallBytes.to_bytes` | `own SmallBytes -> [ubyte]` | 所有 `[ubyte]` へ変換する（スピル済みならコピーなしでバッファを移送） |
+| `SmallBytes.to_array` | `own SmallBytes -> [ubyte]` | 所有 `[ubyte]` へ変換する（スピル済みならコピーなしでバッファを移送） |
 | `SmallBytes.to_utf8` | `ref SmallBytes -> Maybe<utf8string>` | UTF-8 として妥当であれば `utf8string` へ複製して `Some`、不正なら `None` を返す |
 
 ### 更新操作
@@ -165,19 +165,19 @@ $"eq={eq} hash_eq={hash_eq} lookup={lookup}"
 | 関数 | 計算量 | 関連 |
 | --- | --- | --- |
 | `SmallBytes.empty` | $O(1)$ | - |
-| `SmallBytes.inline_capacity` | $O(1)$ | - |
+| `SmallBytes.inline_cap` | $O(1)$ | - |
 | `SmallBytes.of_slice` | $O(n)$ | - |
-| `SmallBytes.of_bytes` | $O(n)$ | - |
+| `SmallBytes.of` | $O(n)$ | - |
 | `SmallBytes.of_utf8` | $O(n)$ | - |
-| `SmallBytes.length` | $O(1)$ | - |
-| `SmallBytes.capacity` | $O(1)$ | - |
+| `SmallBytes.len` | $O(1)$ | - |
+| `SmallBytes.cap` | $O(1)$ | - |
 | `SmallBytes.is_empty` | $O(1)$ | - |
 | `SmallBytes.is_inline` | $O(1)$ | - |
 | `SmallBytes.as_slice` | $O(1)$ | - |
 | `SmallBytes.get` | $O(1)$ | - |
 | `SmallBytes.at` | $O(1)$ | - |
 | `SmallBytes.clone` | $O(n)$ | - |
-| `SmallBytes.to_bytes` | $O(n)$ | - |
+| `SmallBytes.to_array` | $O(n)$ | - |
 | `SmallBytes.to_utf8` | $O(n)$ | - |
 | `SmallBytes.push_mut` | 償却 $O(1)$、最悪 $O(n)$ | `SmallBytes.push` |
 | `SmallBytes.push` | 償却 $O(1)$、最悪 $O(n)$ | `SmallBytes.push_mut` |

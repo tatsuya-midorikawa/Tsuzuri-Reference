@@ -17,7 +17,7 @@
 
 ### 基本操作とブラケット添字
 
-空マップは `HashMap.empty()`（0引数関数のため括弧を密着させます）、事前容量確保は `HashMap.with_capacity count`（`0 <= count <= 2^60`、範囲外はトラップ）で生成します。既存キーへの `HashMap.insert` はキー代表値と並び位置を保ったまま値のみを置換します。
+空マップは `HashMap.empty()`（0引数関数のため括弧を密着させます）、事前容量確保は `HashMap.with_cap count`（`0 <= count <= 2^60`、範囲外はトラップ）で生成します。既存キーへの `HashMap.insert` はキー代表値と並び位置を保ったまま値のみを置換します。
 
 ```tsuzuri run=len%3D3%20alice%3D100%20bob%3D85
 let scores =
@@ -133,7 +133,7 @@ $"keys={HashMap.keys m}"
 
 `HashMap.empty()` と `with_capacity` は高速な固定混合関数（MurmurHash3 系の fmix64）を使用します。外部ネットワーク入力など攻撃者がキーを選べる環境では、スロット衝突を誘発する HashDoS を防ぐため、128ビット鍵付き **SipHash-1-3** でスロット位置を分散させる以下のコンストラクタを使用します。
 
-- **`HashMap.with_seed seed`** / **`HashMap.with_capacity_and_seed count seed`**: 指定した `i64u` シードを SplitMix64 で128ビット鍵に展開して使用します。
+- **`HashMap.with_seed seed`** / **`HashMap.with_cap_seed count seed`**: 指定した `i64u` シードを SplitMix64 で128ビット鍵に展開して使用します。
 - **`HashMap.randomized ()`** / **`HashMap.try_randomized ()`**: OS の乱数源（`Random.next_u64 ()`）からシードを取得する `IO` アクションです（`unit` 引数をとるため `HashMap.randomized ()` のように呼び出します。OS API を持たない既定の `wasm32` ターゲットでは `E2000` となるため、ホストから渡したシードで `with_seed` を呼びます）。
 
 ```tsuzuri run=20%20true
@@ -154,14 +154,14 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `HashMap.empty` | `HashMap<'key, 'value>` | 固定混合の空マップを生成する（`HashMap.empty()` で呼び出す） |
-| `HashMap.with_capacity` | `own i64 -> HashMap<'key, 'value>` | `count` 件まで再確保なしで格納できる空マップを生成する（負荷率上限 0.5） |
+| `HashMap.with_cap` | `own i64 -> HashMap<'key, 'value>` | `count` 件まで再確保なしで格納できる空マップを生成する（負荷率上限 0.5） |
 | `HashMap.with_seed` | `own i64u -> HashMap<'key, 'value>` | 指定シードによる SipHash-1-3 混合を行う空マップを生成する |
-| `HashMap.with_capacity_and_seed` | `own i64 -> own i64u -> HashMap<'key, 'value>` | 容量事前確保とシード指定を同時に行う空マップを生成する |
+| `HashMap.with_cap_seed` | `own i64 -> own i64u -> HashMap<'key, 'value>` | 容量事前確保とシード指定を同時に行う空マップを生成する |
 | `HashMap.randomized` | `own unit -> IO<HashMap<'key, 'value>>` | OS 乱数シードで初期化する `IO` アクション（乱数取得失敗時はトラップ、`random` 権限） |
 | `HashMap.try_randomized` | `own unit -> IO<Result<HashMap<'key, 'value>, Os.Error>>` | OS 乱数シードで初期化し失敗を `Result.Error` で返す `IO` アクション（`random` 権限） |
 | `HashMap.reserve_mut` | `own i64 -> ref mut HashMap<'key, 'value> -> unit` | 追加 `additional` 件分の容量をインプレースで事前確保する |
 | `HashMap.clear_mut` | `ref mut HashMap<'key, 'value> -> unit` | 確保済み容量を維持したまま全エントリをインプレース削除する |
-| `HashMap.length` | `ref HashMap<'key, 'value> -> i64` | エントリ数を返す |
+| `HashMap.len` | `ref HashMap<'key, 'value> -> i64` | エントリ数を返す |
 | `HashMap.is_empty` | `ref HashMap<'key, 'value> -> bool` | エントリ数が `0` であれば `true` を返す |
 | `HashMap.longest_probe` | `ref HashMap<'key, 'value> -> i64` | 理想スロットからの最大線形探査距離を返す（空マップは `0`、診断用） |
 | `HashMap.sip13` | `own i64u -> own i64u -> own i64u -> i64u` | 128ビット鍵 `(key0, key1)` による1ワード（64ビット）の SipHash-1-3 を計算する |
@@ -170,8 +170,8 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `HashMap.contains_key` | `(Hash<'key>, Eq<'key>) => own 'key -> ref HashMap<'key, 'value> -> bool` | キーを消費して存在判定を行う |
-| `HashMap.contains_key_ref` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref HashMap<'key, 'value> -> bool` | キーを共有借用して存在判定を行う |
+| `HashMap.has` | `(Hash<'key>, Eq<'key>) => own 'key -> ref HashMap<'key, 'value> -> bool` | キーを消費して存在判定を行う |
+| `HashMap.has_ref` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref HashMap<'key, 'value> -> bool` | キーを共有借用して存在判定を行う |
 | `HashMap.get` | `(Hash<'key>, Eq<'key>, Copy<'value>) => own 'key -> ref HashMap<'key, 'value> -> Maybe<'value>` | キーを消費し、対応する値のコピーを `Some`（不在なら `None`）で返す |
 | `HashMap.get_ref` | `(Hash<'key>, Eq<'key>, Copy<'value>) => ref 'key -> ref HashMap<'key, 'value> -> Maybe<'value>` | キーを共有借用し、対応する値のコピーを `Some`（不在なら `None`）で返す |
 | `HashMap.at` | `(Hash<'key>, Eq<'key>) => own 'key -> ref HashMap<'key, 'value> -> ref 'value` | キーを消費し、値への共有参照を返す（不在時はトラップ） |

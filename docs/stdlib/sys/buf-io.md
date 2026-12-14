@@ -8,8 +8,8 @@
 
 - エラー・補助ストリーム向けの **8 関数**（`os_error`、`tcp_with_timeout`・`tcp_stream`・`tcp_timeout`、`cursor`・`chunked_cursor`・`cursor_position`・`cursor_remaining`）、`BufReader<'r>` 向けの **15 関数**、`BufWriter<'w>` 向けの **12 関数**の計 **35 公開関数**、ならびに型クラス `ByteStream.ByteRead<'r>`・`ByteStream.ByteWrite<'w>` を提供します。
 - `BufIo.reader` と `BufIo.writer` の既定バッファ容量はいずれも **8,192 バイト（8 KiB）** であり、`reader_with_capacity` / `writer_with_capacity` で任意の固定容量（`capacity >= 1`、`capacity < 1` はトラップ）を指定できます。`BufReader`・`BufWriter`・`Cursor`・`TcpTimeout` はすべてオペークなレコード型です（モジュール外からの直接構築・フィールド参照・分解は `E1022`）。
-- `read_until` と `read_line` は SIMD の [`Bytes.find_byte`](../encoding/bytes.md) で内部バッファを高速走査し、必須の上限引数 `max_bytes` によってデリミタを送らない悪意あるピアからのメモリ枯渇を `BufIo.LimitExceeded` で防ぎます。`read_line` はチャンク境界を跨いで分割到着する `\r\n` も正確に除去します。
-- `BufReader` と `BufWriter` は **`Drop` を実装しない**ため、[`IO`](./io.md) ブロック内の `let!` 継続を跨いで保持でき、スコープ終了時の暗黙フラッシュによって書き込み失敗やタイムアウトが握り潰されることもありません。書き込み完了時は必ず `BufIo.flush` または `BufIo.writer_into_inner` を明示的に呼び出してください。
+- `read_until` と `read_line` は SIMD の [`Bytes.find`](../encoding/bytes.md) で内部バッファを高速走査し、必須の上限引数 `max_bytes` によってデリミタを送らない悪意あるピアからのメモリ枯渇を `BufIo.LimitExceeded` で防ぎます。`read_line` はチャンク境界を跨いで分割到着する `\r\n` も正確に除去します。
+- `BufReader` と `BufWriter` は **`Drop` を実装しない**ため、[`IO`](./io.md) ブロック内の `let!` 継続を跨いで保持でき、スコープ終了時の暗黙フラッシュによって書き込み失敗やタイムアウトが握り潰されることもありません。書き込み完了時は必ず `BufIo.flush` または `BufIo.into_winner` を明示的に呼び出してください。
 - インメモリ型（`Cursor`・`Vec<ubyte>`）または `File.Handle` のみを使用するプログラムではソケットランタイムシンボル `@tsuzuri_net_*` に一切到達しないため、既定の `wasm32` / `wasm64` や `--wasm-host wasi` でも余分なインポートや `net` 権限は発生しません。
 - 全 35 公開関数および `ByteStream` のメソッドは[引数の順序](../conventions.md)に従い、操作対象のストリーム・ラッパー・エラー値を**最後の引数**に配置します。
 
@@ -43,7 +43,7 @@ $"header={header} body={body} eof={more}"
 
 [`File`](./file.md) や [`Net`](./net.md) が OS ハンドルを第 1 引数に置くリソースハンドル免除モジュールであるのに対し、`BufIo`（および `ByteStream`）は[引数の順序](../conventions.md)の対象末尾原則に従い、`BufReader`・`BufWriter`・`Cursor`・`TcpTimeout`・`Error` を**最後の引数**に置きます。
 
-- **ラッパー構築**: 容量やタイムアウト・チャンク上限などの設定パラメータが先に並び、ラップ対象の下位ストリームやバイト配列が最後です（`BufIo.reader_with_capacity capacity inner`、`BufIo.writer_with_capacity capacity inner`、`BufIo.tcp_with_timeout timeout stream`、`BufIo.chunked_cursor max_chunk data`）。
+- **ラッパー構築**: 容量やタイムアウト・チャンク上限などの設定パラメータが先に並び、ラップ対象の下位ストリームやバイト配列が最後です（`BufIo.reader_cap capacity inner`、`BufIo.writer_cap capacity inner`、`BufIo.tcp_with_timeout timeout stream`、`BufIo.chunked_cursor max_chunk data`）。
 - **`BufReader` 操作**: 消費バイト数・デリミタ・上限バイト数・書き込み先バッファ（`target` / `output`）が前に並び、読み取り状態を進める `ref mut BufReader<'r>` が最後です（`BufIo.consume count (ref mut r)`、`BufIo.read_exact target (ref mut r)`、`BufIo.read_until delimiter max_bytes (ref mut out) (ref mut r)`、`BufIo.read_line max_bytes (ref mut out) (ref mut r)`）。
 - **`BufWriter` 操作**: 書き込むバイト値や入力スライス `data` が先に並び、`ref mut BufWriter<'w>` が最後です（`BufIo.write_byte byte (ref mut w)`、`BufIo.write_some data (ref mut w)`、`BufIo.write_bytes data (ref mut w)`、`BufIo.flush (ref mut w)`）。
 - **`ByteStream` 型クラスメソッド**: `ByteStream.ByteRead.read_into buffer source`、`ByteStream.ByteWrite.write_some data sink`、`ByteStream.ByteWrite.flush_stream sink` のいずれも対象ストリームを最後に取ります。
@@ -129,19 +129,19 @@ $"copied={copied} pos={BufIo.pos cur_ref} rem={(BufIo.rem cur_ref).length}"
 
 プロトコルパーサでバッファ内の未消費スライス `BufIo.buffered (ref r)` をゼロコピーで検査し、確定したバイト数だけ `BufIo.consume count (ref mut r)` で進める際、次の 2 つの充填関数を使い分けます。
 
-- **`BufIo.fill_buf (ref mut r)`**: 未消費バイトが 1 バイト以上残っていれば**下位ストリームを一切読まずに**現在の未消費バイト数 `Ok avail` を即座に返します。未消費バイトが空（`0`）のときのみ下位ストリームから 1 回読み込みます（EOF では `Ok 0`）。
+- **`BufIo.fill (ref mut r)`**: 未消費バイトが 1 バイト以上残っていれば**下位ストリームを一切読まずに**現在の未消費バイト数 `Ok avail` を即座に返します。未消費バイトが空（`0`）のときのみ下位ストリームから 1 回読み込みます（EOF では `Ok 0`）。
 - **`BufIo.fill_more (ref mut r)`**: 現在の未消費バイトだけではフレーム長やトークン境界に足りないときに呼び出します。未消費スライスを `Array.copy_within` で内部バッファ先頭（オフセット `0`）へインプレース圧縮したうえで、残りの空き容量へ下位ストリームから 1 回追記読み込みを行い、**新たに追加されたバイト数** `Ok added` を返します（EOF では `Ok 0`）。
   - すでに未消費データで固定バッファが完全に満杯（空き容量 `0`）の場合は `Result.Error BufIo.LimitExceeded` を返します。
   - 下位ストリームがタイムアウト等の `IoError` を返した場合や `LimitExceeded` となった場合でも、**すでにバッファ内にあった未消費バイト列は 1 バイトも失われず先頭に保持されます**。
 
 ### 定長読み取りと大バッファ直接バイパス（`read_into`・`read_byte`・`read_exact`）
 
-- **`BufIo.read_into target (ref mut r)`**: 内部バッファに未消費データがあればまずそこからコピーし、内部バッファが空かつ `target.length >= BufIo.reader_capacity (ref r)` のときは内部バッファを経由せず `target` へ直接 `ByteRead.read_into` を発行します。
+- **`BufIo.read_into target (ref mut r)`**: 内部バッファに未消費データがあればまずそこからコピーし、内部バッファが空かつ `target.length >= BufIo.rcap (ref r)` のときは内部バッファを経由せず `target` へ直接 `ByteRead.read_into` を発行します。
 - **`BufIo.read_exact target (ref mut r)`**: ショートリードを跨いで `target.length` バイトちょうどが埋まるまで読み込みを繰り返し、途中で EOF に達した場合は `Result.Error BufIo.UnexpectedEof` を返します（内部バッファが空で残り必要長がバッファ容量以上のときは直接読み込みへバイパスします）。
 
 ### `max_bytes` 上限付き `read_until` / `read_line` とチャンク跨ぎ `\r\n` 除去
 
-- **`BufIo.read_until delimiter max_bytes (ref mut output) (ref mut r)`**: SIMD の `Bytes.find_byte` で内部バッファを走査し、`delimiter` を含む最大 `max_bytes` バイトを `output` へ追記して追記バイト数を返します（直ちの EOF は `Ok 0`、`max_bytes < 0` は `Os.InvalidInput` の `IoError`）。`max_bytes` バイト読み進めても `delimiter` が現れなかった場合は、ちょうど `max_bytes` バイトだけを消費・追記した時点で `Result.Error BufIo.LimitExceeded` を返し、**後続のバイト列は欠落や重複なく `r` 内にそのまま残ります**。
+- **`BufIo.read_until delimiter max_bytes (ref mut output) (ref mut r)`**: SIMD の `Bytes.find` で内部バッファを走査し、`delimiter` を含む最大 `max_bytes` バイトを `output` へ追記して追記バイト数を返します（直ちの EOF は `Ok 0`、`max_bytes < 0` は `Os.InvalidInput` の `IoError`）。`max_bytes` バイト読み進めても `delimiter` が現れなかった場合は、ちょうど `max_bytes` バイトだけを消費・追記した時点で `Result.Error BufIo.LimitExceeded` を返し、**後続のバイト列は欠落や重複なく `r` 内にそのまま残ります**。
 - **`BufIo.read_line max_bytes (ref mut output) (ref mut r)`**: 改行文字を含めて最大 `max_bytes` バイトを走査し、末尾の `\n` または `\r\n`（`\r` と `\n` が別々のチャンク・読み込み境界に分かれて到着した場合を含む）を `output` から除去します。空行や改行で終わらない最終行を含め 1 行読み取れたときは `Ok true`、直ちの EOF では `Ok false` を返します。`output` の末尾へ追記する仕様のため、ループで行ごとに再利用する場合は各反復で `Vec.clear_mut` を呼び出します。
 - **`reader_inner`・`reader_inner_mut`・`reader_into_inner`**: `reader_inner_mut` から下位ストリームを直接読み取ると `BufIo.buffered` 内の先読みデータを通過してしまう点、および `reader_into_inner` でアンラップすると未消費バッファ内データが破棄される点に注意してください。
 
@@ -184,9 +184,9 @@ $"fill={f1},{added},{after_consume} limit_err={is_limit} taken={taken} rest={res
 
 `BufWriter` はスコープ終了時に暗黙のフラッシュを行いません（`Drop` を実装しません）。これにより `IO { ... }` ブロック内の `let!` を跨いで `BufWriter` を保持でき、暗黙のデストラクタ内で発生した書き込みエラーやタイムアウトが静かに無視されるバグを防ぎます。
 
-- ストリームを使い終える前には、必ず **`BufIo.flush (ref mut w)`** または **`BufIo.writer_into_inner w`** を呼び出して結果の `Result` を検査してください。
-- `BufIo.writer_into_inner w` はフラッシュ成功時に下位シンク `Ok inner` を返し、失敗時には下位シンクと未送信バイトを保持したままの `Error (err, writer)` を返すため、エラー検査や再試行・ログ記録が可能です。フラッシュせずに分解したい場合は `(inner, pending_bytes)` を返す `BufIo.writer_into_parts w` を使用します。
-- `BufIo.writer_inner_mut (ref mut w)` で下位シンクへ直接書き込むと、`BufIo.writer_buffered (ref w)` に残っている未フラッシュデータよりも**先に**下位シンクへ送出されるため、直接操作の前には `BufIo.flush` を呼んで順序を揃えてください。
+- ストリームを使い終える前には、必ず **`BufIo.flush (ref mut w)`** または **`BufIo.into_winner w`** を呼び出して結果の `Result` を検査してください。
+- `BufIo.into_winner w` はフラッシュ成功時に下位シンク `Ok inner` を返し、失敗時には下位シンクと未送信バイトを保持したままの `Error (err, writer)` を返すため、エラー検査や再試行・ログ記録が可能です。フラッシュせずに分解したい場合は `(inner, pending_bytes)` を返す `BufIo.into_wparts w` を使用します。
+- `BufIo.winner_mut (ref mut w)` で下位シンクへ直接書き込むと、`BufIo.wlen (ref w)` に残っている未フラッシュデータよりも**先に**下位シンクへ送出されるため、直接操作の前には `BufIo.flush` を呼んで順序を揃えてください。
 
 ### 部分書き込み（Partial Write）と `write_slice` タイムアウトの注意点
 
@@ -265,45 +265,45 @@ eof_err
 | `BufIo.tcp_timeout` | `own BufIo.TcpTimeout -> Maybe<i64>` | ラッパーに設定されたミリ秒タイムアウトを取得する |
 | `BufIo.cursor` | `own [ubyte] -> BufIo.Cursor` | 所有バイト配列全体を対象とするインメモリ `Cursor` を作成する |
 | `BufIo.chunked_cursor` | `own i64 -> own [ubyte] -> BufIo.Cursor` | 1 回の `read_into` で最大 `max_chunk` バイトずつ返す単体テスト用 `Cursor` を作成する（`max_chunk < 1` はトラップ） |
-| `BufIo.cursor_position` | `ref BufIo.Cursor -> i64` | `Cursor` の現在の読み取りオフセット（`0 ..= length`）を返す |
-| `BufIo.cursor_remaining` | `ref BufIo.Cursor -> ref [ubyte]` | `Cursor` の未読末尾スライスをゼロコピーで借用する |
+| `BufIo.pos` | `ref BufIo.Cursor -> i64` | `Cursor` の現在の読み取りオフセット（`0 ..= length`）を返す |
+| `BufIo.rem` | `ref BufIo.Cursor -> ref [ubyte]` | `Cursor` の未読末尾スライスをゼロコピーで借用する |
 
 ### `BufReader` 操作（15 関数）
 
 | 関数 | 型シグネチャ | 説明 |
 | --- | --- | --- |
 | `BufIo.reader` | `own 'r -> BufIo.BufReader<'r>` | 既定の 8,192 バイト（8 KiB）バッファで `inner` をラップする |
-| `BufIo.reader_with_capacity` | `own i64 -> own 'r -> BufIo.BufReader<'r>` | 指定した固定容量 `capacity` バイト（`capacity < 1` はトラップ）のバッファで `inner` をラップする |
-| `BufIo.reader_capacity` | `ref BufIo.BufReader<'r> -> i64` | 内部バッファの固定容量（バイト数）を返す |
+| `BufIo.reader_cap` | `own i64 -> own 'r -> BufIo.BufReader<'r>` | 指定した固定容量 `capacity` バイト（`capacity < 1` はトラップ）のバッファで `inner` をラップする |
+| `BufIo.rcap` | `ref BufIo.BufReader<'r> -> i64` | 内部バッファの固定容量（バイト数）を返す |
 | `BufIo.buffered` | `ref BufIo.BufReader<'r> -> ref [ubyte]` | 現在バッファ内にある未消費バイト列 `[pos ..< filled]` をゼロコピーで借用する |
 | `BufIo.consume` | `own i64 -> ref mut BufIo.BufReader<'r> -> unit` | 未消費先頭から `count` バイトを消費済みにする（`count < 0` または未消費長超過はトラップ） |
-| `BufIo.fill_buf` | `ByteStream.ByteRead<'r> => ref mut BufIo.BufReader<'r> -> Result<i64, BufIo.Error>` | 未消費バイトがあればその長さを即座に返し、空のときのみ 1 回読み込む（EOF は `Ok 0`） |
+| `BufIo.fill` | `ByteStream.ByteRead<'r> => ref mut BufIo.BufReader<'r> -> Result<i64, BufIo.Error>` | 未消費バイトがあればその長さを即座に返し、空のときのみ 1 回読み込む（EOF は `Ok 0`） |
 | `BufIo.fill_more` | `ByteStream.ByteRead<'r> => ref mut BufIo.BufReader<'r> -> Result<i64, BufIo.Error>` | 未消費バイトを先頭へ圧縮して空き領域へ 1 回追記読み込みし、追加バイト数を返す（満杯時は `LimitExceeded`） |
 | `BufIo.read_into` | `ByteStream.ByteRead<'r> => ref mut [ubyte..] -> ref mut BufIo.BufReader<'r> -> Result<i64, BufIo.Error>` | 最大 `target.length` バイトを読み取る（バッファが空で大サイズの場合は直接バイパス） |
 | `BufIo.read_byte` | `ByteStream.ByteRead<'r> => ref mut BufIo.BufReader<'r> -> Result<Maybe<ubyte>, BufIo.Error>` | 1 バイトを読み取り、EOF では `Ok Maybe.None` を返す |
 | `BufIo.read_exact` | `ByteStream.ByteRead<'r> => ref mut [ubyte..] -> ref mut BufIo.BufReader<'r> -> Result<unit, BufIo.Error>` | `target.length` バイトちょうどを満たすまで読み込み、早期 EOF では `UnexpectedEof` を返す |
 | `BufIo.read_until` | `ByteStream.ByteRead<'r> => own ubyte -> own i64 -> ref mut Vec<ubyte> -> ref mut BufIo.BufReader<'r> -> Result<i64, BufIo.Error>` | SIMD 走査で `delimiter`（含む）または EOF まで最大 `max_bytes` バイトを `output` へ追記する（超過は `LimitExceeded`） |
 | `BufIo.read_line` | `ByteStream.ByteRead<'r> => own i64 -> ref mut Vec<ubyte> -> ref mut BufIo.BufReader<'r> -> Result<bool, BufIo.Error>` | 最大 `max_bytes` バイト以内で 1 行を `output` へ追記し末尾の `\n` / `\r\n` を除去する（EOF は `Ok false`） |
-| `BufIo.reader_inner` | `ref BufIo.BufReader<'r> -> ref 'r` | 下位ストリームへの共有参照を返す |
-| `BufIo.reader_inner_mut` | `ref mut BufIo.BufReader<'r> -> ref mut 'r` | 下位ストリームへの排他参照を返す（直接読み取りは未消費バッファをバイパスする） |
-| `BufIo.reader_into_inner` | `own BufIo.BufReader<'r> -> 'r` | `BufReader` を消費して下位ストリームを取り出す（未消費バッファ内データは破棄される） |
+| `BufIo.rinner` | `ref BufIo.BufReader<'r> -> ref 'r` | 下位ストリームへの共有参照を返す |
+| `BufIo.rinner_mut` | `ref mut BufIo.BufReader<'r> -> ref mut 'r` | 下位ストリームへの排他参照を返す（直接読み取りは未消費バッファをバイパスする） |
+| `BufIo.into_rinner` | `own BufIo.BufReader<'r> -> 'r` | `BufReader` を消費して下位ストリームを取り出す（未消費バッファ内データは破棄される） |
 
 ### `BufWriter` 操作（12 関数）
 
 | 関数 | 型シグネチャ | 説明 |
 | --- | --- | --- |
 | `BufIo.writer` | `own 'w -> BufIo.BufWriter<'w>` | 既定の 8,192 バイト（8 KiB）バッファで `inner` をラップする |
-| `BufIo.writer_with_capacity` | `own i64 -> own 'w -> BufIo.BufWriter<'w>` | 指定した固定容量 `capacity` バイト（`capacity < 1` はトラップ）のバッファで `inner` をラップする |
-| `BufIo.writer_capacity` | `ref BufIo.BufWriter<'w> -> i64` | 内部バッファの固定容量（バイト数）を返す |
-| `BufIo.writer_buffered` | `ref BufIo.BufWriter<'w> -> ref [ubyte]` | 現在内部バッファに溜まっている未フラッシュのバイトスライスをゼロコピーで借用する |
+| `BufIo.writer_cap` | `own i64 -> own 'w -> BufIo.BufWriter<'w>` | 指定した固定容量 `capacity` バイト（`capacity < 1` はトラップ）のバッファで `inner` をラップする |
+| `BufIo.wcap` | `ref BufIo.BufWriter<'w> -> i64` | 内部バッファの固定容量（バイト数）を返す |
+| `BufIo.wlen` | `ref BufIo.BufWriter<'w> -> ref [ubyte]` | 現在内部バッファに溜まっている未フラッシュのバイトスライスをゼロコピーで借用する |
 | `BufIo.flush` | `ByteStream.ByteWrite<'w> => ref mut BufIo.BufWriter<'w> -> Result<unit, BufIo.Error>` | 未送信バッファをすべて下位シンクへ書き出し、`ByteWrite.flush_stream` を呼び出す |
 | `BufIo.write_byte` | `ByteStream.ByteWrite<'w> => own ubyte -> ref mut BufIo.BufWriter<'w> -> Result<unit, BufIo.Error>` | 1 バイトをバッファへ追記する（満杯時は先にフラッシュする） |
 | `BufIo.write_some` | `ByteStream.ByteWrite<'w> => ref [ubyte] -> ref mut BufIo.BufWriter<'w> -> Result<i64, BufIo.Error>` | 1 ステップのバッファ付き書き込みを行い、受け付けられたバイト数を返す |
 | `BufIo.write_bytes` | `ByteStream.ByteWrite<'w> => ref [ubyte] -> ref mut BufIo.BufWriter<'w> -> Result<unit, BufIo.Error>` | `data` 全量を書き込む（空きに収まればメモリコピーのみ、容量以上の大チャンクはフラッシュ後に直接送信） |
-| `BufIo.writer_inner` | `ref BufIo.BufWriter<'w> -> ref 'w` | 下位シンクへの共有参照を返す |
-| `BufIo.writer_inner_mut` | `ref mut BufIo.BufWriter<'w> -> ref mut 'w` | 下位シンクへの排他参照を返す（直接書き込みは未フラッシュデータより先に送出される） |
-| `BufIo.writer_into_inner` | `ByteStream.ByteWrite<'w> => own BufIo.BufWriter<'w> -> Result<'w, (BufIo.Error * BufIo.BufWriter<'w>)>` | フラッシュして下位シンクを取り出す（失敗時は未送信データを保持した `BufWriter` ごと返却） |
-| `BufIo.writer_into_parts` | `own BufIo.BufWriter<'w> -> ('w * [ubyte])` | フラッシュせずに分解し、`(下位シンク, 未送信バイト配列)` の組を返す |
+| `BufIo.winner` | `ref BufIo.BufWriter<'w> -> ref 'w` | 下位シンクへの共有参照を返す |
+| `BufIo.winner_mut` | `ref mut BufIo.BufWriter<'w> -> ref mut 'w` | 下位シンクへの排他参照を返す（直接書き込みは未フラッシュデータより先に送出される） |
+| `BufIo.into_winner` | `ByteStream.ByteWrite<'w> => own BufIo.BufWriter<'w> -> Result<'w, (BufIo.Error * BufIo.BufWriter<'w>)>` | フラッシュして下位シンクを取り出す（失敗時は未送信データを保持した `BufWriter` ごと返却） |
+| `BufIo.into_wparts` | `own BufIo.BufWriter<'w> -> ('w * [ubyte])` | フラッシュせずに分解し、`(下位シンク, 未送信バイト配列)` の組を返す |
 
 ## 関連項目
 

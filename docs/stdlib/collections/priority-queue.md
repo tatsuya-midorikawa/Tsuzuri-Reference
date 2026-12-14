@@ -20,7 +20,7 @@
 
 ### 生成・投入・取り出し（所有パイプライン版とインプレース版）
 
-空キューは `PriorityQueue.empty()`（0 引数関数のため括弧を密着させます）、事前容量確保は `PriorityQueue.with_capacity capacity` で生成します。優先度が最小の組は `PriorityQueue.peek` で削除せずに共有借用でき、`PriorityQueue.dequeue`（所有版）または `PriorityQueue.dequeue_mut`（`Copy` 向けインプレース版）で取り出せます。
+空キューは `PriorityQueue.empty()`（0 引数関数のため括弧を密着させます）、事前容量確保は `PriorityQueue.with_cap capacity` で生成します。優先度が最小の組は `PriorityQueue.peek` で削除せずに共有借用でき、`PriorityQueue.pop`（所有版）または `PriorityQueue.pop_mut`（`Copy` 向けインプレース版）で取り出せます。
 
 ```tsuzuri run=peek%3Dlow%3A10%20first%3Dlow%20mut_order%3D%5B10%2C%2020%2C%2030%5D
 let q0 =
@@ -78,10 +78,10 @@ $"sum={sum} min_seq={min_seq}"
 
 | 操作 | Tsuzuri | .NET `PriorityQueue<TElement, TPriority>` |
 | --- | --- | --- |
-| 投入 | `PriorityQueue.enqueue element priority queue` | `queue.Enqueue(element, priority)` |
-| 取り出し後投入 | `PriorityQueue.dequeue_enqueue element priority queue` | `queue.DequeueEnqueue(element, priority)` |
-| 投入後取り出し | `PriorityQueue.enqueue_dequeue element priority queue` | `queue.EnqueueDequeue(element, priority)` |
-| 容量確保 | `PriorityQueue.ensure_capacity capacity queue` | `queue.EnsureCapacity(capacity)` |
+| 投入 | `PriorityQueue.push element priority queue` | `queue.Enqueue(element, priority)` |
+| 取り出し後投入 | `PriorityQueue.pop_push element priority queue` | `queue.DequeueEnqueue(element, priority)` |
+| 投入後取り出し | `PriorityQueue.push_pop element priority queue` | `queue.EnqueueDequeue(element, priority)` |
+| 容量確保 | `PriorityQueue.grow capacity queue` | `queue.EnsureCapacity(capacity)` |
 
 ```tsuzuri run=len%3D2%20top%3D1
 let add_pair = PriorityQueue.push "b" 2 >> PriorityQueue.push "a" 1
@@ -160,7 +160,7 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `PriorityQueue.empty` | `PriorityQueue<'element, 'priority>` | 空の優先度付きキューを生成する（初回投入まで確保なし、`PriorityQueue.empty()` で呼び出す） |
-| `PriorityQueue.with_capacity` | `own i64 -> PriorityQueue<'element, 'priority>` | 指定容量を事前確保した空キューを生成する（負数はトラップ） |
+| `PriorityQueue.with_cap` | `own i64 -> PriorityQueue<'element, 'priority>` | 指定容量を事前確保した空キューを生成する（負数はトラップ） |
 | `PriorityQueue.of_array` | `Ord<'priority> => own [('element * 'priority)] -> PriorityQueue<'element, 'priority>` | `(element, priority)` の配列から Floyd のボトムアップ法により $O(n)$ でヒープを構築する |
 | `PriorityQueue.of_seq` | `Ord<'priority> => own Seq<('element * 'priority)> -> PriorityQueue<'element, 'priority>` | `(element, priority)` の `Seq` から Floyd のボトムアップ法により $O(n)$ でヒープを構築する |
 
@@ -168,8 +168,8 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `PriorityQueue.length` | `ref PriorityQueue<'element, 'priority> -> i64` | 格納されている要素数を返す |
-| `PriorityQueue.capacity` | `ref PriorityQueue<'element, 'priority> -> i64` | 再確保なしで格納できる内部バッファ容量を返す |
+| `PriorityQueue.len` | `ref PriorityQueue<'element, 'priority> -> i64` | 格納されている要素数を返す |
+| `PriorityQueue.cap` | `ref PriorityQueue<'element, 'priority> -> i64` | 再確保なしで格納できる内部バッファ容量を返す |
 | `PriorityQueue.is_empty` | `ref PriorityQueue<'element, 'priority> -> bool` | 要素数が `0` であれば `true` を返す |
 | `PriorityQueue.peek` | `ref PriorityQueue<'element, 'priority> -> Maybe<(ref 'element * ref 'priority)>` | 最小優先度の `(ref 'element * ref 'priority)` を削除せず借用して返す（空なら `None`） |
 | `PriorityQueue.iter` | `ref PriorityQueue<'element, 'priority> -> Seq<(ref 'element * ref 'priority)>` | 内部ヒープ配列順（未整列）に全要素の共有参照を列挙する遅延 `Seq` を返す |
@@ -178,14 +178,14 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `PriorityQueue.enqueue` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | `(element, priority)` を投入した更新後のキューを返す |
-| `PriorityQueue.enqueue_mut` | `Ord<'priority> => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> unit` | `(element, priority)` を排他借用でその場に投入する（非 `Copy` 対応） |
-| `PriorityQueue.dequeue` | `Ord<'priority> => own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * Maybe<('element * 'priority)>)` | 最小優先度の組を取り出し、残りキューとのタプルで返す（空なら `None`） |
-| `PriorityQueue.dequeue_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | 最小優先度の組を単一代入 hole sifting でその場に取り出す（容量保持・再確保なし） |
-| `PriorityQueue.dequeue_enqueue` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * Maybe<('element * 'priority)>)` | 最小要素の取り出しと新要素の投入を単一 `sift_down` で行う（空時は投入して `None`） |
-| `PriorityQueue.dequeue_enqueue_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | `dequeue_enqueue` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
-| `PriorityQueue.enqueue_dequeue` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * ('element * 'priority))` | 投入後に最小要素を取り出す（空または新優先度が最小以下なら $O(1)$ で即返却） |
-| `PriorityQueue.enqueue_dequeue_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> ('element * 'priority)` | `enqueue_dequeue` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
+| `PriorityQueue.push` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | `(element, priority)` を投入した更新後のキューを返す |
+| `PriorityQueue.push_mut` | `Ord<'priority> => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> unit` | `(element, priority)` を排他借用でその場に投入する（非 `Copy` 対応） |
+| `PriorityQueue.pop` | `Ord<'priority> => own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * Maybe<('element * 'priority)>)` | 最小優先度の組を取り出し、残りキューとのタプルで返す（空なら `None`） |
+| `PriorityQueue.pop_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | 最小優先度の組を単一代入 hole sifting でその場に取り出す（容量保持・再確保なし） |
+| `PriorityQueue.pop_push` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * Maybe<('element * 'priority)>)` | 最小要素の取り出しと新要素の投入を単一 `sift_down` で行う（空時は投入して `None`） |
+| `PriorityQueue.pop_push_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> Maybe<('element * 'priority)>` | `dequeue_enqueue` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
+| `PriorityQueue.push_pop` | `Ord<'priority> => own 'element -> own 'priority -> own PriorityQueue<'element, 'priority> -> (PriorityQueue<'element, 'priority> * ('element * 'priority))` | 投入後に最小要素を取り出す（空または新優先度が最小以下なら $O(1)$ で即返却） |
+| `PriorityQueue.push_pop_mut` | `(Ord<'priority>, Copy<'element>, Copy<'priority>) => own 'element -> own 'priority -> ref mut PriorityQueue<'element, 'priority> -> ('element * 'priority)` | `enqueue_dequeue` のインプレース版（単一代入 hole sifting・非空時再確保なし） |
 
 ### 容量制御・クリア
 
@@ -193,9 +193,9 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 | --- | --- | --- |
 | `PriorityQueue.clear` | `own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 全要素を破棄して長さ `0` にする（確保済み容量を維持） |
 | `PriorityQueue.clear_mut` | `ref mut PriorityQueue<'element, 'priority> -> unit` | 全要素をその場で破棄して空状態へ戻す（非 `Copy` 対応） |
-| `PriorityQueue.ensure_capacity` | `own i64 -> own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 容量が `capacity` 以上になるよう必要に応じて拡張する（負数はトラップ） |
-| `PriorityQueue.ensure_capacity_mut` | `(Copy<'element>, Copy<'priority>) => own i64 -> ref mut PriorityQueue<'element, 'priority> -> unit` | `ensure_capacity` のインプレース版（負数はトラップ） |
-| `PriorityQueue.trim_excess` | `own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 要素数が容量の 90% 未満なら容量を現在長へ縮小する |
+| `PriorityQueue.grow` | `own i64 -> own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 容量が `capacity` 以上になるよう必要に応じて拡張する（負数はトラップ） |
+| `PriorityQueue.grow_mut` | `(Copy<'element>, Copy<'priority>) => own i64 -> ref mut PriorityQueue<'element, 'priority> -> unit` | `ensure_capacity` のインプレース版（負数はトラップ） |
+| `PriorityQueue.shrink` | `own PriorityQueue<'element, 'priority> -> PriorityQueue<'element, 'priority>` | 要素数が容量の 90% 未満なら容量を現在長へ縮小する |
 
 ## 計算量
 
@@ -204,27 +204,27 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 | 関数 | 計算量 | 関連 |
 | --- | --- | --- |
 | `PriorityQueue.empty` | $O(1)$ | - |
-| `PriorityQueue.with_capacity` | $O(k)$ | - |
+| `PriorityQueue.with_cap` | $O(k)$ | - |
 | `PriorityQueue.of_array` | $O(n)$ | - |
 | `PriorityQueue.of_seq` | $O(n)$ | - |
-| `PriorityQueue.length` | $O(1)$ | - |
-| `PriorityQueue.capacity` | $O(1)$ | - |
+| `PriorityQueue.len` | $O(1)$ | - |
+| `PriorityQueue.cap` | $O(1)$ | - |
 | `PriorityQueue.is_empty` | $O(1)$ | - |
 | `PriorityQueue.peek` | $O(1)$ | - |
 | `PriorityQueue.iter` | $O(1)$ | - |
-| `PriorityQueue.enqueue_mut` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.enqueue` |
-| `PriorityQueue.enqueue` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.enqueue_mut` |
-| `PriorityQueue.dequeue` | $O(\log n)$ | `PriorityQueue.dequeue_mut` |
-| `PriorityQueue.dequeue_mut` | $O(\log n)$ | `PriorityQueue.dequeue` |
-| `PriorityQueue.dequeue_enqueue` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.dequeue_enqueue_mut` |
-| `PriorityQueue.dequeue_enqueue_mut` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.dequeue_enqueue` |
-| `PriorityQueue.enqueue_dequeue` | $O(\log n)$ | `PriorityQueue.enqueue_dequeue_mut` |
-| `PriorityQueue.enqueue_dequeue_mut` | $O(\log n)$ | `PriorityQueue.enqueue_dequeue` |
+| `PriorityQueue.push_mut` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.push` |
+| `PriorityQueue.push` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.push_mut` |
+| `PriorityQueue.pop` | $O(\log n)$ | `PriorityQueue.pop_mut` |
+| `PriorityQueue.pop_mut` | $O(\log n)$ | `PriorityQueue.pop` |
+| `PriorityQueue.pop_push` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.pop_push_mut` |
+| `PriorityQueue.pop_push_mut` | 償却 $O(\log n)$、最悪 $O(n)$ | `PriorityQueue.pop_push` |
+| `PriorityQueue.push_pop` | $O(\log n)$ | `PriorityQueue.push_pop_mut` |
+| `PriorityQueue.push_pop_mut` | $O(\log n)$ | `PriorityQueue.push_pop` |
 | `PriorityQueue.clear` | $O(n)$ | `PriorityQueue.clear_mut` |
 | `PriorityQueue.clear_mut` | $O(n)$ | `PriorityQueue.clear` |
-| `PriorityQueue.ensure_capacity` | $O(k)$ | `PriorityQueue.ensure_capacity_mut` |
-| `PriorityQueue.ensure_capacity_mut` | $O(k)$ | `PriorityQueue.ensure_capacity` |
-| `PriorityQueue.trim_excess` | $O(n)$ | - |
+| `PriorityQueue.grow` | $O(k)$ | `PriorityQueue.grow_mut` |
+| `PriorityQueue.grow_mut` | $O(k)$ | `PriorityQueue.grow` |
+| `PriorityQueue.shrink` | $O(n)$ | - |
 
 ## 所有権・借用・トラップと制約
 

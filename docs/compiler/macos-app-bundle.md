@@ -54,7 +54,7 @@ codesign --verify --deep --strict out/Probe.app        # コード署名の整�
 open --stdout out.txt out/Probe.app                    # LaunchServices 経由で起動
 ```
 
-Finder・Dock・`open` コマンド（LaunchServices）経由で起動されたアプリケーションのカレントディレクトリは `/` になります。上記の例では `out.txt` に `cwd=/` と `exe=<絶対パス>/out/Probe.app/Contents/MacOS/Probe` の 2 行が出力されます。したがって、バンドル内に同梱したリソースファイルを参照する際はカレントディレクトリに依存せず、[`Env.executable_path`](../stdlib/sys/env.md) が返すパスを基点に `../Resources/...` を解決してください。
+Finder・Dock・`open` コマンド（LaunchServices）経由で起動されたアプリケーションのカレントディレクトリは `/` になります。上記の例では `out.txt` に `cwd=/` と `exe=<絶対パス>/out/Probe.app/Contents/MacOS/Probe` の 2 行が出力されます。したがって、バンドル内に同梱したリソースファイルを参照する際はカレントディレクトリに依存せず、[`Env.exe`](../stdlib/sys/env.md) が返すパスを基点に `../Resources/...` を解決してください。
 
 `-o` を省略した場合は入力パスの拡張子を `.app` に置換した名前（例: `Main.tz` なら `Main.app`）が使用されます。出力先パスが `.app` で終わらない場合や、`.app` を除いたベース名が空の場合は `E2000`（`output_extension_invalid`）になります。
 
@@ -215,9 +215,9 @@ spctl -a -vv -t exec out/Probe.app        # source=Notarized Developer ID
 - **外部配布向けの署名と公証**: ad-hoc 署名はローカル開発機での起動や開発用配布に適しています。第三者へ配布するときは、`[macos]` に Developer ID の `sign_identity`・`hardened_runtime = true`・`timestamp = true` を書いてバンドルを作り、`tsuzuri notarize` で公証します。`--emit exe`・`--emit shared` の単体の成果物は署名しないので、必要なら `codesign` を手で実行します。`.pkg`・`.dmg` の作成と公証、App Sandbox と Mac App Store への提出は対象外です。
 - **生成コードのハードニング**: 実行ファイルのセキュリティ機能（PIE、W+X セグメントなし、実行可能スタックなし、JIT なし、Hardened Runtime 下での動作）は [対応プラットフォーム](./platforms.md#macos-の実行ファイルのセキュリティ機能) に記録しています。
 - **`.framework` や出力先の配置場所**: Tsuzuri のパッケージソース探索はプロジェクトルート配下を走査し、ディレクトリへのシンボリックリンクを検出すると `E1011` で拒否します。内部に `Versions/Current` 等のシンボリックリンクを含む `.framework` はプロジェクトディレクトリの外側に配置して `embed = ["../vendor/Foo.framework"]` のように参照し、それを埋め込む `.app` の出力先（`-o`）もプロジェクトツリーの外側（または除外対象外の別出力ディレクトリ）に指定してください。
-- **Finder 起動時のログ出力先**: Finder・Dock・`open` から起動されたアプリの標準出力・標準エラーは `/dev/null` に接続されるため、`IO.writeln` の出力は表示されません。一方、`--trap-info` のトラップ位置報告、スタックオーバーフロー、および `tzroutine` ランタイムの致命的エラー報告は自動的に macOS の Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録され、Console.app や `/usr/bin/log show` で確認できます（[Finder 等から起動したアプリのランタイム報告](./debugging.md#finder-から起動したアプリの報告)）。
+- **Finder 起動時のログ出力先**: Finder・Dock・`open` から起動されたアプリの標準出力・標準エラーは `/dev/null` に接続されるため、`IO.puts` の出力は表示されません。一方、`--trap-info` のトラップ位置報告、スタックオーバーフロー、および `tzroutine` ランタイムの致命的エラー報告は自動的に macOS の Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録され、Console.app や `/usr/bin/log show` で確認できます（[Finder 等から起動したアプリのランタイム報告](./debugging.md#finder-から起動したアプリの報告)）。
 - **UI スレッドとの連携**: AppKit などの UI 操作はメインスレッドで行う必要があります。`tzroutine` からメインスレッドへ処理をディスパッチする際は [`MainThread`](../stdlib/sync/mainthread.md) を使用します。
-- **App Translocation への配慮**: ダウンロード後に検疫属性（`com.apple.quarantine`）が付いたバンドルを Finder から起動すると、macOS の Gatekeeper によって一時的な読み取り専用パスへ再配置（App Translocation）された状態で実行されます。`Env.executable_path` はその再配置先のパスを返すため、バンドル内の `Resources` は問題なく参照できますが、`.app` の親ディレクトリにある外部ファイルへの相対パス参照には依存しないでください。
+- **App Translocation への配慮**: ダウンロード後に検疫属性（`com.apple.quarantine`）が付いたバンドルを Finder から起動すると、macOS の Gatekeeper によって一時的な読み取り専用パスへ再配置（App Translocation）された状態で実行されます。`Env.exe` はその再配置先のパスを返すため、バンドル内の `Resources` は問題なく参照できますが、`.app` の親ディレクトリにある外部ファイルへの相対パス参照には依存しないでください。
 - **スコープ外の機能**: Intel Mac を含む Universal 2 バイナリ生成、App Sandbox / Mac App Store 提出用パッケージング、`.png` からの自動アイコン変換、`.xib` / `.storyboard` / Asset Catalog（`.xcassets`）のコンパイル、および `--emit shared` 出力の `.framework` 化には対応していません。また `tsuzuri run`・`test`・`bench` に `--emit` は指定できませんが、生成済みバンドル内のバイナリ `out/Probe.app/Contents/MacOS/Probe` をターミナルから直接実行することは可能です。
 
 ## 関連項目

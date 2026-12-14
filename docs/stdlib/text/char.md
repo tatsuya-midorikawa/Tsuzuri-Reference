@@ -45,12 +45,12 @@
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Char.is_ascii_digit` | `pure char -> bool` | `'0'`〜`'9'` のとき `true` |
-| `Char.is_ascii_lower` | `pure char -> bool` | `'a'`〜`'z'` のとき `true` |
-| `Char.is_ascii_upper` | `pure char -> bool` | `'A'`〜`'Z'` のとき `true` |
-| `Char.is_ascii_alphabetic` | `pure char -> bool` | `'a'`〜`'z'` または `'A'`〜`'Z'` のとき `true` |
-| `Char.to_ascii_upper` | `pure char -> char` | `'a'`〜`'z'` を `'A'`〜`'Z'` に変換し、他はそのまま返す |
-| `Char.to_ascii_lower` | `pure char -> char` | `'A'`〜`'Z'` を `'a'`〜`'z'` に変換し、他はそのまま返す |
+| `Char.is_digit` | `pure char -> bool` | `'0'`〜`'9'` のとき `true` |
+| `Char.is_lower` | `pure char -> bool` | `'a'`〜`'z'` のとき `true` |
+| `Char.is_upper` | `pure char -> bool` | `'A'`〜`'Z'` のとき `true` |
+| `Char.is_alpha` | `pure char -> bool` | `'a'`〜`'z'` または `'A'`〜`'Z'` のとき `true` |
+| `Char.upper` | `pure char -> char` | `'a'`〜`'z'` を `'A'`〜`'Z'` に変換し、他はそのまま返す |
+| `Char.lower` | `pure char -> char` | `'A'`〜`'Z'` を `'a'`〜`'z'` に変換し、他はそのまま返す |
 
 ```tsuzuri run=code%3D65%20back%3DA%20surrogate%3D55296%20digit%3Dtrue%20alpha%3Dtrue%20upper%3DG%20kana%3D%E3%81%82
 let code = Char.to_u16 'A'
@@ -78,12 +78,12 @@ $"code={code} back={back} surrogate={surrogate} digit={Char.is_digit '7'} alpha=
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Utf8Char.is_ascii_digit` | `utf8char -> bool` | `u8'0'`〜`u8'9'` のとき `true` |
-| `Utf8Char.is_ascii_lower` | `utf8char -> bool` | `u8'a'`〜`u8'z'` のとき `true` |
-| `Utf8Char.is_ascii_upper` | `utf8char -> bool` | `u8'A'`〜`u8'Z'` のとき `true` |
-| `Utf8Char.is_ascii_alphabetic` | `utf8char -> bool` | `u8'a'`〜`u8'z'` または `u8'A'`〜`u8'Z'` のとき `true` |
-| `Utf8Char.to_ascii_upper` | `utf8char -> utf8char` | `u8'a'`〜`u8'z'` を `u8'A'`〜`u8'Z'` に変換し、他はそのまま返す |
-| `Utf8Char.to_ascii_lower` | `utf8char -> utf8char` | `u8'A'`〜`u8'Z'` を `u8'a'`〜`u8'z'` に変換し、他はそのまま返す |
+| `Utf8Char.is_digit` | `utf8char -> bool` | `u8'0'`〜`u8'9'` のとき `true` |
+| `Utf8Char.is_lower` | `utf8char -> bool` | `u8'a'`〜`u8'z'` のとき `true` |
+| `Utf8Char.is_upper` | `utf8char -> bool` | `u8'A'`〜`u8'Z'` のとき `true` |
+| `Utf8Char.is_alpha` | `utf8char -> bool` | `u8'a'`〜`u8'z'` または `u8'A'`〜`u8'Z'` のとき `true` |
+| `Utf8Char.upper` | `utf8char -> utf8char` | `u8'a'`〜`u8'z'` を `u8'A'`〜`u8'Z'` に変換し、他はそのまま返す |
+| `Utf8Char.lower` | `utf8char -> utf8char` | `u8'A'`〜`u8'Z'` を `u8'a'`〜`u8'z'` に変換し、他はそのまま返す |
 
 ```tsuzuri run=scalar%3D128512%20bad%3Dnone%20lower%3Dz%20upper%3DQ%20parsed%3D128512
 let scalar = Utf8Char.to_u32 u8'😀'

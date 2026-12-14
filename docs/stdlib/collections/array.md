@@ -2,7 +2,7 @@
 
 `Array` は、同一型の要素を連続したメモリ領域に格納する所有配列モジュールです。配列型は `[T]`（または `Array<T>`）と表記し、一度生成された配列の要素数は変化しません。インデックス添字 `xs[i]` による読み取りは $O(1)$ で動作し、連続メモリレイアウトを活かした高速走査、スライス参照、インプレース更新、数値集計、データ並列処理の基盤となります。
 
-`Array.random_choice`・`Array.random_choices`・`Array.random_sample`・`Array.random_shuffle`・`Array.random_shuffle_in_place`（OS 乱数を使用する5関数）を呼び出すパッケージには `random` 権限が必要です（[パッケージ管理と権限](../../modules/packages.md)）。
+`Array.random_choice`・`Array.random_choices`・`Array.random_sample`・`Array.random_shuffle`・`Array.random_shuffle_mut`（OS 乱数を使用する5関数）を呼び出すパッケージには `random` 権限が必要です（[パッケージ管理と権限](../../modules/packages.md)）。
 
 ## 要点
 
@@ -375,7 +375,7 @@ $"updated={items} folded={folded}"
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Array.length` | `ref ['a] -> i64` | 要素数を返す（`xs.length` と同一） |
+| `Array.len` | `ref ['a] -> i64` | 要素数を返す（`xs.length` と同一） |
 | `Array.is_empty` | `ref ['a] -> bool` | 要素数が `0` であれば `true` を返す |
 | `Array.get` | `Copy<'a> => own i64 -> ref ['a] -> 'a` | 指定位置の要素をコピーして返す（範囲外はトラップ） |
 | `Array.item` | `Copy<'a> => own i64 -> ref ['a] -> 'a` | `Array.get` と同一 |
@@ -518,7 +518,7 @@ $"updated={items} folded={folded}"
 | `Array.try_pick` | `Copy<'a> => own ('a -> Maybe<'b>) -> ref ['a] -> Maybe<'b>` | 最初に `Some` を返した変換結果を返す（不在なら `None`） |
 | `Array.equal` | `Eq<'a> => ref ['a] -> ref ['a] -> bool` | 2つの配列の長さと全対応要素が等しいか判定する |
 | `Array.compare_with` | `Copy<'a> => own ('a -> 'a -> i64) -> ref ['a] -> ref ['a] -> i64` | 比較関数による辞書式比較を行う |
-| `Array.binary_search` | `Ord<'a> => ref 'a -> ref ['a] -> Maybe<i64>` | 昇順整列済み配列を二分探索し、一致要素の先頭位置を `Some` で返す |
+| `Array.bsearch` | `Ord<'a> => ref 'a -> ref ['a] -> Maybe<i64>` | 昇順整列済み配列を二分探索し、一致要素の先頭位置を `Some` で返す |
 
 ### 数値集計・重複除去・グループ化
 
@@ -550,13 +550,13 @@ $"updated={items} folded={folded}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Array.sort` | `Ord<'a> => ref ['a] -> ['a]` | `Ord` 昇順の安定ソート結果を新しい配列で返す |
-| `Array.sort_descending` | `Ord<'a> => ref ['a] -> ['a]` | `Ord` 降順の安定ソート結果を新しい配列で返す |
+| `Array.rsort` | `Ord<'a> => ref ['a] -> ['a]` | `Ord` 降順の安定ソート結果を新しい配列で返す |
 | `Array.sort_by` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref ['a] -> ['a]` | キー昇順の安定ソート（キー計算は要素ごとに1回） |
-| `Array.sort_by_descending` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref ['a] -> ['a]` | キー降順の安定ソート |
+| `Array.rsort_by` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref ['a] -> ['a]` | キー降順の安定ソート |
 | `Array.sort_with` | `Copy<'a> => own ('a -> 'a -> i64) -> ref ['a] -> ['a]` | 比較関数による安定ソート |
-| `Array.sort_in_place` | `Ord<'a> => ref mut ['a..] -> unit` | 排他スライスを作業メモリ確保なしでインプレース安定ソートする |
-| `Array.sort_in_place_by` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref mut ['a..] -> unit` | キー昇順で排他スライスをインプレース安定ソートする |
-| `Array.sort_in_place_with` | `Copy<'a> => own ('a -> 'a -> i64) -> ref mut ['a..] -> unit` | 比較関数で排他スライスをインプレース安定ソートする |
+| `Array.sort_mut` | `Ord<'a> => ref mut ['a..] -> unit` | 排他スライスを作業メモリ確保なしでインプレース安定ソートする |
+| `Array.sort_by_mut` | `(Copy<'a>, Ord<'key>) => own ('a -> 'key) -> ref mut ['a..] -> unit` | キー昇順で排他スライスをインプレース安定ソートする |
+| `Array.sort_with_mut` | `Copy<'a> => own ('a -> 'a -> i64) -> ref mut ['a..] -> unit` | 比較関数で排他スライスをインプレース安定ソートする |
 | `Array.insert_at` | `Copy<'a> => own i64 -> own 'a -> ref ['a] -> ['a]` | 指定位置の手前に1要素を挿入した新配列を返す |
 | `Array.insert_many_at` | `Copy<'a> => own i64 -> ref ['a] -> ref ['a] -> ['a]` | 指定位置の手前に複数要素を挿入した新配列を返す |
 | `Array.remove_at` | `Copy<'a> => own i64 -> ref ['a] -> ['a]` | 指定位置の1要素を除いた新配列を返す |
@@ -571,17 +571,17 @@ $"updated={items} folded={folded}"
 | `Array.copy_within` | `Copy<'a> => own i64 -> own i64 -> own i64 -> ref mut ['a..] -> unit` | 排他スライスの部分範囲を同じスライス内へコピーする（範囲は重なってよい。`memmove` と同じ意味） |
 | `Array.swap_in` | `i64 -> i64 -> ref mut ['a..] -> unit` | 排他スライス内の2位置をその場で入れ替える（組み込み） |
 | `Array.split_at_mut` | `i64 -> ref mut ['a..] -> (ref mut ['a..] * ref mut ['a..])` | 排他スライスを指定位置で2つに分割する（組み込み） |
-| `Array.random_shuffle_in_place_by` | `own (unit -> f64) -> ref mut ['a..] -> unit` | 乱数関数で排他スライスをその場で Fisher-Yates シャッフルする |
+| `Array.random_shuffle_by_mut` | `own (unit -> f64) -> ref mut ['a..] -> unit` | 乱数関数で排他スライスをその場で Fisher-Yates シャッフルする |
 | `Array.random_shuffle_by` | `Copy<'a> => own (unit -> f64) -> ref ['a] -> ['a]` | 乱数関数でシャッフルした新配列を返す |
 | `Array.random_choice_by` | `Copy<'a> => own (unit -> f64) -> ref ['a] -> 'a` | 乱数関数で1要素を無作為抽出する（空配列はトラップ） |
 | `Array.random_choices_by` | `Copy<'a> => own (unit -> f64) -> own i64 -> ref ['a] -> ['a]` | 乱数関数で重複を許して `count` 個抽出する |
 | `Array.random_sample_by` | `Copy<'a> => own (unit -> f64) -> own i64 -> ref ['a] -> ['a]` | 乱数関数で重複なしに `count` 個抽出する（`count > length` はトラップ） |
-| `Array.random_shuffle_in_place_with` | `own Random.Pcg -> ref mut ['a..] -> Random.Pcg` | `Random.Pcg` で排他スライスをシャッフルし更新後の生成器を返す |
+| `Array.random_shuffle_with_mut` | `own Random.Pcg -> ref mut ['a..] -> Random.Pcg` | `Random.Pcg` で排他スライスをシャッフルし更新後の生成器を返す |
 | `Array.random_shuffle_with` | `Copy<'a> => own Random.Pcg -> ref ['a] -> (['a] * Random.Pcg)` | `Random.Pcg` でシャッフルした新配列と更新後の生成器を返す |
 | `Array.random_choice_with` | `Copy<'a> => own Random.Pcg -> ref ['a] -> ('a * Random.Pcg)` | `Random.Pcg` で1要素と更新後の生成器を返す |
 | `Array.random_choices_with` | `Copy<'a> => own Random.Pcg -> own i64 -> ref ['a] -> (['a] * Random.Pcg)` | `Random.Pcg` で重複あり `count` 個と生成器を返す |
 | `Array.random_sample_with` | `Copy<'a> => own Random.Pcg -> own i64 -> ref ['a] -> (['a] * Random.Pcg)` | `Random.Pcg` で重複なし `count` 個と生成器を返す |
-| `Array.random_shuffle_in_place` | `own ['a] -> IO<Result<['a], Os.Error>>` | OS 乱数で所有配列をシャッフルする `IO` アクション（`random` 権限） |
+| `Array.random_shuffle_mut` | `own ['a] -> IO<Result<['a], Os.Error>>` | OS 乱数で所有配列をシャッフルする `IO` アクション（`random` 権限） |
 | `Array.random_shuffle` | `Copy<'a> => own ['a] -> IO<Result<['a], Os.Error>>` | OS 乱数でシャッフルした配列を返す `IO` アクション（`random` 権限） |
 | `Array.random_choice` | `Copy<'a> => own ['a] -> IO<Result<'a, Os.Error>>` | OS 乱数で1要素を選ぶ `IO` アクション（`random` 権限） |
 | `Array.random_choices` | `Copy<'a> => own i64 -> own ['a] -> IO<Result<['a], Os.Error>>` | OS 乱数で重複あり抽出を行う `IO` アクション（`random` 権限） |

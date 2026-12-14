@@ -6,17 +6,17 @@
 
 ## 要点
 
-- 経過時間の計測には決して逆行しない `Time.monotonic_ns ()` の差分を用い、現在日時の取得には `Time.unix_ns ()` を用います。
-- `Time.monotonic_ns`・`Time.unix_ns`・`Time.sleep_ms` は `std/Time.tz` で定義された遅延 `IO<Result<..., Os.Error>>` アクションです。
+- 経過時間の計測には決して逆行しない `Time.mono ()` の差分を用い、現在日時の取得には `Time.unix ()` を用います。
+- `Time.mono`・`Time.unix`・`Time.msleep` は `std/Time.tz` で定義された遅延 `IO<Result<..., Os.Error>>` アクションです。
 - `Time.sleep`・`Time.after`・`Time.tick`・`Time.after_func` および時間単位関数（`Time.millisecond()` など）はコンパイラ組み込みであり、呼び出した時点で直接動作します。
-- `tzroutine` の内部では `Time.sleep` と `Time.sleep_ms` のどちらも OS スレッドをブロックせず、呼び出した tzroutine のみを待機させます。
+- `tzroutine` の内部では `Time.sleep` と `Time.msleep` のどちらも OS スレッドをブロックせず、呼び出した tzroutine のみを待機させます。
 - `main`・`export`・`test`・`bench` の終了境界では、未発火のタイマーを待たずに停止・解放します。
 
 ## モノトニッククロックとシステムクロックによる計測
 
-- **`Time.monotonic_ns ()`**: 任意の未規定な起点から単調増加するナノ秒を返します。NTP 補正やシステム時刻の手動変更で逆行しないため、処理時間やタイムアウトの計測には必ず 2 回の読み取り値の差（`after - before`）を使用します。`IO` アクションは構築時ではなく `let!` で実行した瞬間の時刻を読むため、計測対象の前後それぞれで `let!` を実行します。
-- **`Time.unix_ns ()`**: `1970-01-01T00:00:00Z`（UNIX エポック）からの経過ナノ秒を返します。システムクロックの変更により値が前後しうるウォールクロックであり、`i64` の表現範囲を超える時刻では `Os.ErrorKind.Other` エラーとなります（[`File.Metadata`](./file.md) の `modified_ns` が範囲外を飽和丸めするのとは異なります）。
-- **`Time.sleep_ms ms`**: 指定ミリ秒以上待機します。`0` は待機せず即座に `Ok ()` を返し、負の値は `InvalidInput` エラーを返します。
+- **`Time.mono ()`**: 任意の未規定な起点から単調増加するナノ秒を返します。NTP 補正やシステム時刻の手動変更で逆行しないため、処理時間やタイムアウトの計測には必ず 2 回の読み取り値の差（`after - before`）を使用します。`IO` アクションは構築時ではなく `let!` で実行した瞬間の時刻を読むため、計測対象の前後それぞれで `let!` を実行します。
+- **`Time.unix ()`**: `1970-01-01T00:00:00Z`（UNIX エポック）からの経過ナノ秒を返します。システムクロックの変更により値が前後しうるウォールクロックであり、`i64` の表現範囲を超える時刻では `Os.ErrorKind.Other` エラーとなります（[`File.Metadata`](./file.md) の `modified_ns` が範囲外を飽和丸めするのとは異なります）。
+- **`Time.msleep ms`**: 指定ミリ秒以上待機します。`0` は待機せず即座に `Ok ()` を返し、負の値は `InvalidInput` エラーを返します。
 
 ```tsuzuri run=true%0Aslept-zero%0Atrue%0Ainvalid%20input
 def main :: unit -> i32 = \() ->
@@ -105,9 +105,9 @@ def main :: unit -> i32 = \() ->
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Time.monotonic_ns` | `own unit -> IO<Result<i64, Os.Error>>` | 逆行しない単調増加クロックのナノ秒を取得（差分計測用） |
-| `Time.unix_ns` | `own unit -> IO<Result<i64, Os.Error>>` | `1970-01-01T00:00:00Z` からの経過ナノ秒を取得（範囲外は `Other`） |
-| `Time.sleep_ms` | `own i64 -> IO<Result<unit, Os.Error>>` | 指定ミリ秒以上待機（`0` は即復帰、負値は `InvalidInput`） |
+| `Time.mono` | `own unit -> IO<Result<i64, Os.Error>>` | 逆行しない単調増加クロックのナノ秒を取得（差分計測用） |
+| `Time.unix` | `own unit -> IO<Result<i64, Os.Error>>` | `1970-01-01T00:00:00Z` からの経過ナノ秒を取得（範囲外は `Other`） |
+| `Time.msleep` | `own i64 -> IO<Result<unit, Os.Error>>` | 指定ミリ秒以上待機（`0` は即復帰、負値は `InvalidInput`） |
 
 ### コンパイラ組み込み（タイマー・時間単位、10 関数）
 

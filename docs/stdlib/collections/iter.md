@@ -268,7 +268,7 @@ test "Iter の生成・ゼロコピー走査・アダプタ・終端集計はヒ
 | `Iter.next` | `Iterator<'it, 'a> => ref mut 'it -> Maybe<'a>` | 1 ステップ分 | `iter` を 1 ステップ進めて次の要素または `Maybe.None` を返す |
 | `Iter.count` | `Iterator<'it, 'a> => own 'it -> i64` | $O(n)$ | `iter` を終端まで消費して要素総数を返す |
 | `Iter.fold` | `Iterator<'it, 'a> => own ('acc -> 'a -> 'acc) -> own 'acc -> own 'it -> 'acc` | $O(n)$ | 初期値 `state` から左畳み込みで全要素を集約する |
-| `Iter.for_each` | `Iterator<'it, 'a> => own ('a -> unit) -> own 'it -> unit` | $O(n)$ | 各要素に対して順にコールバック `action` を実行する |
+| `Iter.each` | `Iterator<'it, 'a> => own ('a -> unit) -> own 'it -> unit` | $O(n)$ | 各要素に対して順にコールバック `action` を実行する |
 | `Iter.any` | `Iterator<'it, 'a> => own (ref 'a -> bool) -> own 'it -> bool` | 最悪 $O(n)$ | いずれかの要素が `predicate` を満たせば即座に `true` で短絡終了する |
 | `Iter.all` | `Iterator<'it, 'a> => own (ref 'a -> bool) -> own 'it -> bool` | 最悪 $O(n)$ | すべての要素が `predicate` を満たすか判定する（最初の `false` で短絡終了） |
 | `Iter.find` | `Iterator<'it, 'a> => own (ref 'a -> bool) -> own 'it -> Maybe<'a>` | 最悪 $O(n)$ | `predicate` を満たす最初の要素を返し、残りの走査を打ち切る |

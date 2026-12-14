@@ -13,7 +13,7 @@
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、`ZUtf8String.of` と `ZUtf8String.to_utf8string` はどちらも変換元の文字列の参照 1 つを引数に取り、`u8"hello" |> ZUtf8String.of` のようにパイプラインで渡せます。`ZUtf8String.literal "..."` は文字列リテラルを直接取るコンパイル時の構文で、関数値として渡したりパイプラインの右辺に置いたりはできません。
+[標準ライブラリの設計規約](../conventions.md)に従い、`ZUtf8String.of` と `ZUtf8String.utf8` はどちらも変換元の文字列の参照 1 つを引数に取り、`u8"hello" |> ZUtf8String.of` のようにパイプラインで渡せます。`ZUtf8String.literal "..."` は文字列リテラルを直接取るコンパイル時の構文で、関数値として渡したりパイプラインの右辺に置いたりはできません。
 
 ## 型と公開関数一覧（全 2 関数 + コンパイル時リテラル構文）
 
@@ -26,7 +26,7 @@ union Error = InteriorNul of i64         // Eq, Display を実装
 | --- | --- | --- | --- | --- |
 | `ZUtf8String.literal` | `string -> ref ZUtf8String`（リテラル専用） | 内部 NUL でコンパイル時 `E1005` | $O(1)$ | 静的領域の NUL 終端 UTF-8 データを指す共有参照を返す |
 | `ZUtf8String.of` | `ref utf8string -> Result<ZUtf8String, ZUtf8String.Error>` | 内部 NUL で `Error (InteriorNul i)` | $O(n)$ | `text` を検査し、末尾 NUL を付けた所有 `ZUtf8String` を作る |
-| `ZUtf8String.to_utf8string` | `ref ZUtf8String -> utf8string` | なし | $O(n)$ | 末尾 NUL の前のバイト列から所有 `utf8string` を作る |
+| `ZUtf8String.utf8` | `ref ZUtf8String -> utf8string` | なし | $O(n)$ | 末尾 NUL の前のバイト列から所有 `utf8string` を作る |
 
 `InteriorNul` が持つ位置 `i` は 0 始まりの UTF-8 のバイト位置です。
 

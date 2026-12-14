@@ -51,7 +51,7 @@ $"collected={count} reason={reason}"
 
 ## タイムアウト・デッドラインと親子階層
 
-`Context.with_timeout parent duration_ns` は現在時刻から指定ナノ秒後、`Context.with_deadline parent deadline_ns` は単調増加クロック（`Time.monotonic_ns` と同一時間軸）の指定時刻を期限とする子コンテキストを生成します（これら 2 関数は時計を参照するため `time` 権限を使用します）。すでに過去の時刻を指定した場合は即座に `DeadlineExceeded` 状態の子が返ります。
+`Context.with_timeout parent duration_ns` は現在時刻から指定ナノ秒後、`Context.with_deadline parent deadline_ns` は単調増加クロック（`Time.mono` と同一時間軸）の指定時刻を期限とする子コンテキストを生成します（これら 2 関数は時計を参照するため `time` 権限を使用します）。すでに過去の時刻を指定した場合は即座に `DeadlineExceeded` 状態の子が返ります。
 
 ```tsuzuri run=expired_err%3DDeadlineExceeded%20inherited%3Dtrue%20parent_alive%3Dtrue
 let root = Context.background ()

@@ -67,7 +67,7 @@ $"{Result.or (-1) a} {Result.or (-1) b}"
 
 ## コンピュテーション式 `Result { ... }`
 
-`std/Result.tc` のビルダーにより、`let!` で `Ok` の値を取り出し、`Error` が発生した時点で残りの計算をスキップできます。ブロック内のすべての `let!` / `do!` は同一のエラー型 `'e` を共有します。エラー型が異なる場合は `Result.map_error` で揃えてから束縛します。
+`std/Result.tc` のビルダーにより、`let!` で `Ok` の値を取り出し、`Error` が発生した時点で残りの計算をスキップできます。ブロック内のすべての `let!` / `do!` は同一のエラー型 `'e` を共有します。エラー型が異なる場合は `Result.map_err` で揃えてから束縛します。
 
 ```tsuzuri run=42%20stop
 def fail_never :: i64 -> Result<i64, string> = \_ -> unreachable ()
@@ -117,11 +117,11 @@ $"{tag} {Result.or 0 both_ok}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Result.is_ok` | `ref (Result<'a, 'e>) -> bool` | `Ok` であれば `true` を返す（共有借用） |
-| `Result.is_error` | `ref (Result<'a, 'e>) -> bool` | `Error` であれば `true` を返す（共有借用） |
+| `Result.is_err` | `ref (Result<'a, 'e>) -> bool` | `Error` であれば `true` を返す（共有借用） |
 | `Result.get` | `own Result<'a, 'e> -> 'a` | 所有値を消費して `Ok` の中身を返す。`Error` の場合はトラップする |
-| `Result.get_error` | `own Result<'a, 'e> -> 'e` | 所有値を消費して `Error` の中身を返す。`Ok` の場合はトラップする |
-| `Result.default_value` | `own 'a -> own Result<'a, 'e> -> 'a` | `Ok` なら成功値を、`Error` なら事前評価済みの `fallback` を返す |
-| `Result.default_with` | `own (unit -> 'a) -> own Result<'a, 'e> -> 'a` | `Ok` なら成功値を、`Error` のときのみ `fallback ()` を呼び出して返す |
+| `Result.err` | `own Result<'a, 'e> -> 'e` | 所有値を消費して `Error` の中身を返す。`Ok` の場合はトラップする |
+| `Result.or` | `own 'a -> own Result<'a, 'e> -> 'a` | `Ok` なら成功値を、`Error` なら事前評価済みの `fallback` を返す |
+| `Result.or_fn` | `own (unit -> 'a) -> own Result<'a, 'e> -> 'a` | `Ok` なら成功値を、`Error` のときのみ `fallback ()` を呼び出して返す |
 
 ### 変換・エラー変換・連鎖
 
@@ -129,7 +129,7 @@ $"{tag} {Result.or 0 both_ok}"
 | --- | --- | --- |
 | `Result.map` | `own ('a -> 'b) -> own Result<'a, 'e> -> Result<'b, 'e>` | `Ok` の成功値を消費して変換する。`Error` はそのまま通す |
 | `Result.map_ref` | `Copy<'e> => own (ref 'a -> 'b) -> ref (Result<'a, 'e>) -> Result<'b, 'e>` | 元の `Result` を消費せず成功値を共有借用して変換する（`Error` 時はエラー値をコピー） |
-| `Result.map_error` | `own ('e -> 'f) -> own Result<'a, 'e> -> Result<'a, 'f>` | `Error` の失敗値のみを変換する。`Ok` はそのまま通す |
+| `Result.map_err` | `own ('e -> 'f) -> own Result<'a, 'e> -> Result<'a, 'f>` | `Error` の失敗値のみを変換する。`Ok` はそのまま通す |
 | `Result.bind` | `own ('a -> Result<'b, 'e>) -> own Result<'a, 'e> -> Result<'b, 'e>` | `Ok` の成功値を次の `Result` を返す関数へ渡す。`Error` では呼ばない |
 | `Result.bind_ref` | `Copy<'e> => own (ref 'a -> Result<'b, 'e>) -> ref (Result<'a, 'e>) -> Result<'b, 'e>` | 成功値を共有借用したまま次の `Result` を生成する（`Error` 時はエラー値をコピー） |
 | `Result.or_else` | `own (unit -> Result<'a, 'e>) -> own Result<'a, 'e> -> Result<'a, 'e>` | `Ok` ならそのまま返し、`Error` のときのみ代替関数を呼び出す |
@@ -213,7 +213,7 @@ $"total={total} first_err={first_err}"
 
 - **所有権の移動**: 所有版の関数は `Result` を消費し、`Ok` または `Error` のペイロードをムーブします。共有参照 `Result<ref i64, i64>` を持つことは可能ですが、排他参照をペイロードに格納することはできません。
 - **ホスト境界**: 判別共用体であるため、`export def` のシグネチャに `Result` を直接含めることはできません（`E1008`）。
-- **トラップ条件**: `Result.get` を `Error` に対して呼ぶか、`Result.get_error` を `Ok` に対して呼ぶと `unreachable ()` によりトラップします。
+- **トラップ条件**: `Result.get` を `Error` に対して呼ぶか、`Result.err` を `Ok` に対して呼ぶと `unreachable ()` によりトラップします。
 
 ## 関連項目
 

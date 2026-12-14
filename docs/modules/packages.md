@@ -154,7 +154,7 @@ flowchart LR
 
 | 権限名 | 対象となる操作・標準ライブラリ API |
 | --- | --- |
-| `env` | `Env.args`・`Env.var`・`Env.current_dir`、および引数付き `def main :: Array<string> -> i32` |
+| `env` | `Env.args`・`Env.var`・`Env.cwd`、および引数付き `def main :: Array<string> -> i32` |
 | `ffi` | すべての `extern` 関数呼び出し（`@trusted` の有無を問わない）、および外部の BLAS・LAPACK を呼ぶ [`Blas` / `Lapack`](../stdlib/numeric/blas-lapack.md) の関数 |
 | `fs` | `File` および `Dir` モジュールのファイルシステム操作 |
 | `gpu` | `Gpu.request`・`Gpu.init`・`Gpu.map` などのデバイス操作 |

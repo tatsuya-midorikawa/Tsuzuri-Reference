@@ -10,7 +10,7 @@
 - JSON の数値は元の字句を保持する `Json.Numeral` で表現されるため、$2^{53}$ を超える整数や高精度 10 進数も精度落ちなく往復します。
 - `deriving (Encode, Decode)` と `@json "name"` 属性により、レコード・共用体・匿名共用体 `(A | B)`・標準コレクションをボイラープレートなしで相互変換できます。
 - `Json.encode_into`・`Json.encode_utf8`・`Json.decode_bytes`・`Json.decode_utf8` を使うと、中間の `Json.Value` ツリーを一切構築せずに UTF-8 バイトバッファまたは `utf8string` と Tsuzuri の値を直接相互変換できます（事前確保済み `Vec<ubyte>` と `Copy` 型構成ではヒープ確保 **0 回**）。
-- `Json.to_utf8string_pretty` / `Json.serialize_pretty` は `JSON.stringify(value, null, indent)` 互換のインデント出力を生成します。
+- `Json.to_utf8_pretty` / `Json.encode_pretty` は `JSON.stringify(value, null, indent)` 互換のインデント出力を生成します。
 - `Json.Reader`（プル型パーサ）と `Json.Writer`（逐次ライタ／シリアライザ）を使うと、`Json.Value` ツリーを確保せずにストリーム処理できます。
 - `Json.SliceReader`（`Json.slice_reader`・`Json.next_token`・`Json.skip_value`）は、受信バッファなどの `ref [ubyte]` を `utf8string` へ複製せずに直接読み、状態を `ref mut` でインプレースに更新して、ヒープを一切確保しません。
 
@@ -38,7 +38,7 @@ record Error { kind: ErrorKind, offset: i64 } deriving (Eq)
 
 `Json.parse` は RFC 8259 の文法を厳密に検証します。先頭 BOM・コメント・末尾カンマ・先頭ゼロ（`01`）・`+1`・`.5`・`NaN`・`Infinity`・生制御文字（`0x00`〜`0x1F`）・エスケープ展開後の重複キーはすべて `Error` として拒否されます。
 
-`Json.to_utf8string` は余分な空白を含まない決定論的な UTF-8 JSON を出力し、`Json.to_utf8string_pretty indent value` は 1 段あたり `indent` 個（1〜10 にクランプ、`1` 未満は空白なし）の空白で整形します。文字列エスケープは ECMAScript 2019 以降の `JSON.stringify` と一致し、孤立サロゲートは小文字の `\udxxx` として安全に出力されます。
+`Json.to_utf8` は余分な空白を含まない決定論的な UTF-8 JSON を出力し、`Json.to_utf8_pretty indent value` は 1 段あたり `indent` 個（1〜10 にクランプ、`1` 未満は空白なし）の空白で整形します。文字列エスケープは ECMAScript 2019 以降の `JSON.stringify` と一致し、孤立サロゲートは小文字の `\udxxx` として安全に出力されます。
 
 ```tsuzuri run=[1,2.50,{"a":[true,null]},"x😀"]%0A{%0A%20%20"a":%20[%0A%20%20%20%201,%0A%20%20%20%20[]%0A%20%20]%0A}%0Ajson:%20duplicate%20key%20"a"%20at%20byte%207
 def main :: unit -> i32 = \() ->
@@ -81,7 +81,7 @@ def main :: unit -> i32 = \() ->
 
 ## `Encode` / `Decode` と自動導出・`@json` 属性
 
-組み込み型クラス `Encode<'a>` と `Decode<'a>` は、Tsuzuri の値と `Json.Value` を相互変換します（[`Cbor`](./cbor.md) とも共通です）。テキストとの一括変換には `Json.serialize`・`Json.serialize_pretty`・`Json.deserialize` を使用します。
+組み込み型クラス `Encode<'a>` と `Decode<'a>` は、Tsuzuri の値と `Json.Value` を相互変換します（[`Cbor`](./cbor.md) とも共通です）。テキストとの一括変換には `Json.serialize`・`Json.encode_pretty`・`Json.deserialize` を使用します。
 
 | Tsuzuri の型 | `Encode` の出力形式 | `Decode` が受理する形式 |
 | --- | --- | --- |
@@ -327,15 +327,15 @@ Decode<'a> {
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Json.parse` | `ref utf8string -> Result<Json.Value, Json.Error>` | RFC 8259 JSON テキストを解析（最大 64 MiB・128 段） |
-| `Json.to_utf8string` | `ref Json.Value -> utf8string` | 空白なしの決定論的 JSON テキストへシリアライズ |
-| `Json.to_utf8string_pretty` | `own i64 -> ref Json.Value -> utf8string` | 1 段あたり `indent`（最大 10）空白で整形出力 |
+| `Json.to_utf8` | `ref Json.Value -> utf8string` | 空白なしの決定論的 JSON テキストへシリアライズ |
+| `Json.to_utf8_pretty` | `own i64 -> ref Json.Value -> utf8string` | 1 段あたり `indent`（最大 10）空白で整形出力 |
 | `Json.numeral` | `ref utf8string -> Maybe<Json.Numeral>` | JSON 数値文法を満たす字句を検証・複製して `Numeral` を構築 |
 | `Json.to_i64` | `ref Json.Numeral -> Result<i64, Json.Error>` | 整数字句を `i64` へ変換 |
 | `Json.to_f64` | `ref Json.Numeral -> Result<f64, Json.Error>` | 数値字句を最近接丸めで `f64` へ変換 |
 | `Json.encode` | `Encode<'a> => ref 'a -> Result<Json.Value, Json.Error>` | 任意の `Encode` 型を `Json.Value` へ変換 |
 | `Json.decode` | `Decode<'a> => ref Json.Value -> Result<'a, Json.Error>` | `Json.Value` を任意の `Decode` 型へ変換 |
 | `Json.serialize` | `Encode<'a> => ref 'a -> Result<utf8string, Json.Error>` | 値を `Json.Value` 経由で空白なし JSON テキストへ一括変換 |
-| `Json.serialize_pretty` | `Encode<'a> => own i64 -> ref 'a -> Result<utf8string, Json.Error>` | 値を整形済み JSON テキストへ一括変換 |
+| `Json.encode_pretty` | `Encode<'a> => own i64 -> ref 'a -> Result<utf8string, Json.Error>` | 値を整形済み JSON テキストへ一括変換 |
 | `Json.deserialize` | `Decode<'a> => ref utf8string -> Result<'a, Json.Error>` | JSON テキストを `Json.Value` 経由で解析して目的の型へ一括変換 |
 | `Json.encode_into` | `Encode<'a> => ref 'a -> ref mut Vec<ubyte> -> Result<unit, Json.Error>` | 中間ツリーなしで値を直接 `Vec<ubyte>` 末尾へ UTF-8 JSON 追記（エラー時は長さをロールバック） |
 | `Json.encode_utf8` | `Encode<'a> => ref 'a -> Result<utf8string, Json.Error>` | 中間ツリーなしで値を直接コンパクトな `utf8string` へシリアライズ |
@@ -361,7 +361,7 @@ Decode<'a> {
 | `Json.write_bool` | `own bool -> own Json.Writer -> Result<Json.Writer, Json.Error>` | `true` または `false` を出力 |
 | `Json.write_number` | `ref Json.Numeral -> own Json.Writer -> Result<Json.Writer, Json.Error>` | `Numeral` の数値字句を出力 |
 | `Json.write_text` | `ref string -> own Json.Writer -> Result<Json.Writer, Json.Error>` | エスケープ済み JSON 文字列を出力 |
-| `Json.write_json` | `ref Json.Value -> own Json.Writer -> Result<Json.Writer, Json.Error>` | `Json.Value` 全体を現在位置へ出力 |
+| `Json.put_raw` | `ref Json.Value -> own Json.Writer -> Result<Json.Writer, Json.Error>` | `Json.Value` 全体を現在位置へ出力 |
 | `Json.finish` | `own Json.Writer -> Result<utf8string, Json.Error>` | 最上位の値が 1 つ完結していれば JSON テキストを取り出す |
 
 ### バイト列のプル型パーサ `Json.SliceReader`（5 関数）

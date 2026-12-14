@@ -43,17 +43,17 @@ def main :: unit -> i32 = \() ->
   - `left` が空文字列 `""` のときは `right` の複製を返します。
   - `left` の末尾が `/` のときは余分な `/` を足さず `left + right`、そうでなければ `left + "/" + right` を返します。
   - `right` が `"/etc"` や `"../secret"` であってもそのまま連結されます。パスの安全性検査には使用しないでください。
-- **`Path.parent path`**:
+- **`Path.up path`**:
   - 単独の `"/"` を除き、末尾の連続する `/` を取り除いたうえで最後の `/` より前の部分を返します（親がルートになる `"/a"` の親は `Some "/"` です）。
   - `""`、`"/"`、および `/` を含まない `"a"` に対しては `None` を返します。
-- **`Path.file_name path`**:
+- **`Path.base path`**:
   - 末尾の `/` を取り除いた後の最後のセグメントを返します。
   - `""`、`"/"`、および最後のセグメントが `"."` または `".."` の場合（`"a/.."` など）はファイル名が存在しないため `None` を返します。
-- **`Path.extension path`**:
-  - `Path.file_name path` が `Some name` を返し、かつ `name` の先頭文字より後ろ（インデックス `1` 以上）に `.` が含まれる場合、最後の `.` より後ろの部分文字列を返します。
+- **`Path.ext path`**:
+  - `Path.base path` が `Some name` を返し、かつ `name` の先頭文字より後ろ（インデックス `1` 以上）に `.` が含まれる場合、最後の `.` より後ろの部分文字列を返します。
   - `".bashrc"` のように先頭の `.` のみを持つ隠しファイル名は `None`、`"archive."` のように末尾が `.` で終わる名前は空文字列 `Some ""` を返します。
 
-| 入力パス | `Path.parent` | `Path.file_name` | `Path.extension` |
+| 入力パス | `Path.up` | `Path.base` | `Path.ext` |
 | --- | --- | --- | --- |
 | `"a/b/c"` | `Some "a/b"` | `Some "c"` | `None` |
 | `"/a"` | `Some "/"` | `Some "a"` | `None` |
@@ -68,7 +68,7 @@ def main :: unit -> i32 = \() ->
 | `"a/b.d/c"` | `Some "a/b.d"` | `Some "c"` | `None` |
 | `"C:\dir\note.txt"` | `None` | `Some "C:\dir\note.txt"` | `Some "txt"` |
 
-> **Windows パスに関する注意**: Windows の [`File`](./file.md) や [`Dir`](./dir.md) は `/` 区切りのパスもそのまま受け付けますが、[`Env.current_dir`](./env.md) などが返す OS 由来のパス文字列には `\` が使われます。`Path` はプラットフォームによらず決定論的に動作するため `\` を区切り文字として解釈しません。
+> **Windows パスに関する注意**: Windows の [`File`](./file.md) や [`Dir`](./dir.md) は `/` 区切りのパスもそのまま受け付けますが、[`Env.cwd`](./env.md) などが返す OS 由来のパス文字列には `\` が使われます。`Path` はプラットフォームによらず決定論的に動作するため `\` を区切り文字として解釈しません。
 
 ## 引数の順序
 
@@ -79,9 +79,9 @@ def main :: unit -> i32 = \() ->
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Path.join` | `ref string -> ref string -> string` | 2 つのパス文字列を `/` で連結 |
-| `Path.parent` | `ref string -> Maybe<string>` | 末尾セグメントを除いた親パスを取得 |
-| `Path.file_name` | `ref string -> Maybe<string>` | 末尾のファイル名またはディレクトリ名を取得（`""`・`"/"`・`"."`・`".."` は `None`） |
-| `Path.extension` | `ref string -> Maybe<string>` | ファイル名の最後の `.` より後ろの拡張子を取得 |
+| `Path.up` | `ref string -> Maybe<string>` | 末尾セグメントを除いた親パスを取得 |
+| `Path.base` | `ref string -> Maybe<string>` | 末尾のファイル名またはディレクトリ名を取得（`""`・`"/"`・`"."`・`".."` は `None`） |
+| `Path.ext` | `ref string -> Maybe<string>` | ファイル名の最後の `.` より後ろの拡張子を取得 |
 
 ## 関連項目
 

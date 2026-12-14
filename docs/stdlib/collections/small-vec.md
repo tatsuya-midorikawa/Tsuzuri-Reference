@@ -65,7 +65,7 @@ $"inline2={inline2} inline3={inline3} last={last.a}:{last.b} zero_spilled={zero_
 
 ## 引数の順序
 
-構築関数を除くすべての操作関数は、対象となる `SmallVec` を**最後の引数**に配置します（[標準ライブラリの設計規約と引数の順序](../conventions.md)）。`SmallVec.inline_capacity v` も `ref SmallVec<'a, N>` を受け取る 1 引数関数です。
+構築関数を除くすべての操作関数は、対象となる `SmallVec` を**最後の引数**に配置します（[標準ライブラリの設計規約と引数の順序](../conventions.md)）。`SmallVec.inline_cap v` も `ref SmallVec<'a, N>` を受け取る 1 引数関数です。
 
 ```tsuzuri run=%5B10%2C%2099%2C%2030%5D
 let build: SmallVec<i64, 4> -> SmallVec<i64, 4> =
@@ -120,9 +120,9 @@ $"eq={eq} hash_eq={hash_eq} iter_sum={iter_sum} cleared={SmallVec.is_empty (ref 
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `SmallVec.length` | `ref SmallVec<'a, N> -> i64` | 現在の要素数を返す |
-| `SmallVec.capacity` | `ref SmallVec<'a, N> -> i64` | 再確保なしで格納できる容量を返す（インライン時は `N`、スピル後は `Vec` の容量） |
-| `SmallVec.inline_capacity` | `ref SmallVec<'a, N> -> i64` | 型パラメータで定まる固定インライン容量 `N` を返す |
+| `SmallVec.len` | `ref SmallVec<'a, N> -> i64` | 現在の要素数を返す |
+| `SmallVec.cap` | `ref SmallVec<'a, N> -> i64` | 再確保なしで格納できる容量を返す（インライン時は `N`、スピル後は `Vec` の容量） |
+| `SmallVec.inline_cap` | `ref SmallVec<'a, N> -> i64` | 型パラメータで定まる固定インライン容量 `N` を返す |
 | `SmallVec.is_empty` | `ref SmallVec<'a, N> -> bool` | 要素数が `0` であれば `true` を返す |
 | `SmallVec.is_inline` | `ref SmallVec<'a, N> -> bool` | ヒープバッファを使わずインライン格納していれば `true` を返す |
 | `SmallVec.as_slice` | `ref SmallVec<'a, N> -> ref ['a]` | 保持中の要素をコピー・確保なしで連続スライスとして借用する |
@@ -156,9 +156,9 @@ $"eq={eq} hash_eq={hash_eq} iter_sum={iter_sum} cleared={SmallVec.is_empty (ref 
 | `SmallVec.with_fill` | $O(k)$ | - |
 | `SmallVec.of_slice` | $O(n)$ | - |
 | `SmallVec.of_array` | $O(n)$ | - |
-| `SmallVec.length` | $O(1)$ | - |
-| `SmallVec.capacity` | $O(1)$ | - |
-| `SmallVec.inline_capacity` | $O(1)$ | - |
+| `SmallVec.len` | $O(1)$ | - |
+| `SmallVec.cap` | $O(1)$ | - |
+| `SmallVec.inline_cap` | $O(1)$ | - |
 | `SmallVec.is_empty` | $O(1)$ | - |
 | `SmallVec.is_inline` | $O(1)$ | - |
 | `SmallVec.as_slice` | $O(1)$ | - |

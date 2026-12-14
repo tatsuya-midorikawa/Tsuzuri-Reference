@@ -87,7 +87,7 @@ instance = new WebAssembly.Instance(module, imports);
 
 ## 注意事項とトラップ条件
 
-- **純粋性検査との非両立**: `Debug.print` / `Debug.trace` はデバッグ出力作用（`debug` エフェクト）を持つため、`pure def` や [`Domain.run`](./domain.md) のクロージャ内からは呼び出せません。また、本番運用の構造化エラー出力には [`IO.write_errln`](../sys/io.md) を使用します。
+- **純粋性検査との非両立**: `Debug.print` / `Debug.trace` はデバッグ出力作用（`debug` エフェクト）を持つため、`pure def` や [`Domain.run`](./domain.md) のクロージャ内からは呼び出せません。また、本番運用の構造化エラー出力には [`IO.eputs`](../sys/io.md) を使用します。
 - **並行出力の順序**: 複数の tzroutine や `Parallel.*` ワーカーから同時に呼び出した場合、出力順序や行単位のアトミック性は保証されません。
 - **トラップ条件**:
   - 出力対象の `string` に孤立サロゲートが含まれており UTF-8 へ変換できない場合、`invalid Unicode encoding` でトラップします。
