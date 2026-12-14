@@ -58,7 +58,7 @@ $"word={word} loud={loud} at={at}"
 | `Text.length` | `ref 's -> i64` | `String.len` | `Utf8String.len` |
 | `Text.is_empty` | `ref 's -> bool` | 既定実装（`length == 0`） | 既定実装（`length == 0`） |
 | `Text.compare` | `ref 's -> ref 's -> i64` | `String.compare` | `Utf8String.compare` |
-| `Text.clone` | `ref 's -> 's` | `clone_string` | `Utf8String.clone` |
+| `Text.clone` | `ref 's -> 's` | `strdup` | `Utf8String.clone` |
 | `Text.find` | `ref 's -> ref 's -> Maybe<i64>` | `String.find` | `Utf8String.find` |
 | `Text.rfind` | `ref 's -> ref 's -> Maybe<i64>` | `String.rfind` | `Utf8String.rfind` |
 | `Text.contains` | `ref 's -> ref 's -> bool` | `String.contains` | `Utf8String.contains` |
@@ -77,7 +77,7 @@ $"word={word} loud={loud} at={at}"
 | `Text.repeat` | `i64 -> ref 's -> 's` | `String.repeat` | `Utf8String.repeat` |
 | `Text.replace` | `ref 's -> ref 's -> ref 's -> 's` | `String.replace` | `Utf8String.replace` |
 
-特に `Text.clone` は、`string` 側の `clone_string` と `utf8string` 側の `Utf8String.clone` という非対称な関数名を統一的に呼び出せる入口としても有用です。
+特に `Text.clone` は、`string` 側の `strdup` と `utf8string` 側の `Utf8String.clone` という非対称な関数名を統一的に呼び出せる入口としても有用です。
 
 ## 型ごとに残る意味の差と除外されている操作
 
@@ -106,7 +106,7 @@ $"{Text.length word} {Text.length bytes} {cut_length word 1 3} {cut_length bytes
 一方で、型ごとに意味や要素型が異なる以下の操作は意図的に `Text` から除外されています。
 
 - **文字数計測と要素走査（`Utf8String.count_chars`・`chars`・`decode_at`）**: `String.len` は UTF-16 コード単位数（$O(1)$）、`Utf8String.count_chars` は Unicode スカラー数（$O(n)$）であり、要素型も `char` と `utf8char` で異なるため。
-- **生の配列変換・相互変換・整形式検査**: `to_code_units` / `to_bytes`、`Utf8String.as_bytes` / `is_valid` / `from_slice`、`String.from_utf8` / `Utf8String.of_str`、`String.is_well_formed` / `to_well_formed` はエンコーディング固有の操作であるため。
+- **生の配列変換・相互変換・整形式検査**: `to_u16` / `to_bytes`、`Utf8String.as_bytes` / `is_valid` / `from_slice`、`String.from_utf8` / `Utf8String.of_str`、`String.is_well_formed` / `to_well_formed` はエンコーディング固有の操作であるため。
 
 ## 型推論・借用・独自インスタンス実装上の注意
 

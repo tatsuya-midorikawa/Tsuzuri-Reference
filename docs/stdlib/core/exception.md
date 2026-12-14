@@ -28,7 +28,7 @@ class Err<'a> {
 }
 
 instance Err<Exception> {
-    fn msg error = clone_string (ref error.msg)
+    fn msg error = strdup (ref error.msg)
 }
 ```
 

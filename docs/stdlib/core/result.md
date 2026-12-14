@@ -5,7 +5,7 @@
 ## 要点
 
 - 型定義は `union Result<'a, 'e> = Ok of 'a | Error of 'e` で、インポートなしで `Ok`・`Error`（または `Result.Ok`・`Result.Error`）を使用できます。
-- 変換・連鎖関数（`map`、`map_error`、`bind`、`or_else` など）はすべて `Result` を最後の引数にとります。
+- 変換・連鎖関数（`map`、`map_err`、`bind`、`or_else` など）はすべて `Result` を最後の引数にとります。
 - コンピュテーション式 `Result { let! ... return ... }` により、最初の `Error` で後続処理を短絡するエラー伝播を簡潔に記述できます。
 - 借用版の `map_ref` と `bind_ref` は、エラー時にエラー値を複製して返すため `Copy<'e>` 制約を要求します。
 - ゼロ除算や境界外添字などの言語トラップは自動で `Error` にはなりません。`@checked` 算術オーバーフローのみ、`try ... with` 式で捕捉して `Result` に変換できます。

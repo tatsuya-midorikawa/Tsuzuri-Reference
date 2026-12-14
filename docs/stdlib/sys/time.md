@@ -38,7 +38,7 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-精密なマイクロベンチマークの統計計測には、単発の `monotonic_ns` 差分ではなく較正・ウォームアップ・最適化防止を備えた [`Bench`](../testing/bench.md) と `tsuzuri bench` を使用してください。
+精密なマイクロベンチマークの統計計測には、単発の `mono` 差分ではなく較正・ウォームアップ・最適化防止を備えた [`Bench`](../testing/bench.md) と `tsuzuri bench` を使用してください。
 
 ## 時間単位組み込みと `tzroutine` タイマー
 
@@ -92,7 +92,7 @@ def main :: unit -> i32 = \() ->
 
 - **ネイティブ（Linux・macOS・Windows）**: Linux は `clock_gettime`、macOS は `clock_gettime` / `mach_absolute_time`、Windows は `QueryPerformanceCounter`（モノトニッククロック）と `GetSystemTimePreciseAsFileTime`（ウォールクロック）で動作します。なお `Time.sleep` やタイマー群は tzroutine スケジューラを使用するため、`--trap-mode return` とは併用できません（`E2000`）。
 - **WebAssembly / WASI**:
-  - `monotonic_ns`・`unix_ns`・`sleep_ms` は既定の `wasm32` では `E2000` となり、`--wasm-host wasi` 指定時に WASI の時計・ポーリング API へコンパイルされます。
+  - `mono`・`unix`・`msleep` は既定の `wasm32` では `E2000` となり、`--wasm-host wasi` 指定時に WASI の時計・ポーリング API へコンパイルされます。
   - `Time.after`・`Time.tick`・`Time.after_func`（および tzroutine 内の `Time.sleep`）は `wasm32` では `--wasm-feature jspi` が必要です（[WebAssembly](../../compiler/webassembly.md)）。
 
 ## 引数の順序

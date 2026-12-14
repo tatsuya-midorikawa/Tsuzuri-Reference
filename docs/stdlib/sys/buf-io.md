@@ -6,8 +6,8 @@
 
 ## 要点
 
-- エラー・補助ストリーム向けの **8 関数**（`os_error`、`tcp_with_timeout`・`tcp_stream`・`tcp_timeout`、`cursor`・`chunked_cursor`・`cursor_position`・`cursor_remaining`）、`BufReader<'r>` 向けの **15 関数**、`BufWriter<'w>` 向けの **12 関数**の計 **35 公開関数**、ならびに型クラス `ByteStream.ByteRead<'r>`・`ByteStream.ByteWrite<'w>` を提供します。
-- `BufIo.reader` と `BufIo.writer` の既定バッファ容量はいずれも **8,192 バイト（8 KiB）** であり、`reader_with_capacity` / `writer_with_capacity` で任意の固定容量（`capacity >= 1`、`capacity < 1` はトラップ）を指定できます。`BufReader`・`BufWriter`・`Cursor`・`TcpTimeout` はすべてオペークなレコード型です（モジュール外からの直接構築・フィールド参照・分解は `E1022`）。
+- エラー・補助ストリーム向けの **8 関数**（`os_error`、`tcp_with_timeout`・`tcp_stream`・`tcp_timeout`、`cursor`・`chunked_cursor`・`pos`・`rem`）、`BufReader<'r>` 向けの **15 関数**、`BufWriter<'w>` 向けの **12 関数**の計 **35 公開関数**、ならびに型クラス `ByteStream.ByteRead<'r>`・`ByteStream.ByteWrite<'w>` を提供します。
+- `BufIo.reader` と `BufIo.writer` の既定バッファ容量はいずれも **8,192 バイト（8 KiB）** であり、`reader_cap` / `writer_cap` で任意の固定容量（`capacity >= 1`、`capacity < 1` はトラップ）を指定できます。`BufReader`・`BufWriter`・`Cursor`・`TcpTimeout` はすべてオペークなレコード型です（モジュール外からの直接構築・フィールド参照・分解は `E1022`）。
 - `read_until` と `read_line` は SIMD の [`Bytes.find`](../encoding/bytes.md) で内部バッファを高速走査し、必須の上限引数 `max_bytes` によってデリミタを送らない悪意あるピアからのメモリ枯渇を `BufIo.LimitExceeded` で防ぎます。`read_line` はチャンク境界を跨いで分割到着する `\r\n` も正確に除去します。
 - `BufReader` と `BufWriter` は **`Drop` を実装しない**ため、[`IO`](./io.md) ブロック内の `let!` 継続を跨いで保持でき、スコープ終了時の暗黙フラッシュによって書き込み失敗やタイムアウトが握り潰されることもありません。書き込み完了時は必ず `BufIo.flush` または `BufIo.into_winner` を明示的に呼び出してください。
 - インメモリ型（`Cursor`・`Vec<ubyte>`）または `File.Handle` のみを使用するプログラムではソケットランタイムシンボル `@tsuzuri_net_*` に一切到達しないため、既定の `wasm32` / `wasm64` や `--wasm-host wasi` でも余分なインポートや `net` 権限は発生しません。
@@ -123,9 +123,9 @@ let cur_ref = BufIo.rinner (ref r)
 $"copied={copied} pos={BufIo.pos cur_ref} rem={(BufIo.rem cur_ref).length}"
 ```
 
-## `BufReader`：先読み（`fill_buf` と `fill_more`）と上限付きデリミタ走査
+## `BufReader`：先読み（`fill` と `fill_more`）と上限付きデリミタ走査
 
-### `fill_buf` と `fill_more` の使い分け
+### `fill` と `fill_more` の使い分け
 
 プロトコルパーサでバッファ内の未消費スライス `BufIo.buffered (ref r)` をゼロコピーで検査し、確定したバイト数だけ `BufIo.consume count (ref mut r)` で進める際、次の 2 つの充填関数を使い分けます。
 
@@ -143,7 +143,7 @@ $"copied={copied} pos={BufIo.pos cur_ref} rem={(BufIo.rem cur_ref).length}"
 
 - **`BufIo.read_until delimiter max_bytes (ref mut output) (ref mut r)`**: SIMD の `Bytes.find` で内部バッファを走査し、`delimiter` を含む最大 `max_bytes` バイトを `output` へ追記して追記バイト数を返します（直ちの EOF は `Ok 0`、`max_bytes < 0` は `Os.InvalidInput` の `IoError`）。`max_bytes` バイト読み進めても `delimiter` が現れなかった場合は、ちょうど `max_bytes` バイトだけを消費・追記した時点で `Result.Error BufIo.LimitExceeded` を返し、**後続のバイト列は欠落や重複なく `r` 内にそのまま残ります**。
 - **`BufIo.read_line max_bytes (ref mut output) (ref mut r)`**: 改行文字を含めて最大 `max_bytes` バイトを走査し、末尾の `\n` または `\r\n`（`\r` と `\n` が別々のチャンク・読み込み境界に分かれて到着した場合を含む）を `output` から除去します。空行や改行で終わらない最終行を含め 1 行読み取れたときは `Ok true`、直ちの EOF では `Ok false` を返します。`output` の末尾へ追記する仕様のため、ループで行ごとに再利用する場合は各反復で `Vec.clear_mut` を呼び出します。
-- **`reader_inner`・`reader_inner_mut`・`reader_into_inner`**: `reader_inner_mut` から下位ストリームを直接読み取ると `BufIo.buffered` 内の先読みデータを通過してしまう点、および `reader_into_inner` でアンラップすると未消費バッファ内データが破棄される点に注意してください。
+- **`rinner`・`rinner_mut`・`into_rinner`**: `rinner_mut` から下位ストリームを直接読み取ると `BufIo.buffered` 内の先読みデータを通過してしまう点、および `into_rinner` でアンラップすると未消費バッファ内データが破棄される点に注意してください。
 
 ```tsuzuri run=fill=3,3,4%20limit_err=true%20taken=4%20rest=ef%20crlf=ok
 let mut r = BufIo.reader_cap 6 (BufIo.chunked_cursor 3 "abcdef"B)
@@ -177,8 +177,8 @@ $"fill={f1},{added},{after_consume} limit_err={is_limit} taken={taken} rest={res
 
 ### コアレッシングと大チャンクの直接バイパス
 
-- **`BufIo.write_byte` / `BufIo.write_bytes`**: 内部バッファの空き容量（`writer_capacity - filled`）に収まる書き込みは、システムコール **0 回**のメモリコピー（`Array.blit`）のみで内部バッファへ集約されます。空き容量を超える `data` が渡された場合は、まず既存の未送信バッファを下位シンクへフラッシュしたうえで、`data.length < writer_capacity` なら空になった内部バッファへ格納し、**`data.length >= writer_capacity` なら内部バッファへのコピーを完全にバイパスして下位シンクへ直接送信**します。
-- **`BufIo.write_some`**: 単一ステップのバッファ付き書き込みです。内部バッファに収まった場合は `Ok data.length` を返し、フラッシュ後に `data.length >= writer_capacity` で直接バイパスした場合は下位 `ByteWrite.write_some` 1 回分の書き込みバイト数をそのまま返します。
+- **`BufIo.write_byte` / `BufIo.write_bytes`**: 内部バッファの空き容量（`wcap - filled`）に収まる書き込みは、システムコール **0 回**のメモリコピー（`Array.blit`）のみで内部バッファへ集約されます。空き容量を超える `data` が渡された場合は、まず既存の未送信バッファを下位シンクへフラッシュしたうえで、`data.length < wcap` なら空になった内部バッファへ格納し、**`data.length >= wcap` なら内部バッファへのコピーを完全にバイパスして下位シンクへ直接送信**します。
+- **`BufIo.write_some`**: 単一ステップのバッファ付き書き込みです。内部バッファに収まった場合は `Ok data.length` を返し、フラッシュ後に `data.length >= wcap` で直接バイパスした場合は下位 `ByteWrite.write_some` 1 回分の書き込みバイト数をそのまま返します。
 
 ### 明示的フラッシュ契約（`Drop` 非実装）と回収関数
 

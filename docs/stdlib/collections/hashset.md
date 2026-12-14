@@ -11,7 +11,7 @@
 - 検索キーの所有権を消費せずに判定・削除できる借用版 API（`contains_ref`、`remove_ref`）と、排他借用 `ref mut HashSet` によるインプレース操作（`insert_mut`、`remove_mut`、`clear_mut`、`reserve_mut`）を備えています。
 - 反復順序は削除を行うまでは**挿入順**であり、`remove` / `remove_ref` / `remove_mut` 実行時は末尾要素が削除位置へ移動する **swap-remove** となります。
 - 内部表現として `HashMap<'key, unit>` を共有しており、空集合の未確保（0 バイト）およびテーブルサイズに応じた索引スロット幅の適応圧縮（`i8` / `i16` / `i32` / `i64`）とキャッシュ効率最適化が自動的に適用されます。
-- 外部入力に対する HashDoS 対策として、SipHash-1-3 で鍵付き混合を行う `with_seed`・`with_capacity_and_seed`・`randomized`・`try_randomized` を提供します。
+- 外部入力に対する HashDoS 対策として、SipHash-1-3 で鍵付き混合を行う `with_seed`・`with_cap_seed`・`randomized`・`try_randomized` を提供します。
 
 ## 生成・追加・借用判定
 

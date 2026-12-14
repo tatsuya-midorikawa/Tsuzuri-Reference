@@ -8,10 +8,10 @@
 
 - 型は `HashMap<'key, 'value>` で、常に非 `Copy` 型です（内部構造はオペークであり、フィールド参照・分解は `E1022`、`export def` での公開は `E1008` となります）。
 - キー型には `Hash<'key>` と `Eq<'key>` が必要です（`Ord` は不要。ユーザー定義型では `deriving (Eq, Hash)` で自動導出可能）。比較前に反射性 `Eq.eq key key` を検査するため、`NaN` を含むキーは空マップへの検索でもトラップします（`-0.0` と `+0.0` は等価なキーとして扱われます）。
-- キーの所有権を消費しない借用版 API（`contains_key_ref`、`get_ref`、`at_ref`、`try_at_ref`、`remove_ref`）、排他借用 `ref mut HashMap` によるインプレース更新・単一プローブ取得挿入 API（`insert_mut`、`remove_mut`、`clear_mut`、`reserve_mut`、`get_or_insert*`）、および `Copy<'value>` 向けのブラケット添字 `map[key]`（`Index` インスタンス）を備えています。
+- キーの所有権を消費しない借用版 API（`has_ref`、`get_ref`、`at_ref`、`try_at_ref`、`remove_ref`）、排他借用 `ref mut HashMap` によるインプレース更新・単一プローブ取得挿入 API（`insert_mut`、`remove_mut`、`clear_mut`、`reserve_mut`、`get_or_insert*`）、および `Copy<'value>` 向けのブラケット添字 `map[key]`（`Index` インスタンス）を備えています。
 - 反復順序はハッシュ値やシードに依存しない**挿入順**ですが、`remove` / `remove_ref` / `remove_mut` は末尾エントリを削除位置へ詰める **swap-remove** を行うため、削除後は末尾要素がその位置へ移動します。
 - 内部の索引スロット表はテーブルサイズに応じた適応ビット幅（空マップは未確保、`size <= 128` は `i8`、`size <= 32,768` は `i16`、`size <= 2^31` は `i32`、それ以上は `i64`）へ自動圧縮され、メモリ使用量とキャッシュミスを削減します（公開 API・反復順序・HashDoS 対策の挙動には影響しません）。
-- 信頼できない外部入力に対する HashDoS 対策として、SipHash-1-3 で鍵付き混合を行う `with_seed`・`with_capacity_and_seed`・`randomized`・`try_randomized` を提供します。
+- 信頼できない外部入力に対する HashDoS 対策として、SipHash-1-3 で鍵付き混合を行う `with_seed`・`with_cap_seed`・`randomized`・`try_randomized` を提供します。
 
 ## 生成・更新・要素アクセス
 
@@ -37,7 +37,7 @@ $"len={HashMap.len scores} alice={alice} bob={bob}"
 `string` などの非 `Copy` キーを手元に残したまま検索・削除したい場合は `*_ref` 関数を使用します。
 
 - **`HashMap.at_ref {r s}`**: マップの領域 `r` とキーの領域 `s` が分離されているため、取得した値参照 `ref {r} 'value` は一時的な検索キーの寿命に縛られず、マップが生存している限り有効です。
-- **`HashMap.try_at_ref`**: 1回のハッシュ探査で `Maybe<ref 'value>` を返します（`contains_key_ref` と `at_ref` に分ける2回探査を回避できます）。ただし `Maybe` 内の参照はキーとマップ双方の借用を引き継ぐため、検索キーより長く参照を保持したい場合は `at_ref` を使用します。
+- **`HashMap.try_at_ref`**: 1回のハッシュ探査で `Maybe<ref 'value>` を返します（`has_ref` と `at_ref` に分ける2回探査を回避できます）。ただし `Maybe` 内の参照はキーとマップ双方の借用を引き継ぐため、検索キーより長く参照を保持したい場合は `at_ref` を使用します。
 
 ```tsuzuri run=found%3D300%20missing%3Dnone%20key_kept%3Dtea
 let menu = HashMap.empty() |> HashMap.insert "tea" 300 |> HashMap.insert "cake" 500
@@ -125,13 +125,13 @@ $"keys={HashMap.keys m}"
 | `65,536 ..= 2,147,483,648` | $2^{30}$ | `Vec<i32>` | 4 バイト | −50.0% |
 | $2^{31}$ 超 | $2^{30}$ 超 | `Vec<i64>` | 8 バイト | — |
 
-- **ゼロ複製・余剰容量なし**: 各幅のスロット表は非 `Copy` の `Vec<i8>`・`Vec<i16>`・`Vec<i32>`・`Vec<i64>` として必要サイズちょうどの 1 回確保で生成されるため、更新時の暗黙コピーや余分な確保が発生しません。空マップ（`empty()`・`with_seed`・`with_capacity 0`）はスロット表を確保しません。
+- **ゼロ複製・余剰容量なし**: 各幅のスロット表は非 `Copy` の `Vec<i8>`・`Vec<i16>`・`Vec<i32>`・`Vec<i64>` として必要サイズちょうどの 1 回確保で生成されるため、更新時の暗黙コピーや余分な確保が発生しません。空マップ（`empty()`・`with_seed`・`with_cap 0`）はスロット表を確保しません。
 - **キャッシュ効率とプローブ最適化**: スロット幅の縮小によりキャッシュライン当たりに収まるスロット数が増加し、L1/L2 キャッシュ効率が向上します。検索・挿入・削除・`longest_probe` では内側プローブループの**外側で 1 回だけ**幅タグを分岐し、幅別の専用関数へ境界証明（`assert (mask >= 0 && mask < table.length)`）付きでディスパッチするため、ループ内にタグ分岐オーバーヘッドが入りません。また、リサイズを伴わない新規 `insert` では既存キー探索時に見つかった空きスロット位置へそのまま書き込み、2 重プローブを回避します。
 - **ハッシュ値の保持**: 各エントリは全キー型共通で混合済みハッシュ値 `i64` を保持しており、リサイズ時の再ハッシュ（`Hash.hash` の再呼び出し）を避けるとともに、探査時はハッシュ値が一致したエントリに対してのみ `Eq.eq` を呼び出します（スカラーキー専用のハッシュ保持省略は現時点では行っていません）。
 
 ## シード設定と HashDoS 対策
 
-`HashMap.empty()` と `with_capacity` は高速な固定混合関数（MurmurHash3 系の fmix64）を使用します。外部ネットワーク入力など攻撃者がキーを選べる環境では、スロット衝突を誘発する HashDoS を防ぐため、128ビット鍵付き **SipHash-1-3** でスロット位置を分散させる以下のコンストラクタを使用します。
+`HashMap.empty()` と `with_cap` は高速な固定混合関数（MurmurHash3 系の fmix64）を使用します。外部ネットワーク入力など攻撃者がキーを選べる環境では、スロット衝突を誘発する HashDoS を防ぐため、128ビット鍵付き **SipHash-1-3** でスロット位置を分散させる以下のコンストラクタを使用します。
 
 - **`HashMap.with_seed seed`** / **`HashMap.with_cap_seed count seed`**: 指定した `i64u` シードを SplitMix64 で128ビット鍵に展開して使用します。
 - **`HashMap.randomized ()`** / **`HashMap.try_randomized ()`**: OS の乱数源（`Random.next_u64 ()`）からシードを取得する `IO` アクションです（`unit` 引数をとるため `HashMap.randomized ()` のように呼び出します。OS API を持たない既定の `wasm32` ターゲットでは `E2000` となるため、ホストから渡したシードで `with_seed` を呼びます）。
@@ -200,7 +200,7 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 
 ## 計算量
 
-以下の表は `std/HashMap.tz` の `@complexity` タグから自動生成された時間計算量です。平均・償却計算量はハッシュ値が一様に分散する前提の値であり、`longest_probe`・`with_capacity` 系の `k` は内部スロット表サイズを表します。
+以下の表は `std/HashMap.tz` の `@complexity` タグから自動生成された時間計算量です。平均・償却計算量はハッシュ値が一様に分散する前提の値であり、`longest_probe`・`with_cap` 系の `k` は内部スロット表サイズを表します。
 
 <!-- generated:complexity:HashMap -->
 | 関数 | 計算量 | 導入版 | 関連 |

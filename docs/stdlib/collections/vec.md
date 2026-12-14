@@ -11,7 +11,7 @@
 - `Vec.of_array` と `Vec.to_array` は要素を複製せず、所有ヒープバッファを $O(1)$ で相互に移送します。
 - `Vec.extend_slice items (ref mut v)` はスライスの要素を一時配列なしで末尾へ一括複製し（数値などの要素は `memcpy` 1 回）、`Vec.as_slice`・`Vec.as_mut_slice`・`Vec.at_mut` は要素を複製せずに共有スライス・排他スライス・1 要素の排他参照として貸します。
 - `Vec.extend_from_within start count (ref mut v)` は、同じ `Vec` の要素 `[start, start + count)` を末尾へその場で複製します（LZ77 の後方参照など。自身のスライスを `extend_slice` へ渡す形は `E1014` です）。
-- 境界外添字、負の容量・個数、現在長を下回る `set_capacity` はトラップします。一方、要素探索の不一致は `-1`（`find` / `find_last` / `get` は `Maybe.None`）、`binary_search` の不一致は挿入位置のビット補数（`-1 - insert_idx`）を返します。
+- 境界外添字、負の容量・個数、現在長を下回る `set_cap` はトラップします。一方、要素探索の不一致は `-1`（`find` / `find_last` / `get` は `Maybe.None`）、`bsearch` の不一致は挿入位置のビット補数（`-1 - insert_idx`）を返します。
 
 ## 生成と容量管理
 
@@ -44,8 +44,8 @@ $"pushed={Vec.to_array buf} piped={Vec.to_array piped}"
 | 拡張パターン | 対象関数 | 新しい容量 |
 | --- | --- | --- |
 | 倍増ステップ | `push` / `push_mut` / `push_owned`, `add`, `insert`, `add_range_seq`, `insert_range_seq`, `of_seq`, `reserve` / `reserve_mut` | `4` から要求数以上に達するまで倍増 |
-| 一括要求反映 | `add_range`, `extend_slice`, `extend_from_within`, `append`, `insert_range`, `ensure_capacity` / `ensure_capacity_mut` | `max(現在容量 * 2 (空なら 4), 必要総要素数)` |
-| 厳密一致 | `with_capacity`, `set_capacity`, `of_array`, `of_list`, `clone`, `get_range`, `slice`, `convert_all` | 指定容量または要素数ちょうど |
+| 一括要求反映 | `add_range`, `extend_slice`, `extend_from_within`, `append`, `insert_range`, `grow` / `grow_mut` | `max(現在容量 * 2 (空なら 4), 必要総要素数)` |
+| 厳密一致 | `with_cap`, `set_cap`, `of_array`, `of_list`, `clone`, `get_range`, `slice`, `convert_all` | 指定容量または要素数ちょうど |
 
 `Vec.shrink` は、現在の要素数が容量の 90% 未満である場合にのみバッファを要素数ちょうどへ縮小します。
 
@@ -211,7 +211,7 @@ $"has_long={has_long} pos={pos} len={len}"
 
 ## 公開関数一覧
 
-以下の表は `std/Vec.tz` の全78公開関数と、コンパイラ組み込みの19関数（`empty`, `with_capacity`, `length`, `capacity`, `is_empty`, `push`, `push_mut`, `push_owned`, `pop`, `reserve`, `truncate`, `clear`, `set`, `swap`, `get`, `at`, `clone`, `of_array`, `to_array`）を網羅しています。
+以下の表は `std/Vec.tz` の全78公開関数と、コンパイラ組み込みの19関数（`empty`, `with_cap`, `len`, `cap`, `is_empty`, `push`, `push_mut`, `push_owned`, `pop`, `reserve`, `truncate`, `clear`, `set`, `swap`, `get`, `at`, `clone`, `of_array`, `to_array`）を網羅しています。
 
 ### 生成・変換・基本情報・要素参照
 
@@ -289,7 +289,7 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.sort_withr` | `own (ref 'a -> ref 'a -> i64) -> own Vec<'a> -> Vec<'a>` | 共有参照を受け取る比較関数でインプレース安定ソートする |
 | `Vec.sort_range_withr` | `own i64 -> own i64 -> own (ref 'a -> ref 'a -> i64) -> own Vec<'a> -> Vec<'a>` | 指定範囲を共有参照比較関数でインプレース安定ソートする |
 | `Vec.bsearch` | `Ord<'a> => own 'a -> ref Vec<'a> -> i64` | 整列済み `Vec` を二分探索する（不在時は `-1 - 挿入位置`） |
-| `Vec.bsearchr` | `Ord<'a> => ref 'a -> ref Vec<'a> -> i64` | 検索値を共有借用で受け取る `binary_search` |
+| `Vec.bsearchr` | `Ord<'a> => ref 'a -> ref Vec<'a> -> i64` | 検索値を共有借用で受け取る `bsearch` |
 | `Vec.bsearch_with` | `Copy<'a> => own 'a -> own ('a -> 'a -> i64) -> ref Vec<'a> -> i64` | 比較関数を用いた二分探索 |
 | `Vec.bsearch_withr` | `ref 'a -> own (ref 'a -> ref 'a -> i64) -> ref Vec<'a> -> i64` | 共有参照の比較関数を用いた二分探索 |
 | `Vec.bsearch_range` | `Copy<'a> => own i64 -> own i64 -> own 'a -> own ('a -> 'a -> i64) -> ref Vec<'a> -> i64` | `index` から `count` 個の範囲に対する比較関数付き二分探索 |
@@ -324,7 +324,7 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.exists` | `Copy<'a> => own ('a -> bool) -> ref Vec<'a> -> bool` | 述語を満たす要素が存在するか判定する |
 | `Vec.existsr` | `own (ref 'a -> bool) -> ref Vec<'a> -> bool` | 共有参照述語による `exists` |
 | `Vec.all` | `Copy<'a> => own ('a -> bool) -> ref Vec<'a> -> bool` | 全要素が述語を満たすか判定する（空の `Vec` は `true`） |
-| `Vec.allr` | `own (ref 'a -> bool) -> ref Vec<'a> -> bool` | 共有参照述語による `true_for_all` |
+| `Vec.allr` | `own (ref 'a -> bool) -> ref Vec<'a> -> bool` | 共有参照述語による `all` |
 | `Vec.each` | `Copy<'a> => own ('a -> unit) -> ref Vec<'a> -> unit` | 各要素に副作用関数を適用する |
 | `Vec.eachr` | `own (ref 'a -> unit) -> ref Vec<'a> -> unit` | 各要素の共有参照に副作用関数を適用する |
 | `Vec.convert_all` | `Copy<'a> => own ('a -> 'b) -> ref Vec<'a> -> Vec<'b>` | 各要素を変換した新しい `Vec` を返す（容量は要素数ちょうど） |

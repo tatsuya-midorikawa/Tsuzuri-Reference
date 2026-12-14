@@ -9,7 +9,7 @@ Tsuzuri は用途とエンコーディング契約の異なる 2 種類の不変
 - **二系統の不変文字列モデル**: `"..."` は `string`（16-bit UTF-16 コード単位列）、`u8"..."` は `utf8string`（妥当な UTF-8 バイト列）を生成します。
 - **長さと添字の単位**: `.length`、添字 `text[i]`、`for` 反復の単位は、`string` では UTF-16 コード単位（`i16u`）、`utf8string` では UTF-8 バイト（`ubyte`）です。末尾相対添字 `text[^0]` も使用できます。
 - **エスケープと生文字列の非採用**: 文字列中の改行は `\n` などのエスケープで記述します。生文字列リテラル（`r"..."` や `"""..."""`）は存在せず、生の改行を含めると `E0001` になります。
-- **切り出し（スライス）の契約**: 部分文字列の取得には `String.slice` / `Utf8String.slice`（半開区間 `[first, last)`、`Maybe` を返却）を用います。配列スライス構文 `ref xs[a ..< b]` をバイト列やコード単位列に適用したい場合は `to_code_units` / `to_bytes` で配列へ移すか、`utf8string` なら `Utf8String.as_bytes` で複製せずにバイト列を借ります。
+- **切り出し（スライス）の契約**: 部分文字列の取得には `String.slice` / `Utf8String.slice`（半開区間 `[first, last)`、`Maybe` を返却）を用います。配列スライス構文 `ref xs[a ..< b]` をバイト列やコード単位列に適用したい場合は `to_u16` / `to_bytes` で配列へ移すか、`utf8string` なら `Utf8String.as_bytes` で複製せずにバイト列を借ります。
 - **単一所有権と連結最適化**: 文字列は `Copy` ではなく所有権を移動します。コンパイラはリテラル連結の畳み込み、小規模連結のスタック配置、ヒープ左辺バッファの `realloc` 再利用を自動で行います。
 
 ## `string` と `utf8string` のモデル比較
@@ -28,7 +28,7 @@ Tsuzuri は用途とエンコーディング契約の異なる 2 種類の不変
 | `for unit in text do` | コード単位を `i16u` として先頭から列挙 | バイトを `ubyte` として先頭から列挙 |
 | 連結演算子 `+` | 両辺を消費してコード単位列を連結 | 両辺を消費して UTF-8 バイト列を連結 |
 | 等価・順序比較 (`==`, `<`) | 符号なし 16-bit コード単位の辞書順 | 符号なし 8-bit バイト順（スカラー値順と一致） |
-| 明示的な複製関数 | `clone_string :: ref string -> string` | `Utf8String.clone :: ref utf8string -> utf8string` |
+| 明示的な複製関数 | `strdup :: ref string -> string` | `Utf8String.clone :: ref utf8string -> utf8string` |
 | 孤立サロゲートの保持 | 可（UTF-8 変換・標準出力時に検査） | 不可（型不変条件として排除） |
 
 ```tsuzuri run=units%3D3%20bytes%3D5%20first%3D65%20last_byte%3D128
@@ -170,7 +170,7 @@ $"equal={equal} utf16_gt={utf16_gt} utf8_lt={utf8_lt}"
 | `Utf8String.of_str` | `ref string -> utf8string` | UTF-16 を UTF-8 へ変換。**孤立サロゲートが含まれる場合はトラップ** |
 | `String.is_well_formed` | `ref string -> bool` | 孤立サロゲートを含まない整形式 UTF-16 であれば `true` |
 | `String.to_well_formed` | `ref string -> string` | 孤立サロゲートを 1 単位ずつ `U+FFFD` に置換した新しい `string` を返す |
-| `String.to_u16` / `from_code_units` | `own string -> [i16u]` / `own [i16u] -> string` | ヒープバッファのポインタをそのまま移譲（`compact` モードの Latin-1 文字列のみ拡縮変換） |
+| `String.to_u16` / `of_u16` | `own string -> [i16u]` / `own [i16u] -> string` | ヒープバッファのポインタをそのまま移譲（`compact` モードの Latin-1 文字列のみ拡縮変換） |
 | `Utf8String.to_bytes` / `from_bytes` | `own utf8string -> [ubyte]` / `own [ubyte] -> Maybe<utf8string>` | バイト配列との間で所有権を移譲。`from_bytes` は不正 UTF-8 なら解放して `None` |
 | `Utf8String.as_bytes` / `is_valid` / `from_slice` | `ref utf8string -> ref [ubyte]` / `ref [ubyte] -> bool` / `ref [ubyte] -> Maybe<utf8string>` | 複製なしの借用、消費しない検証、検証してから 1 回の確保で複製（不正なら確保せずに `None`） |
 
@@ -187,7 +187,7 @@ $"well_formed={well_formed} repaired={repaired}"
 
 文字列リテラル自体はバイナリの読み取り専用静的データ領域を指すため、リテラル評価時にヒープ確保やコピーは発生しません。変数に束縛した文字列は NUL 終端を持たない長さ付きスライスディスクリプタとして管理され、スコープを抜けた時点でヒープバッファなら自動的に解放されます。
 
-値を複製せずに読み取る関数では共有借用（`ref string`、または無印引数 `string`）を受け取ります。明示的に独立したコピーを作る場合は `clone_string`（`string` 用）または `Utf8String.clone`（`utf8string` 用）を呼び出します。
+値を複製せずに読み取る関数では共有借用（`ref string`、または無印引数 `string`）を受け取ります。明示的に独立したコピーを作る場合は `strdup`（`string` 用）または `Utf8String.clone`（`utf8string` 用）を呼び出します。
 
 ### 連結演算子 `+` の最適化とバッファ再利用
 

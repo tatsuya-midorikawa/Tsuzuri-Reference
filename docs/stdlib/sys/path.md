@@ -72,7 +72,7 @@ def main :: unit -> i32 = \() ->
 
 ## 引数の順序
 
-標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、分解関数（`parent`・`file_name`・`extension`）は対象のパス文字列を最後の引数に取ります。`Path.join left right` は 2 つのパスを対象として左から右へ連結します。
+標準ライブラリの設計規約（[標準ライブラリの規約](../conventions.md)）に従い、分解関数（`up`・`base`・`ext`）は対象のパス文字列を最後の引数に取ります。`Path.join left right` は 2 つのパスを対象として左から右へ連結します。
 
 ## 公開 API
 

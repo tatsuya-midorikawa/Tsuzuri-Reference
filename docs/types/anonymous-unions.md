@@ -156,7 +156,7 @@ $"{describe 4} {describe 1.5} {describe "auto"}"
 | `Display` | ケース名や型名を付けず、ペイロード自身の表示結果のみを出力 |
 
 > [!WARNING]
-> 比較式 `u == name` の右辺に非 `Copy` の変数 `name`（`string` など）を直接書くと、`name` が匿名共用体へ**注入されてムーブ**されます。比較後も `name` を使いたい場合は `u == clone_string (ref name)` とするか、`match` の `:? string as s -> s == name` で取り出してから比較します。
+> 比較式 `u == name` の右辺に非 `Copy` の変数 `name`（`string` など）を直接書くと、`name` が匿名共用体へ**注入されてムーブ**されます。比較後も `name` を使いたい場合は `u == strdup (ref name)` とするか、`match` の `:? string as s -> s == name` で取り出してから比較します。
 
 ```tsuzuri run=true%20true%20%5B1%5D%5B2%5D%5Ba%5D
 def as_key :: own (i64 | string) -> (i64 | string) = \v -> v

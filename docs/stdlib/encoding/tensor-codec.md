@@ -59,7 +59,7 @@ describe (Tensor.view t)
 
 ### 型消去表現 `TensorCodec.Raw`
 
-`record TensorCodec.Raw { dtype: Dtype, shape: [i64], data: [ubyte] }`（`Eq` 実装）は、要素型を実行時タグ `dtype` と行優先・リトルエンディアンの生バイト列 `data` として保持する型消去コンテナです。読み込み前にファイルの要素型が不明な場合（`decode_npy_raw`）や、要素型の異なる複数のテンソルを単一の `.npz` / Safetensors アーカイブへ格納する場合（`encode_npz` / `encode_safetensors`）に使用します。`data.length` が「`shape` の要素積 × 要素バイトサイズ」と一致しない不正な `Raw` は、利用時に `InvalidHeader` として拒否されます。
+`record TensorCodec.Raw { dtype: Dtype, shape: [i64], data: [ubyte] }`（`Eq` 実装）は、要素型を実行時タグ `dtype` と行優先・リトルエンディアンの生バイト列 `data` として保持する型消去コンテナです。読み込み前にファイルの要素型が不明な場合（`decode_npy_raw`）や、要素型の異なる複数のテンソルを単一の `.npz` / Safetensors アーカイブへ格納する場合（`encode_npz` / `encode_st`）に使用します。`data.length` が「`shape` の要素積 × 要素バイトサイズ」と一致しない不正な `Raw` は、利用時に `InvalidHeader` として拒否されます。
 
 ```tsuzuri run=int16%20[2]%20[1,%200,%202,%201]%0A[1,%20258]
 let t = Tensor.of_array [2] [1i16, 258i16]
@@ -126,8 +126,8 @@ IO.puts sizes
 
 Safetensors は「先頭 8 バイトのリトルエンディアン JSON ヘッダー長 + UTF-8 JSON ヘッダー（最大 100 MB） + 連続データバッファ」で構成されるゼロコピー指向のフォーマットです。
 
-- **デコードとヘッダー検証（`decode_safetensors` / `inspect_safetensors`）**: JSON ヘッダーが `{` で始まるオブジェクトであること、重複キーがないこと、各エントリの `dtype`・`shape`・`data_offsets` が整合し、かつ全テンソルのデータ区間がデータバッファ全体を**隙間も重なりもなく被覆**していることを厳格に検査します。
-- **エンコード（`encode_safetensors` / `encode_safetensors_with`）**: 要素アライメントの大きい型から順（同一サイズ内ではテンソル名の UTF-8 辞書順）に配置し、JSON ヘッダー末尾を空白で 8 バイト境界にパディングして出力します。
+- **デコードとヘッダー検証（`decode_st` / `inspect_st`）**: JSON ヘッダーが `{` で始まるオブジェクトであること、重複キーがないこと、各エントリの `dtype`・`shape`・`data_offsets` が整合し、かつ全テンソルのデータ区間がデータバッファ全体を**隙間も重なりもなく被覆**していることを厳格に検査します。
+- **エンコード（`encode_st` / `encode_st_with`）**: 要素アライメントの大きい型から順（同一サイズ内ではテンソル名の UTF-8 辞書順）に配置し、JSON ヘッダー末尾を空白で 8 バイト境界にパディングして出力します。
 - **対応 `dtype`**: `BOOL`・`U8`・`I8`・`I16`・`U16`・`F16`・`I32`・`U32`・`F32`・`F64`・`I64`・`U64` の 12 種を読み書きします。`BF16` などの未対応 dtype を含むファイルも `Archive` のインデックス構築自体は成功し、該当エントリを取り出そうとした時点で `UnsupportedDtype` を返します（複素数テンソルの書き出しも `UnsupportedDtype` となります）。
 
 ```tsuzuri run=["w"]%20[("format",%20"pt")]%0Afloat32%20[2]%20true
@@ -199,7 +199,7 @@ IO.puts (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
 
 ## 引数の順序
 
-[標準ライブラリの設計規約](../conventions.md)に従い、読み取り・変換の対象となるビュー・`Raw`・`Archive`・バイト配列・テキストが常に**最後の引数**となります。エントリ名・展開上限・各種オプションやメタデータはその前に置きます（例: `archive_get name archive`、`inspect_safetensors name bytes`、`inflate limit bytes`、`encode_csv options view`、`decode_csv options text`、`encode_npz_with options tensors`、`encode_safetensors_with metadata tensors`）。
+[標準ライブラリの設計規約](../conventions.md)に従い、読み取り・変換の対象となるビュー・`Raw`・`Archive`・バイト配列・テキストが常に**最後の引数**となります。エントリ名・展開上限・各種オプションやメタデータはその前に置きます（例: `archive_get name archive`、`inspect_st name bytes`、`inflate limit bytes`、`encode_csv options view`、`decode_csv options text`、`encode_npz_with options tensors`、`encode_st_with metadata tensors`）。
 
 ## 公開関数一覧（全 31 関数）
 
@@ -263,7 +263,7 @@ IO.puts (TensorCodec.crc32 (Utf8String.to_bytes u8"123456789"))
 
 - `.npy` の `object`（pickle）・構造体・文字列・日時 dtype、ならびに 128 ビット整数・`f128`・10 進浮動小数点型は対象外です。
 - Tsuzuri が対象とする全アーキテクチャ（x86-64・Arm64・`wasm32`・`wasm64`）に合わせて書き出しは常にリトルエンディアンで行われます（ビッグエンディアン `.npy` の読み込みには対応しています）。
-- `encode_npz` / `decode_npz` はアーカイブ全体のバイト列をメモリ上で扱います。大容量ファイルをヒープへ読み込まずに参照する場合は [`TensorIO.mmap_npy` / `open_mmap_safetensors`](./tensor-io.md) を使用してください。
+- `encode_npz` / `decode_npz` はアーカイブ全体のバイト列をメモリ上で扱います。大容量ファイルをヒープへ読み込まずに参照する場合は [`TensorIO.mmap_npy` / `mmap_st`](./tensor-io.md) を使用してください。
 
 ## 関連項目
 

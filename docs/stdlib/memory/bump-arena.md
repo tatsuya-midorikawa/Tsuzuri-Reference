@@ -10,7 +10,7 @@
 - 確保関数（`alloc_bytes`・`copy_slice`・`init_slice`・`fill_slice`・`alloc`）は共有借用 `ref {r} BumpArena` を受け取り、返却するスライスまたは参照の寿命をリージョン `{r}` のみに束縛します。容量拡張時に既存チャンクを `realloc` 移動せず新規チャンクを連結するため、確保済みのポインタは `reset` または破棄まで不動です。
 - `BumpArena.reset` は排他借用 `ref mut BumpArena` を要求するため、アリーナから切り出したスライスや参照（それらを保持する借用ビューレコードを含む）が 1 つでも生存している間の `reset` やムーブはコンパイルエラー `E1014` で阻止されます。また、アリーナのスコープ外へスライスや参照を持ち出すと `E1013` となります。
 - 個別のデストラクタ走査を排して真の $O(1)$ `reset`・一括解放と `{r}` リージョン健全性を保証するため、`copy_slice`・`init_slice`・`fill_slice`・`alloc` の要素型は `Drop` 不要かつ借用を保持しない**フラット `Copy` 型**に限定されます（違反時は `E1005`）。
-- `BumpArena.reset` は確保済みチャンク連結リストを解放せずカーソルを先頭へ巻き戻すため、ウォームアップ後または `with_capacity` 事前確保後のバッチ反復では追加の OS ヒープ確保 0 回で再利用できます。
+- `BumpArena.reset` は確保済みチャンク連結リストを解放せずカーソルを先頭へ巻き戻すため、ウォームアップ後または `with_cap` 事前確保後のバッチ反復では追加の OS ヒープ確保 0 回で再利用できます。
 - 共有借用経由で内部カーソルを進めるため、`BumpArena` は `Send` 可・非 `Sync` です。また、共有借用を受け取る 7 関数は内部共有状態アクセス（`Effect::Rc`）を持つため `pure def` からは呼び出せません（`E1029`）。
 
 ## 基本的な使い方
@@ -111,7 +111,7 @@ fn escape _ =
 
 ## `reset` によるチャンク再利用とゼロ確保バッチ処理
 
-`BumpArena.reset` は保持中の全チャンクを解放せずにカーソルだけを先頭チャンクの先頭へ巻き戻し、`allocated_bytes` を `0` にリセットします。チャンク連結リストはそのまま再利用されるため、2 バッチ目以降の処理や `with_capacity` で十分量を事前確保したバッチ処理では OS ヒープ確保回数が 0 回になります。
+`BumpArena.reset` は保持中の全チャンクを解放せずにカーソルだけを先頭チャンクの先頭へ巻き戻し、`used` を `0` にリセットします。チャンク連結リストはそのまま再利用されるため、2 バッチ目以降の処理や `with_cap` で十分量を事前確保したバッチ処理では OS ヒープ確保回数が 0 回になります。
 
 ```tsuzuri project=bump_arena_reuse file=ReuseTest.tz
 test "reset 後のバッチ反復は追加のヒープ確保を行わない" =
@@ -183,7 +183,7 @@ Maybe.or 0 (Channel.recv ch)
 | --- | --- | --- | --- |
 | `BumpArena.empty` | `BumpArena`（`BumpArena.empty()` で呼び出し） | $O(1)$ | 空のバンプアリーナを生成する（初回確保までデータチャンク未確保） |
 | `BumpArena.with_cap` | `own i64 -> BumpArena` | $O(1)$ | 指定バイト数の初期チャンクを事前確保したバンプアリーナを生成する（負数はトラップ） |
-| `BumpArena.reset` | `ref mut BumpArena -> unit` | $O(1)$ | 確保済みチャンクを保持したままカーソルを先頭へ巻き戻し、`allocated_bytes` を `0` にする |
+| `BumpArena.reset` | `ref mut BumpArena -> unit` | $O(1)$ | 確保済みチャンクを保持したままカーソルを先頭へ巻き戻し、`used` を `0` にする |
 | `BumpArena.used` | `ref BumpArena -> i64` | $O(1)$ | 生成または直前の `reset` 以降に確保されたペイロードの総バイト数を返す |
 | `BumpArena.cap` | `ref BumpArena -> i64` | $O(1)$ | 現在保持しているチャンクの使用可能容量の合計（バイト）を返す |
 
@@ -204,15 +204,15 @@ Maybe.or 0 (Channel.recv ch)
 
 ### 内部共有状態（`Effect::Rc`）と `pure def`
 
-共有参照 `ref BumpArena` を受け取る 7 関数（`alloc_bytes`・`copy_slice`・`init_slice`・`fill_slice`・`alloc`・`allocated_bytes`・`capacity`）は、共有借用経由で内部のカーソルや容量状態を変更・観測するため、効果解析では内部共有状態効果（`Effect::Rc`）が付与されます。`Effect::Rc` は `pure def` で禁止される効果に含まれるため、これらの呼び出しは `pure def` 内で `E1029` となります。また、`BumpArena` 自体がユーザー `Drop` を持つため、`pure def` 内で `BumpArena.empty()` や `BumpArena.with_cap` により値を保持することも `E1029` で拒否されます。
+共有参照 `ref BumpArena` を受け取る 7 関数（`alloc_bytes`・`copy_slice`・`init_slice`・`fill_slice`・`alloc`・`used`・`cap`）は、共有借用経由で内部のカーソルや容量状態を変更・観測するため、効果解析では内部共有状態効果（`Effect::Rc`）が付与されます。`Effect::Rc` は `pure def` で禁止される効果に含まれるため、これらの呼び出しは `pure def` 内で `E1029` となります。また、`BumpArena` 自体がユーザー `Drop` を持つため、`pure def` 内で `BumpArena.empty()` や `BumpArena.with_cap` により値を保持することも `E1029` で拒否されます。
 
 | 関数群 | `@no_alloc` | `@no_copy` | `@no_trap` | `pure def` | 備考 |
 | --- | --- | --- | --- | --- | --- |
-| `allocated_bytes`・`capacity` | 可 | 可 | 可 | 不可（`E1029`） | `Effect::Rc` のみ |
+| `used`・`cap` | 可 | 可 | 可 | 不可（`E1029`） | `Effect::Rc` のみ |
 | `reset` | 可 | 可 | 可 | 不可（`ref mut` 引数） | チャンク再利用のみで確保・トラップなし |
 | `copy_slice`・`alloc` | 不可 | 可 | 可 | 不可（`E1029`） | `Effect::Rc` + チャンク拡張時に確保 |
 | `alloc_bytes`・`fill_slice`・`init_slice` | 不可 | – | 不可 | 不可（`E1029`） | 負数カウントでトラップ（`init_slice` はコールバック効果も継承） |
-| `empty`・`with_capacity` | 不可 | – | 不可 | 不可（`E1029`） | 状態ブロック・チャンク確保および負数容量でトラップ |
+| `empty`・`with_cap` | 不可 | – | 不可 | 不可（`E1029`） | 状態ブロック・チャンク確保および負数容量でトラップ |
 
 なお、`BumpArena` はユーザー定義 `Drop` を実装しているため、`BumpArena` 操作を含む関数は保守的な停止性検査により `@terminates` の対象外となります（`E1031`）。
 

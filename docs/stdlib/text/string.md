@@ -7,10 +7,10 @@
 ## 要点
 
 - 読み取り専用の関数は対象文字列を `ref string`（共有借用）として最後の引数に受け取り、元の値を消費せずに新しい所有文字列を返します。
-- `find`・`split`・`starts_with`・`replace` などパターンや区切り文字を取る関数では、検索パターンや区切り文字が先頭引数、対象文字列 `text` が最終引数です。
+- `find`・`split`・`has_pfx`・`replace` などパターンや区切り文字を取る関数では、検索パターンや区切り文字が先頭引数、対象文字列 `text` が最終引数です。
 - 一致なしや不正な切り出し範囲は `Maybe.None` を返し、範囲外の直接添字アクセス・`decode_at` の範囲外位置・負の `repeat` 回数はトラップします。
 - 文字列検索はコード単位列の直接走査（最悪計算量 $O(n \cdot m)$）であり、正規表現や線形時間検索が必要な場面では[`Regex`](regex.md)を使用します。
-- `string` の複製には `String.clone` ではなく組み込み関数 `clone_string` を使用します（または `Text.clone` を呼び出します）。
+- `string` の複製には `String.clone` ではなく組み込み関数 `strdup` を使用します（または `Text.clone` を呼び出します）。
 
 ## 引数の順序
 
@@ -52,7 +52,7 @@ $"decoded={decoded} chars={chars} units={String.len "😀"} last={last}"
 
 ## 検索と比較
 
-すべての関数が入力を共有借用で受け取ります。空文字列 `""` をパターンに渡した場合、`find "" text` は `Some 0`、`rfind "" text` は `Some text.length` を返し、`contains`・`starts_with`・`ends_with` は常に `true` を返します。
+すべての関数が入力を共有借用で受け取ります。空文字列 `""` をパターンに渡した場合、`find "" text` は `Some 0`、`rfind "" text` は `Some text.length` を返し、`contains`・`has_pfx`・`has_sfx` は常に `true` を返します。
 
 | 関数 | シグネチャ | 失敗 | 説明 |
 | --- | --- | --- | --- |
@@ -117,12 +117,12 @@ $"index={index} parts={parts} piece={piece} dashed={dashed} rep={String.repeat 3
 | --- | --- | --- | --- | --- |
 | `String.to_u16` | `string -> [i16u]` | 入力をムーブ | なし | 内部コード単位列を配列へ変換（孤立サロゲートも保持） |
 | `String.of_u16` | `[i16u] -> string` | 入力をムーブ | 長さ $> 2^{53}-1$ でトラップ | コード単位配列から `string` を構築 |
-| `clone_string` | `ref string -> string` | 共有借用 | なし | 文字列を複製して新しい所有値を返す（モジュール修飾なし、$O(n)$） |
+| `strdup` | `ref string -> string` | 共有借用 | なし | 文字列を複製して新しい所有値を返す（モジュール修飾なし、$O(n)$） |
 | `String.from_utf8` | `ref utf8string -> string` | 共有借用 | 長さ上限超過でトラップ | 妥当な UTF-8 文字列を UTF-16 の `string` へ変換（$O(n)$） |
 | `String.is_well_formed` | `ref string -> bool` | 共有借用 | なし | 孤立サロゲートを含まない整形式 UTF-16 であれば `true`（$O(n)$） |
 | `String.to_well_formed` | `ref string -> string` | 共有借用 | なし | 孤立サロゲートを 1 単位ずつ `U+FFFD` に置換した文字列を返す（$O(n)$） |
 
-非 Latin-1 コード単位（$\ge \text{0x0100}$）を含むヒープ確保された `string` に対する `to_code_units`、およびそのような配列に対する `from_code_units` はバッファの所有権をそのまま移譲し、要素コピーを行いません（定数領域のリテラルや SSO 文字列はヒープへ複製されます）。コンパクト文字列表現により内部で Latin-1（全コード単位 $\le \text{0xFF}$）として保持されている文字列については、1 バイト幅と 2 バイト幅の相互変換が $O(n)$ で行われますが、観測される値・孤立サロゲートの保持・トラップ条件は完全に同一です。
+非 Latin-1 コード単位（$\ge \text{0x0100}$）を含むヒープ確保された `string` に対する `to_u16`、およびそのような配列に対する `of_u16` はバッファの所有権をそのまま移譲し、要素コピーを行いません（定数領域のリテラルや SSO 文字列はヒープへ複製されます）。コンパクト文字列表現により内部で Latin-1（全コード単位 $\le \text{0xFF}$）として保持されている文字列については、1 バイト幅と 2 バイト幅の相互変換が $O(n)$ で行われますが、観測される値・孤立サロゲートの保持・トラップ条件は完全に同一です。
 
 標準出力や `Utf8String.of_str` は整形式の UTF-16 を要求するため、孤立サロゲートを含む可能性がある文字列を出力・変換する前には `String.is_well_formed` で検査するか、`String.to_well_formed` で置換してください。
 

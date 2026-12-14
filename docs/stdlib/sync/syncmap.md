@@ -7,7 +7,7 @@
 ## 要点
 
 - `SyncMap.create ()` で空の並行マップを生成する。キー型 `'k` と値型 `'v` にはともに `Send` 制約が必要である。
-- 読み取り系操作（`load`・`with_value`・`length`・`for_each`）は共有読み取りロックを獲得するため、複数の `tzroutine` から同時に実行できる。
+- 読み取り系操作（`load`・`with_value`・`len`・`each`）は共有読み取りロックを獲得するため、複数の `tzroutine` から同時に実行できる。
 - 更新系操作（`store`・`load_or_store`・`delete`）は排他書き込みロックを獲得して 1 タスクずつテーブルを更新する。
 - `Copy` な値には値を複製して返す `SyncMap.load` を使い、`string` や配列・レコードなどの非 `Copy` 値（または大きな値）を複製せずに読み取るには共有借用 `ref 'v` をコールバックへ渡す `SyncMap.with_value` を使う。
 - 呼び出し元のスコープを超えて複数タスクで共有する場合は [`Arc<SyncMap<'k, 'v>>`](../memory/rc.md) に包んで配布する。
@@ -29,7 +29,7 @@ let s2 = match second with | (v, hit) -> $"{v}:{hit}"
 $"first={s1} second={s2} after_del={SyncMap.len (ref table)}"
 ```
 
-### 非 `Copy` 値のゼロコピー参照（`with_value`）と全件走査（`for_each`）
+### 非 `Copy` 値のゼロコピー参照（`with_value`）と全件走査（`each`）
 
 `string` やレコードなど `Copy` を実装しない値型 `'v` に対しては `SyncMap.with_value` を使用します。コールバックは読み取りロック下で `ref 'v` を受け取り、計算結果だけをロック外へ返します。
 
@@ -63,7 +63,7 @@ $"host_len={host_len} entries={SyncMap.len map_ref} char_sum={Atomic.load (ref c
 - **`with_value` の戻り値制約**: `SyncMap.with_value` のコールバック戻り値 `'b` は `Send` を満たし、かつ借用を保持しうる型（関数型など）であってはなりません（`E1013`）。またコールバックが受け取った `ref 'v` を別の `Mutex` などへ書き出してロック外へ延命させることも `E1013` で拒否されます（後続の `store` や `delete` によって古い値が解放されるため）。
 - **コールバック内からの再入禁止**: `SyncMap.with_value` および `SyncMap.each` は内部の `RwMutex` の読み取りロックを保持した状態でコールバックを実行します。そのコールバック内から同一の `SyncMap` に対して更新操作（`store`・`load_or_store`・`delete`）や再度のロック取得を行うと、`RwMutex` の非再入規則によりトラップします。
 - **非 `Capture` 値の格納**: `SyncMap.store` は内部で一時セルを用いて所有権を受け渡すため、`Mutex` などの関数値へ直接捕捉できない型（`Send` を満たすもの）も値 `'v` として格納できます。ただしマップ全体を `Arc<SyncMap<'k, 'v>>` や `Routine.scope` で共有する場合は、読み取りロックで複数タスクが同時に参照するため `'k` と `'v` が `Sync` も満たす必要があります。
-- **`for_each` の反復順序**: ハッシュマップのバケット順を走査するため、要素の訪問順序は規定されません。
+- **`each` の反復順序**: ハッシュマップのバケット順を走査するため、要素の訪問順序は規定されません。
 
 ## 引数の順序
 

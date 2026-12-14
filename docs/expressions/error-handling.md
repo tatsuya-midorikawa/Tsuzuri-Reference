@@ -93,7 +93,7 @@ $"{show_add 40i32 2i32} / {show_add 2147483647i32 1i32}"
 
 - **型フィルタ `| e is OverflowException ->`**: `e.kind` が `OverflowException` であることを判定し、例外レコード全体を `e` に束縛します。さらに `when` ガード（`| e is OverflowException when cond ->`）を添えることもでき、どのアームにも一致しなかった例外は同じ関数内の外側の `try` へ再送出されます（外側に `try` がなければ未処理例外トラップ `unhandled OverflowException` となります）。
 - **ハンドラのエラー型制約（`Err` 型クラス）**: `with` ハンドラが返す型 `'E` は、エラー文字列を取り出す型クラス `Err`（`msg :: ref 'a -> string`）を実装している必要があります（標準では `Exception` が `Err` を実装しています。未実装の `i32` や `string` をそのまま返すと `E1005` になります）。独自のレコード型や共用体型に `instance Err<MyError>` を実装すれば、ドメイン固有のエラー型へその場で変換してハンドラから返すことも可能です。また、関数の戻り値型が `Result<'T, 'E>` で `'E` が他に出現しない場合、`'E` は自動的に `Exception` と推論されます。
-- **`e.msg` の所有権に関する注意**: `Exception` の `msg` フィールドは非 Copy の `string` です。ハンドラ内で `let m = e.msg` とムーブしてしまうと、その後 `e` 全体を返せなくなります（`E1012`）。ログ出力しつつ `e` を返す場合は `$"{e.msg}"` で参照補間するか、`clone_string (ref e.msg)` を使用します。
+- **`e.msg` の所有権に関する注意**: `Exception` の `msg` フィールドは非 Copy の `string` です。ハンドラ内で `let m = e.msg` とムーブしてしまうと、その後 `e` 全体を返せなくなります（`E1012`）。ログ出力しつつ `e` を返す場合は `$"{e.msg}"` で参照補間するか、`strdup (ref e.msg)` を使用します。
 
 ### finally 節の実行順序と字句的境界
 
