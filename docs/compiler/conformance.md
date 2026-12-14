@@ -7,7 +7,7 @@ Tsuzuri 本体リポジトリ（`tatsuya-midorikawa/Tsuzuri`）では、言語�
 ## 要点
 
 - 仕様規則は `LEX`・`SYN`・`TYP`・`OWN`・`EVL`・`NUM`・`STR`・`CTL`・`MOD`・`TSK`・`DIA`・`CLI`・`ABI`・`STD`・`EDN` の **15 領域**に分類され、`OWN-012` のような安定した ID を持ちます。
-- 一度発行された規則 ID は決して別の意味に再利用されません。仕様変更（新エディションでの規則変更など）により意味が変わる場合は旧 ID を `retired` とし、新しい連番を採番します（[安定性と互換性ポリシー](./stability.md) 参照）。
+- 一度発行された規則 ID は決して別の意味に再利用されません。仕様変更により意味が変わる場合は旧 ID を `retired` とし、新しい連番を採番します（[安定性と互換性ポリシー](./stability.md) 参照）。
 - 本体リポジトリの `spec/rules/<AREA>.md` が各規則の規範文・仕様書リンク・テスト一覧を一元管理し、`tests/conformance/<AREA>/` 配下のテストプログラムがネイティブ（`-O0` / `-O3`）や WebAssembly（`wasm32`）での一致を実機検証します。
 - 実行検証は `node scripts/conformance.mjs`、規則表・テスト・仕様書マーカー間の静的整合性検査とカバレッジ集計は `node scripts/check-spec.mjs` で行います。
 
@@ -31,7 +31,7 @@ Tsuzuri 本体リポジトリ（`tatsuya-midorikawa/Tsuzuri`）では、言語�
 | `CLI` | CLI とツールチェーン | サブコマンド動作、終了コード（`0` / `1` / `2`）、`fmt`・`fix`・`doc`・`api-diff`・`audit` 等の入出力規約 |
 | `ABI` | 公開 ABI とホスト連携 | `export def` の `tz_` シンボル、生成 C ヘッダーと多重インクルード保護、`extern`・`extern type`・`@c_layout`・バッファ解放規約 |
 | `STD` | 標準ライブラリ | 引数順序規約（対象が末尾）、主要コレクション・数値・テキスト・I/O モジュールの境界条件とトラップ仕様 |
-| `EDN` | エディション制度 | `edition`（`2026` / `2027` / `2028`）の既定値、予約語管理、エディション固有の引数規約・範囲構文・移行規則 |
+| `EDN` | 言語仕様統一・マニフェスト互換性 | 単一言語仕様のもとでの `[package]` 未知キー拒否（`E0002`）および予約語・正準構文の一貫性 |
 
 ## 規則表（`spec/rules/<AREA>.md`）の形式
 
@@ -40,7 +40,7 @@ Tsuzuri 本体リポジトリ（`tatsuya-midorikawa/Tsuzuri`）では、言語�
 | 列名 | 記述規則 |
 | --- | --- |
 | `ID` | `<AREA>-<3桁連番>`（`001` から昇順、欠番や再利用は禁止） |
-| `Rule` | RFC 2119 スタイルの助動詞（`MUST`・`MUST NOT`・`MAY` のいずれか。曖昧な `SHOULD` は使用禁止）を含む 240 文字以内の完結した英語 1 文。特定エディション限定の規則は `In edition 2028, ...` のようにエディション明示で開始する |
+| `Rule` | RFC 2119 スタイルの助動詞（`MUST`・`MUST NOT`・`MAY` のいずれか。曖昧な `SHOULD` は使用禁止）を含む 240 文字以内の完結した英語 1 文 |
 | `Doc` | 本体リポジトリ内の仕様書（`docs/language.md` 等）における該当箇所へのリンク |
 | `Tests` | その規則を検証する適合性テスト名の一覧（`check-spec.mjs --write` が自動更新） |
 | `Status` | `active`（現行有効）または `retired`（廃止済み履歴） |
@@ -69,7 +69,7 @@ first.length
 | `trap kind=K [line=N] [stdout "TEXT"]` | `-O0` と `-O3` の双方で実行時トラップが発生し、指定のトラップ種別・行番号が報告されること |
 | `tests-pass N` | ネイティブおよび `wasm32` の `-O0` / `-O3` において `tsuzuri test --json` が `N` 件合格・失敗 0 件となること |
 
-CLI サブコマンド自体の終了コードや生成ファイルを検証する場合は `// cli: <引数>` を記述し、`exit N`・`stdout-has`・`stderr-has`・`file-has`・`deterministic`（同一入力からのバイト一致検証）を組み合わせて検証します。また、`// edition: 2026` で単一ファイルテストのエディションを指定したり、`// targets: native` で対象ターゲットを限定したりできます。
+CLI サブコマンド自体の終了コードや生成ファイルを検証する場合は `// cli: <引数>` を記述し、`exit N`・`stdout-has`・`stderr-has`・`file-has`・`deterministic`（同一入力からのバイト一致検証）を組み合わせて検証します。また、`// targets: native` で対象ターゲットを限定できます。
 
 ## 検証コマンドの実行方法
 

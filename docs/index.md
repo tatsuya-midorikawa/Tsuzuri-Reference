@@ -1,6 +1,6 @@
 # Tsuzuri 言語リファレンス 総合目次
 
-本書は、静的型付け・所有権モデル・関数型構文・LLVM バックエンドを備えたプログラミング言語 **Tsuzuri 2026.12.10** の公式言語リファレンスです。言語の設計思想から字句・構文規則、型システム、所有権と借用、モジュール管理、軽量並行処理（`tzroutine`）、全標準ライブラリモジュール、およびコンパイラ・ツールチェーン仕様までを全 9 部構成で網羅しています。
+本書は、静的型付け・所有権モデル・関数型構文・LLVM バックエンドを備えたプログラミング言語 **Tsuzuri 2026.12.14+stable.1** の公式言語リファレンスです。言語の設計思想から字句・構文規則、型システム、所有権と借用、モジュール管理、軽量並行処理（`tzroutine`）、全標準ライブラリモジュール、およびコンパイラ・ツールチェーン仕様までを全 9 部構成で網羅しています。
 
 ## 学習順序ガイド
 
@@ -71,7 +71,7 @@
 
 ## 第5部: 所有権とメモリ管理
 
-- [所有権とムーブ](./ownership/ownership-and-move.md) — 単一所有者原則、`Copy` とムーブの境界、`own T` と Edition 2027 以降の引数渡し規約、最後の使用のコピー省略
+- [所有権とムーブ](./ownership/ownership-and-move.md) — 単一所有者原則、`Copy` とムーブの境界、`own T` と引数渡し規約、最後の使用のコピー省略
 - [借用と参照](./ownership/borrowing.md) — 共有借用 `ref T` と排他借用 `ref mut T`、可変引数 `mut T`、フィールド・スライスの部分借用とエイリアシング規則
 - [ライフタイムとリージョン](./ownership/lifetimes.md) — 参照の生存期間検査、名前付きリージョン `{r}` を持つレコードと関数シグネチャ、ループ内の固定点解析
 - [メモリレイアウトとスタック・ヒープ](./ownership/memory-layout.md) — スタック配置と `new` によるヒープ確保、エスケープ時の自動ヒープ昇格、バッファ再利用と `small` アロケータ
@@ -81,7 +81,7 @@
 
 - [名前空間とモジュール](./modules/namespaces-and-modules.md) — 1 ファイル 1 モジュール原則、拡張子（`.tz` / `.tt` / `.tc`）の役割、`namespace` 階層解決
 - [インポートとアクセス制御](./modules/imports-and-visibility.md) — `using` による名前空間の展開、`private` 可視性と `export` ホスト公開境界
-- [パッケージ管理](./modules/packages.md) — `Tsuzuri.toml` マニフェスト、`path` / `git` / `registry` 依存と `Tsuzuri.lock`、エディション指定、権限 `[capabilities]`
+- [パッケージ管理](./modules/packages.md) — `Tsuzuri.toml` マニフェスト、`path` / `git` / `registry` 依存と `Tsuzuri.lock`、権限 `[capabilities]`
 - [ドキュメントコメント](./modules/doc-comments.md) — `///` 記法、構造化タグ（`@deprecated`・`@complexity`・`@since`・`@see`）、`tsuzuri test --doc` による実行可能なコード例検証
 
 ## 第7部: 並行処理と遅延評価
@@ -226,7 +226,7 @@
 - [診断メッセージとエラーコード](./compiler/diagnostics.md) — テキスト / JSON Lines / LSP の診断形式、全エラー・警告コード解説、全 `kind` カタログ
 - [デバッグ](./compiler/debugging.md) — DWARF / CodeView PDB 生成、LLDB 型フォーマッター、natvis、個別テストデバッグ、Unified Logging 連携
 - [仕様規則体系と適合性テスト](./compiler/conformance.md) — 全 15 領域の仕様規則 ID（`AREA-NNN`）と適合性テストスイートによる継続的検証の仕組み
-- [安定性と互換性ポリシー](./compiler/stability.md) — 安定性保証の対象と非保証範囲、エディション制度（2026 / 2027 / 2028）、`@deprecated`、`tsuzuri api-diff`
+- [安定性と互換性ポリシー](./compiler/stability.md) — 安定性保証の対象と非保証範囲、ビルド日バージョン管理（`YYYY.MM.DD+stable.N`）、`@deprecated`、`tsuzuri api-diff`
 
 ### ホスト相互運用・FFI・WebAssembly
 

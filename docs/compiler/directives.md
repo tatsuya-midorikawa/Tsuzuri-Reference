@@ -1,6 +1,6 @@
 # コンパイラディレクティブと条件分岐の代替
 
-Tsuzuri 2026.12.10 には、C/C++ の `#if`・`#ifdef`・`#define`・`#pragma` や F# の `#nowarn` に相当するプリプロセッサ・コンパイラディレクティブは存在しません。唯一の例外はスクリプト実行用のファイル先頭 1 行目の shebang（`#!`）であり、それ以外の位置に `#if true` などを記述すると字句・構文解析で直ちに `E0002` エラーとなります。
+Tsuzuri 2026.12.14+stable.1 には、C/C++ の `#if`・`#ifdef`・`#define`・`#pragma` や F# の `#nowarn` に相当するプリプロセッサ・コンパイラディレクティブは存在しません。唯一の例外はスクリプト実行用のファイル先頭 1 行目の shebang（`#!`）であり、それ以外の位置に `#if true` などを記述すると字句・構文解析で直ちに `E0002` エラーとなります。
 
 ```text
 ./Main.tz:1:1: error[E0002]: expected an expression
@@ -97,7 +97,6 @@ Linux x64 ターゲットでは `sse4.2`・`avx2`・`avx512`、Linux Arm64 タ�
 [package]
 name = "shop"
 version = "0.1.0"
-edition = "2028"
 namespace = "Acme::Shop"
 
 [dependencies]
@@ -130,7 +129,7 @@ bundle_id = "dev.example.shop"
 
 | セクション | 指定可能なキー | 役割 |
 | --- | --- | --- |
-| `[package]` | `name`（必須）、`version`（必須）、`edition`、`namespace` | パッケージ名、バージョン、エディション（`"2026"`・`"2027"`・`"2028"`、省略時は `"2026"`）、既定名前空間 |
+| `[package]` | `name`（必須）、`version`（必須）、`namespace` | パッケージ名、バージョン、既定名前空間 |
 | `[dependencies]` | `<パッケージ名> = { ... }` | ローカル相対パス依存（`path`、任意の `native = true`）、コミット固定 Git 依存（`git` + `rev`）、レジストリ依存（`version`）。各依存に許可権限 `capabilities = [...]` を併記可能（最大 1,024 個） |
 | `[registry]` | `index`（必須）、`rev`（任意） | レジストリ依存を解決する Git インデックスリポジトリの URL（[パッケージ管理](../modules/packages.md) 参照） |
 | `[wasm]` | `max-memory`、`stack-size` | WebAssembly のメモリ上限とスタックサイズの既定値（CLI フラグ指定時は CLI 側が優先） |
@@ -149,7 +148,7 @@ Tsuzuri には特定の警告コードを行単位・ファイル単位で無効
 
 ## 他言語との対応比較
 
-| 目的 | C / C++ | C# / F# | Tsuzuri 2026.12.10 |
+| 目的 | C / C++ | C# / F# | Tsuzuri 2026.12.14+stable.1 |
 | --- | --- | --- | --- |
 | ターゲット別のビルド切り替え | `#if` / `#ifdef` | `#if` シンボル分岐 | CLI の `--target` 指定とターゲット非対応 API の静的エラー検出 |
 | コンパイル時定数 | `#define` / `constexpr` | `const` / `[<Literal>]` | `const` 宣言、`const def`、`@literal` |

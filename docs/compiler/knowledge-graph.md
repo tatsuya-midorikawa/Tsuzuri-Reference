@@ -18,7 +18,7 @@
 | パス | 内容 |
 | --- | --- |
 | `.tsuzuri-kg` | 管理マーカーファイル（生成印・コンパイラスタンプ・発行トークンの 3 行） |
-| `manifest.json` | スキーマ（`tz-kg/1`）、コンパイラ版、エディション、完全性フラグ（`complete`）、入力ハッシュ（`source_hash`）、要素数集計、全構成ファイルの SHA-256 一覧 |
+| `manifest.json` | スキーマ（`tz-kg/1`）、コンパイラ版、プロジェクト名、完全性フラグ（`complete`）、入力ハッシュ（`source_hash`）、要素数集計、全構成ファイルの SHA-256 一覧 |
 | `nodes.jsonl` / `edges.jsonl` | 全宣言ノードと関係エッジ（`contains`・`calls`・`uses_type`・`implements`・`instance_of`・`imports`・`tested_by`） |
 | `tests.jsonl` | `test` および `bench` 宣言の一覧（`--index` 番号付き） |
 | `facts/<Module>.jsonl` | 関数ごとの推論効果、トラップ・確保・暗黙コピー箇所、所有権イベント、再帰・ループ・並列化情報 |

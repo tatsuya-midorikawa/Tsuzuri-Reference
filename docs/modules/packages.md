@@ -1,10 +1,10 @@
 # パッケージと Tsuzuri.toml
 
-Tsuzuri における**パッケージ**は、複数のモジュール・エディション設定・外部依存関係・ビルド設定・使用権限（capabilities）を束ねる管理単位です。プロジェクトルートにマニフェストファイル `Tsuzuri.toml` を配置して宣言し、ロックファイル `Tsuzuri.lock` によって完全オフラインかつビット単位で再現可能な依存解決と改ざん検知を実現します。
+Tsuzuri における**パッケージ**は、複数のモジュール・外部依存関係・ビルド設定・使用権限（capabilities）を束ねる管理単位です。プロジェクトルートにマニフェストファイル `Tsuzuri.toml` を配置して宣言し、ロックファイル `Tsuzuri.lock` によって完全オフラインかつビット単位で再現可能な依存解決と改ざん検知を実現します。
 
 ## 要点
 
-- `tsuzuri new <dir>` で生成される新規パッケージおよびマニフェストなし単一実行の既定エディションは **`"2028"`** である（`"2026"`・`"2027"`・`"2028"` をサポート。後方互換性のため既存 `Tsuzuri.toml` で `edition` キー自体を省略した場合のみ `"2026"` として解釈される）。
+- すべてのパッケージ、単一ファイル、`tsuzuri script`、`tsuzuri repl` は同一の単一言語仕様で解析される（`Tsuzuri.toml` の `[package]` が受理するキーは `name`・`version`・`namespace` の 3 つのみ）。
 - `[dependencies]` は **ローカル相対パス（`path`）**、**コミット固定の Git リポジトリ（`git` + `rev`）**、および **独自ホスト可能なカスタムレジストリ（`version` + `[registry]`）** の3形態に対応する。
 - ネットワークと `git` にアクセスするのは `tsuzuri fetch` と `tsuzuri publish` のみであり、`check`・`build`・`run`・`test`・`bench`・`doc`・`lsp` はすべて `Tsuzuri.lock` とローカルストアの SHA-256 照合だけでオフライン動作する。
 - `[capabilities]` と依存ごとの `capabilities = [...]` により、`fs`・`net`・`env`・`process`・`ffi` などの権限使用をコンパイル時に静的検査（違反は `E1036`）できる。
@@ -18,7 +18,6 @@ Tsuzuri における**パッケージ**は、複数のモジュール・エデ�
 [package]
 name = "billing-service"
 version = "0.2.0"
-edition = "2028"
 namespace = "Acme::Billing"
 
 [dependencies]
@@ -62,7 +61,7 @@ resources = ["assets/help"]
 | `version` | 必須 | 空でない版文字列（例: `"0.1.0"`）。レジストリ公開時は先頭ゼロなしの `MAJOR.MINOR.PATCH` 形式が必須（`E1011`） |
 | `namespace` | 任意 | パッケージの既定名前空間（`::` 区切りの ASCII 識別子、最大 16 階層・255 バイト）。省略時は `name` を PascalCase 変換した名前（`"my-app"` → `"MyApp"`）。`std` や予約モジュール名の先頭使用は `E1011` |
 
-`[package]` セクションに上記以外のキー（旧来の `edition` を含む）を指定すると `E0002` エラーになります。ルートパッケージとすべての依存パッケージは、同一の単一言語仕様に従って解析・型検査されます。
+`[package]` セクションに上記以外の未知のキーを指定すると `E0002` エラーになります。ルートパッケージとすべての依存パッケージは、同一の単一言語仕様に従って解析・型検査されます。
 
 ### ターゲット別ビルド設定セクション（`[wasm]`・`[native]`・`[windows]`・`[macos]`）
 
@@ -190,7 +189,7 @@ tsuzuri audit .
 tsuzuri new my-app
 ```
 
-これにより、`edition = "2028"` と PascalCase の既定名前空間 `MyApp` が設定された `Tsuzuri.toml`、エントリーポイントとサンプルテストを含む `Main.tz`、`.gitignore`、およびエージェント向けガイド（`--no-agent-files` で省略可）が一括生成されます。既定名前空間をカスタマイズしたい場合は `--namespace Acme::App` を指定します。
+これにより、PascalCase の既定名前空間 `MyApp` が設定された `Tsuzuri.toml`、エントリーポイントとサンプルテストを含む `Main.tz`、`.gitignore`、およびエージェント向けガイド（`--no-agent-files` で省略可）が一括生成されます。既定名前空間をカスタマイズしたい場合は `--namespace Acme::App` を指定します。
 
 ## 関連項目
 

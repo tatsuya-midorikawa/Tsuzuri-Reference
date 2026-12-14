@@ -123,4 +123,4 @@ AI エージェントが生成したコードも人間が記述したコード�
 - [知識グラフの構築と照会](../compiler/knowledge-graph.md)
 - [MCP サーバー連携](../compiler/mcp.md)
 - [適合性テストと仕様規則](../compiler/conformance.md)
-- [安定性とエディション互換性](../compiler/stability.md)
+- [安定性と互換性ポリシー](../compiler/stability.md)

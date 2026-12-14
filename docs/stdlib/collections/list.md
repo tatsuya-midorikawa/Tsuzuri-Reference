@@ -10,7 +10,7 @@
 - 要素は連続領域（チャンク）の連なりとして保持されます。リテラルや `new [|T|](n, f)`、`Array.to_list`、`List.map` 等で一括生成したリストは単一チャンクとなり、`List.cons` で伸ばしたリストはチャンクの連結になります。
 - `::` 演算子は**パターンマッチ専用**です（式として `1 :: xs` と書くと構文エラー `E0002`）。先頭への要素追加には `List.cons x xs` を使用します。
 - F# の `List` モジュール（廃止予定の `nth` を除く全関数）を `snake_case` 名で提供し、すべての関数で**操作対象のリストが最後の引数**に統一されています（`std/List.tz` 公開126関数およびコンパイラ組み込み関数）。
-- Edition 2027 以降では、`map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` は要素の読み取りビューを受け取るため、非 `Copy` 要素のリストにもそのまま適用できます。また、`let mut` で所有するリストの既存要素に対する添字代入 `xs[i] = v` や Edition 2028 の末尾相対添字 `xs[^k]`（`^0` が末尾要素）も利用できます。
+- `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` は要素の読み取りビューを受け取るため、非 `Copy` 要素のリストにもそのまま適用できます。また、`let mut` で所有するリストの既存要素に対する添字代入 `xs[i] = v` や末尾相対添字 `xs[^k]`（`^0` が末尾要素）も利用できます。
 
 ## 生成とパターンマッチ
 
@@ -44,7 +44,7 @@ Tsuzuri のリストは常に単一の所有者を持ち、F# や Haskell のよ
 ## チャンク構造と添字アクセスの特性
 
 - **長さ `.length`**: ヘッダに要素数が保持されているため常に $O(1)$ です。
-- **添字 `xs[i]` / `xs[^k]`**: インデックスには `i8`〜`i128`・`i8u`〜`i128u` の任意の整数型および Edition 2028 の末尾相対位置 `^k`（`^0` が末尾要素）を指定できます（負リテラル添字 `xs[-1]` は警告 `W1014` かつトラップ）。一括生成された単一チャンクリストでは $O(1)$ ですが、`List.cons` を繰り返したリストでは先行チャンクをたどるためチャンク数に比例します。ループ内で `xs[i]` を繰り返す代わりに、チャンクを連続走査する `for x in xs` や `List.map` / `List.fold` を使用してください。
+- **添字 `xs[i]` / `xs[^k]`**: インデックスには `i8`〜`i128`・`i8u`〜`i128u` の任意の整数型および末尾相対位置 `^k`（`^0` が末尾要素）を指定できます（負リテラル添字 `xs[-1]` は警告 `W1014` かつトラップ）。一括生成された単一チャンクリストでは $O(1)$ ですが、`List.cons` を繰り返したリストでは先行チャンクをたどるためチャンク数に比例します。ループ内で `xs[i]` を繰り返す代わりに、チャンクを連続走査する `for x in xs` や `List.map` / `List.fold` を使用してください。
 
 ## 引数の順序と F# `List` モジュールとの対応
 
@@ -72,10 +72,10 @@ F# の連結リストと同様に、先頭からペアで走査する関数は�
 - `exists2` / `forall2`: 長さが異なっていても、共通部分の途中で結果が確定すれば（`exists2` で `true`、`forall2` で `false`）トラップせずに結果を返します。未確定のまま片方が尽きるとトラップします。
 - `iter2` / `iteri2` / `map2` / `mapi2` / `map3` / `fold2`: 共通部分のペアすべてにコールバックを適用した後にトラップします（`fold_back2`・`zip`・`zip3` は事前に長さを検査してトラップします）。
 
-### コールバックの借用モード（Edition 2027 以降・`r` 形・`_owned` 形）
+### コールバックの借用モード（読み取りビュー・`r` 形・`_owned` 形）
 
-- **Edition 2027 / 2028 の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` は要素の読み取りビューをコールバックへ渡すため、非 `Copy` 型（`string` など）のリストにもそのまま使用できます。
-- **明示参照の `r` 形**: `mapr`・`mapir`・`iterr`・`iterir`・`foldr`・`foldr_back`・`existsr`・`forallr`・`findr`・`try_findr`・`minr`・`maxr`・`containsr`・`to_seqr` は全エディションで共有参照 `ref 'a` を扱います。
+- **既定の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` は要素の読み取りビューをコールバックへ渡すため、非 `Copy` 型（`string` など）のリストにもそのまま使用できます。
+- **明示参照の `r` 形**: `mapr`・`mapir`・`iterr`・`iterir`・`foldr`・`foldr_back`・`existsr`・`forallr`・`findr`・`try_findr`・`minr`・`maxr`・`containsr`・`to_seqr` は常に共有参照 `ref 'a` を扱います。
 - **所有値コールバック `_owned` 形**: `map_owned`・`mapi_owned`・`iter_owned`・`iteri_owned`・`fold_owned`・`fold_back_owned`、および要素を複製する `filter`・`append`・`rev` 等は `Copy<'a>` を要求します。なお `map`・`mapi`・`choose`・`init`・`unfold`・`of_seq` の**出力要素型** `'b` には `Copy` 制約はありません。
 
 ```tsuzuri run=lengths%3D%5B%7C5%2C%203%2C%206%7C%5D%20has_fig%3Dtrue
@@ -150,19 +150,19 @@ $"lengths={lengths} has_fig={has_fig}"
 
 ### 走査・変換・フィルタ・畳み込み
 
-Edition 2027 / 2028 では `iter`・`iteri`・`map`・`mapi`・`fold`・`fold_back` は読み取りビュー渡しに解決され、値コピー版は `*_owned` でも呼び出せます。
+`iter`・`iteri`・`map`・`mapi`・`fold`・`fold_back` は読み取りビュー渡しに解決され、値コピー版は `*_owned` でも呼び出せます。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `List.iter` | `Copy<'a> => own ('a -> unit) -> ref [\|'a\|] -> unit` | 各要素に副作用関数を適用する（Edition 2027+ は非 `Copy` 要素可） |
+| `List.iter` | `Copy<'a> => own ('a -> unit) -> ref [\|'a\|] -> unit` | 各要素に副作用関数を適用する（読み取りビュー渡しにより非 `Copy` 要素可） |
 | `List.iterr` | `own (ref 'a -> unit) -> ref [\|'a\|] -> unit` | 共有参照を受け取る `iter`（`iter_owned` は所有値コールバック固定） |
-| `List.iteri` | `Copy<'a> => own (i64 -> 'a -> unit) -> ref [\|'a\|] -> unit` | インデックス付き `iter`（Edition 2027+ は非 `Copy` 要素可） |
+| `List.iteri` | `Copy<'a> => own (i64 -> 'a -> unit) -> ref [\|'a\|] -> unit` | インデックス付き `iter`（読み取りビュー渡しにより非 `Copy` 要素可） |
 | `List.iterir` | `own (i64 -> ref 'a -> unit) -> ref [\|'a\|] -> unit` | インデックスと共有参照を受け取る `iteri`（`iteri_owned` は所有値固定） |
 | `List.iter2` | `(Copy<'a>, Copy<'b>) => own ('a -> 'b -> unit) -> ref [\|'a\|] -> ref [\|'b\|] -> unit` | 2リストの対応要素に関数を適用する |
 | `List.iteri2` | `(Copy<'a>, Copy<'b>) => own (i64 -> 'a -> 'b -> unit) -> ref [\|'a\|] -> ref [\|'b\|] -> unit` | インデックス付きで2リストの対応要素に関数を適用する |
-| `List.map` | `Copy<'a> => ('a -> 'b) -> ref [\|'a\|] -> [\|'b\|]` | 各要素を変換した単一チャンクリストを返す（組み込み、Edition 2027+ は非 `Copy` 可） |
+| `List.map` | `Copy<'a> => ('a -> 'b) -> ref [\|'a\|] -> [\|'b\|]` | 各要素を変換した単一チャンクリストを返す（組み込み、読み取りビュー渡しにより非 `Copy` 可） |
 | `List.mapr` | `(ref 'a -> 'b) -> ref [\|'a\|] -> [\|'b\|]` | 共有参照から変換する組み込み `map`（`map_owned` は所有値コールバック固定） |
-| `List.mapi` | `Copy<'a> => own (i64 -> 'a -> 'b) -> ref [\|'a\|] -> [\|'b\|]` | インデックス付き `map`（Edition 2027+ は非 `Copy` 可） |
+| `List.mapi` | `Copy<'a> => own (i64 -> 'a -> 'b) -> ref [\|'a\|] -> [\|'b\|]` | インデックス付き `map`（読み取りビュー渡しにより非 `Copy` 可） |
 | `List.mapir` | `own (i64 -> ref 'a -> 'b) -> ref [\|'a\|] -> [\|'b\|]` | インデックスと共有参照から変換する `mapi`（`mapi_owned` は所有値固定） |
 | `List.map2` | `(Copy<'a>, Copy<'b>) => own ('a -> 'b -> 'c) -> ref [\|'a\|] -> ref [\|'b\|] -> [\|'c\|]` | 2リストの対応要素から新しいリストを生成する |
 | `List.mapi2` | `(Copy<'a>, Copy<'b>) => own (i64 -> 'a -> 'b -> 'c) -> ref [\|'a\|] -> ref [\|'b\|] -> [\|'c\|]` | インデックス付きで2リストを変換する |
@@ -175,10 +175,10 @@ Edition 2027 / 2028 では `iter`・`iteri`・`map`・`mapi`・`fold`・`fold_ba
 | `List.where` | `Copy<'a> => own ('a -> bool) -> ref [\|'a\|] -> [\|'a\|]` | `List.filter` と同一 |
 | `List.partition` | `Copy<'a> => own ('a -> bool) -> ref [\|'a\|] -> ([\|'a\|] * [\|'a\|])` | 述語が `true` のリストと `false` のリストに分割する |
 | `List.partition_with` | `Copy<'a> => own ('a -> Result<'b, 'c>) -> ref [\|'a\|] -> ([\|'b\|] * [\|'c\|])` | `Ok` 群と `Error` 群の2リストに振り分ける |
-| `List.fold` | `Copy<'a> => own ('state -> 'a -> 'state) -> own 'state -> ref [\|'a\|] -> 'state` | 先頭から左畳み込みを行う（Edition 2027+ は非 `Copy` 可） |
+| `List.fold` | `Copy<'a> => own ('state -> 'a -> 'state) -> own 'state -> ref [\|'a\|] -> 'state` | 先頭から左畳み込みを行う（読み取りビュー渡しにより非 `Copy` 可） |
 | `List.foldr` | `('state -> ref 'a -> 'state) -> 'state -> ref [\|'a\|] -> 'state` | 共有参照を受け取る組み込み左畳み込み（`fold_owned` は所有値固定） |
 | `List.fold2` | `(Copy<'a>, Copy<'b>) => own ('state -> 'a -> 'b -> 'state) -> own 'state -> ref [\|'a\|] -> ref [\|'b\|] -> 'state` | 2リストを先頭から左畳み込みする |
-| `List.fold_back` | `Copy<'a> => own ('a -> 'state -> 'state) -> own 'state -> ref [\|'a\|] -> 'state` | 末尾から右畳み込みを行う（Edition 2027+ は非 `Copy` 可） |
+| `List.fold_back` | `Copy<'a> => own ('a -> 'state -> 'state) -> own 'state -> ref [\|'a\|] -> 'state` | 末尾から右畳み込みを行う（読み取りビュー渡しにより非 `Copy` 可） |
 | `List.foldr_back` | `own (ref 'a -> 'state -> 'state) -> own 'state -> ref [\|'a\|] -> 'state` | 共有参照を受け取る右畳み込み（`fold_back_owned` は所有値固定） |
 | `List.fold_back2` | `(Copy<'a>, Copy<'b>) => own ('a -> 'b -> 'state -> 'state) -> own 'state -> ref [\|'a\|] -> ref [\|'b\|] -> 'state` | 2リストを末尾から右畳み込みする |
 | `List.reduce` | `Copy<'a> => own ('a -> 'a -> 'a) -> ref [\|'a\|] -> 'a` | 先頭要素を初期値として左畳み込みする（空リストはトラップ） |
@@ -256,7 +256,7 @@ Edition 2027 / 2028 では `iter`・`iteri`・`map`・`mapi`・`fold`・`fold_ba
 <!-- generated:complexity:List -->
 | 関数 | 計算量 | 関連 |
 | --- | --- | --- |
-| `List.length` | $O(1)$ | - |
+| `List.len` | $O(1)$ | - |
 | `List.is_empty` | $O(1)$ | - |
 | `List.copy` | $O(n)$ | - |
 | `List.empty` | $O(1)$ | - |
@@ -366,10 +366,10 @@ Edition 2027 / 2028 では `iter`・`iteri`・`map`・`mapi`・`fold`・`fold_ba
 | `List.count_by` | 平均 $O(n)$、最悪 $O(n \cdot n)$ | - |
 | `List.group_by` | 平均 $O(n)$、最悪 $O(n \cdot n)$ | - |
 | `List.sort` | $O(n \log n)$ | - |
-| `List.sort_descending` | $O(n \log n)$ | - |
+| `List.rsort` | $O(n \log n)$ | - |
 | `List.sort_with` | $O(n \log n)$ | - |
 | `List.sort_by` | $O(n \log n)$ | - |
-| `List.sort_by_descending` | $O(n \log n)$ | - |
+| `List.rsort_by` | $O(n \log n)$ | - |
 | `List.random_shuffle_by` | $O(n)$ | - |
 | `List.random_shuffle_with` | $O(n)$ | - |
 | `List.random_choice_by` | $O(n)$ | - |

@@ -9,8 +9,8 @@
 - 型は `[T]`（別名 `Array<T>`）です。コンパイル時定数長のインライン固定長配列 `[T; N]` とは別の型であり、`Array` という識別子は予約されています（再定義は `E1001`）。
 - F# の `Array` モジュール（`Array.Parallel` を除く）の全関数を `snake_case` 名で網羅し、さらに Tsuzuri 独自の参照アクセス・スライス更新（同じ配列内のコピー `copy_within` を含む）・高精度浮動小数点集計・キャッシュプリフェッチのヒントを備えています（`std/Array.tz` 公開156関数およびコンパイラ組み込み関数）。
 - すべての関数で**操作対象の配列が最後の引数**に統一されているため、`xs |> Array.filter p |> Array.map f` や `Array.sort >> Array.rev` のように自在に合成できます。
-- Edition 2028 では、半開区間スライス `ref xs[a..<b]`、閉区間スライス `ref xs[a..=b]`（および `ref xs[a..b]`）、開境界 `<..` / `<..<`、末尾相対インデックス `^k`（`^0` が末尾要素）をサポートします。
-- Edition 2027 以降では、`map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` のコールバックは要素の読み取りビューを受け取るため、非 `Copy` 型の要素もそのまま処理できます。
+- 半開区間スライス `ref xs[a..<b]`、閉区間スライス `ref xs[a..=b]`（および `ref xs[a..b]`）、開境界 `<..` / `<..<`、末尾相対インデックス `^k`（`^0` が末尾要素）をサポートします。
+- `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` のコールバックは要素の読み取りビューを受け取るため、非 `Copy` 型の要素もそのまま処理できます。
 - ゼロ初期化・同一バイト初期化の配列生成は `@tz.calloc`・`@llvm.memset` へ直接ローワリングされ、非再帰・非エスケープかつ定数長でヘッダ込み 1 KiB 以下の配列生成はスタック `alloca` へ自動昇格されます。また同期高階操作へ直接渡された非エスケープラムダは直接展開・捕捉環境スタック化されます。
 - 境界外アクセス、空配列に対する先頭・最小値取得、2配列間の長さ不一致などは例外ではなく即座にトラップします。失敗を値として扱う場合は `try_` 接頭辞付きの関数（`Maybe` を返す）を使用します。
 
@@ -59,7 +59,7 @@ deref slot = 99
 $"sum={Array.sum triple + Array.sum generated - 59} mutated={generated[3]}"
 ```
 
-束縛名・レコードフィールド・参照外しなどのプレース表現を持つ `[T; N]` は、`ref [T]` を受け取る関数へ `Array.sum triple` のように直接渡して共有スライスへゼロコピー変換できます（`ref triple` と書くと `ref [T; N]` 型になるため全体スライス変換では `ref` を付けません）。同様に、可変な `[T; N]`（`let mut` 束縛、Edition 2027 以降の可変レコードフィールド、`ref mut [T; N]` の参照外し）からは、明示的スライス `ref mut generated[1..<3]`、全体スライス `let s: ref mut [i64..] = ref mut generated`、および `ref mut [T..]` を受け取る関数への直接渡しによって、アロケーションなしで排他スライスを作成できます（一方、配列全体の差し替えを許す `ref mut [T]` への変換は `E1003` です）。また Edition 2027 以降では添字代入 `generated[i] = v` や要素の排他借用 `ref mut generated[i]` も使用できます（なお `[T; N]` 自体に対する直接の `for x in triple` やパターン分解は行えないため、`for x in ref triple[0..]` または添字ループ `for i in 0 ..< triple.length` を使用します）。
+束縛名・レコードフィールド・参照外しなどのプレース表現を持つ `[T; N]` は、`ref [T]` を受け取る関数へ `Array.sum triple` のように直接渡して共有スライスへゼロコピー変換できます（`ref triple` と書くと `ref [T; N]` 型になるため全体スライス変換では `ref` を付けません）。同様に、可変な `[T; N]`（`let mut` 束縛、可変レコードフィールド、`ref mut [T; N]` の参照外し）からは、明示的スライス `ref mut generated[1..<3]`、全体スライス `let s: ref mut [i64..] = ref mut generated`、および `ref mut [T..]` を受け取る関数への直接渡しによって、アロケーションなしで排他スライスを作成できます（一方、配列全体の差し替えを許す `ref mut [T]` への変換は `E1003` です）。また添字代入 `generated[i] = v` や要素の排他借用 `ref mut generated[i]` も使用できます（なお `[T; N]` 自体に対する直接の `for x in triple` やパターン分解は行えないため、`for x in ref triple[0..]` または添字ループ `for i in 0 ..< triple.length` を使用します）。
 
 ### 配列生成の最適化（`@calloc`／`@llvm.memset` ローワリングとスタック `alloca` 自動昇格）
 
@@ -83,13 +83,13 @@ Array.write 1 5 (ref mut scratch[0 ..< 8])
 $"mask={filled[15] as i64} neg_zero={(1.0 / neg[0]) < 0.0} scratch={Array.sum (ref scratch)}"
 ```
 
-## 要素アクセス・末尾相対添字・スライス（Edition 2028）
+## 要素アクセス・末尾相対添字・スライス
 
 ### インデックス添字と末尾相対位置 `^k`
 
 要素の読み取り `xs[i]` には、`i8`〜`i128` および `i8u`〜`i128u` のすべての整数型を変換なしで指定できます（整数以外の型は `E1003`）。負の値、`xs.length` 以上の値、`i64` に収まらない巨大な整数値は折り返さずに必ずトラップします。
 
-負の整数リテラルを直接添字に書く `xs[-1]` は末尾要素を指さず実行時トラップとなるため、コンパイラは警告 `W1014`（`negative_literal_index`）を発します。Edition 2028 では、配列末尾からの相対位置を **`^k`**（長さ $n$ に対してインデックス $n - 1 - k$）で指定できます。**`^0` が最後の要素**（`xs.length - 1`）、`^1` が末尾から2番目の要素です。
+負の整数リテラルを直接添字に書く `xs[-1]` は末尾要素を指さず実行時トラップとなるため、コンパイラは警告 `W1014`（`negative_literal_index`）を発します。配列末尾からの相対位置は **`^k`**（長さ $n$ に対してインデックス $n - 1 - k$）で指定できます。**`^0` が最後の要素**（`xs.length - 1`）、`^1` が末尾から2番目の要素です。
 
 ```tsuzuri run=20%2040%2040%2030
 let values = [10, 20, 30, 40]
@@ -155,16 +155,16 @@ $"total={scan values}"
 
 配列の連続した部分領域をコピーせずに共有参照 `ref [T]` として切り出すには、`ref xs[範囲]` を使用します（裸の `xs[a..<b]` や両端省略の `ref xs[..]` は構文エラー `E0002` です。配列全体の共有参照は `ref xs` と記述します）。
 
-Edition 2028 では、端点の開閉を記号で明確に区別します。
+スライス構文では、端点の開閉を記号で明確に区別します。
 
 - **半開区間（終端を含まない）**: `ref xs[start..<end]`、`ref xs[..<end]`
-- **閉区間（両端を含む）**: `ref xs[start..=end]`、`ref xs[..=end]`（Edition 2028 では裸の `ref xs[start..end]` / `ref xs[..end]` も閉区間として動作します。Edition 2026・2027 では半開区間であり、警告 `W1013` が報告されます）
+- **閉区間（両端を含む）**: `ref xs[start..=end]`、`ref xs[..=end]`、および裸の `ref xs[start..end]` / `ref xs[..end]`
 - **始端から末尾まで**: `ref xs[start..]`（始端を含む）、`ref xs[start<..]`（始端を除く）
 - **左開区間**: `ref xs[start<..end]`（始端を除き終端を含む）、`ref xs[start<..<end]`（両端を除く）
 
-`xs = [10, 20, 30, 40, 50]`（長さ `5`）に対する Edition 2028 のスライス評価と正規化後の半開境界 `[lo, hi)` は次のとおりです。`0 <= lo <= hi <= xs.length` を満たせば有効（`lo == hi` は空スライス `[]`）であり、範囲外はトラップします。
+`xs = [10, 20, 30, 40, 50]`（長さ `5`）に対するスライス評価と正規化後の半開境界 `[lo, hi)` は次のとおりです。`0 <= lo <= hi <= xs.length` を満たせば有効（`lo == hi` は空スライス `[]`）であり、範囲外はトラップします。
 
-| スライス式（Edition 2028） | 切り出される要素 | 半開境界 `[lo, hi)` | 説明 |
+| スライス式 | 切り出される要素 | 半開境界 `[lo, hi)` | 説明 |
 | --- | --- | --- | --- |
 | `ref xs[1..<3]` | `[20, 30]` | `[1, 3)` | インデックス `1` 以上 `3` 未満（半開区間） |
 | `ref xs[1..=3]` / `ref xs[1..3]` | `[20, 30, 40]` | `[1, 4)` | インデックス `1` から `3` まで（閉区間） |
@@ -187,7 +187,7 @@ $"half={half} closed={closed} init={init} sum={Array.sum half_slice}"
 
 ### 排他スライス `ref mut`・要素排他借用・固定長配列ビュー
 
-可変な配列 `[T]` および可変な固定長配列 `[T; N]`（`let mut` 束縛、Edition 2027 以降の可変レコードフィールド、`ref mut` 参照）は、添字代入 `xs[i] = v`、またはゼロコピーの排他スライス `ref mut xs[start..<end]`（全体なら `ref mut xs[0..]`、`let s: ref mut [T..] = ref mut xs`、または `ref mut [T..]` を受け取る関数への直接渡し）によってインプレースで要素を書き換えられます（不変値・共有参照・`const` 定数・一時値は `E1014` / `E1013`、固定長配列から `ref mut [T]` への変換は `E1003`）。
+可変な配列 `[T]` および可変な固定長配列 `[T; N]`（`let mut` 束縛、可変レコードフィールド、`ref mut` 参照）は、添字代入 `xs[i] = v`、またはゼロコピーの排他スライス `ref mut xs[start..<end]`（全体なら `ref mut xs[0..]`、`let s: ref mut [T..] = ref mut xs`、または `ref mut [T..]` を受け取る関数への直接渡し）によってインプレースで要素を書き換えられます（不変値・共有参照・`const` 定数・一時値は `E1014` / `E1013`、固定長配列から `ref mut [T]` への変換は `E1003`）。
 
 ```tsuzuri run=target%3D%5B12%2C%2013%2C%202%2C%20100%2C%20100%2C%209%5D%20sorted%3D%5B30%2C%2020%2C%2010%5D
 let mut target = [0, 1, 2, 3, 4, 5]
@@ -203,8 +203,8 @@ $"target={target} sorted={words}"
 さらに、単一要素への排他借用と、スライスから固定長配列参照へのゼロコピー切り出しもサポートされています。
 
 - **要素単位の排他借用（`ref mut xs[i]`・`Array.at_mut`・`Array.try_at_mut`）**:
-  - Edition 2027 以降では、可変な `[T]`・`ref mut [T..]`・`[T; N]` に対してプレース構文 `ref mut xs[index]`（および後続フィールド射影 `ref mut xs[index].field`）で単一要素を直接排他借用できます。`index` の評価中はベース `xs` が共有ガードされるため、`ref mut xs[mutate (ref mut xs)]` のような自己変更は `E1014` で拒否されます（なお、`List`・`Vec` 添字・タプル成分には直接の `ref mut` 要素借用はありません）。
-  - 全エディション共通の組み込み関数として、排他スライスから 1 要素を借りる `Array.at_mut :: own i64 -> ref mut ['a..] -> ref mut 'a`（範囲外は `BoundsCheck` トラップ、`@no_alloc`・`@no_copy`）および `Array.try_at_mut :: own i64 -> ref mut ['a..] -> Maybe<ref mut 'a>`（範囲外はトラップせず `None`、`@no_alloc`・`@no_copy`・`@no_trap`）も提供されます。
+  - 可変な `[T]`・`ref mut [T..]`・`[T; N]` に対してプレース構文 `ref mut xs[index]`（および後続フィールド射影 `ref mut xs[index].field`）で単一要素を直接排他借用できます。`index` の評価中はベース `xs` が共有ガードされるため、`ref mut xs[mutate (ref mut xs)]` のような自己変更は `E1014` で拒否されます（なお、`List`・`Vec` 添字・タプル成分には直接の `ref mut` 要素借用はありません）。
+  - 組み込み関数として、排他スライスから 1 要素を借りる `Array.at_mut :: own i64 -> ref mut ['a..] -> ref mut 'a`（範囲外は `BoundsCheck` トラップ、`@no_alloc`・`@no_copy`）および `Array.try_at_mut :: own i64 -> ref mut ['a..] -> Maybe<ref mut 'a>`（範囲外はトラップせず `None`、`@no_alloc`・`@no_copy`・`@no_trap`）も提供されます。
   - 1 要素の排他借用が生きている間は配列全体が排他借用状態となります。同一配列内の異なる 2 要素を同時に排他借用する場合は `Array.split_at_mut index slice` で非重複な排他スライス `(left, right)` に分割します（分割後の片方をさらに再借用している間にもう片方へアクセスしないよう注意します）。
 - **スライスからの固定長配列参照ビューのゼロコピー切り出し（`try_as_fixed*`・`sub_fixed*`）**:
   - `Array.try_as_fixed :: ref ['a] -> Maybe<ref ['a; N]>` / `Array.try_as_fixed_mut :: ref mut ['a..] -> Maybe<ref mut ['a; N]>` は、`slice.length == N` のときのみ `Some` を返します。
@@ -327,10 +327,10 @@ let folded = [1, 2, 3] |> Array.fold_back (\x acc -> acc * 10 + x) 0
 $"top={top} folded={folded}"
 ```
 
-### コールバックの借用モード（Edition 2027 以降・`r` 形・`_owned` 形）
+### コールバックの借用モード（読み取りビュー・`r` 形・`_owned` 形）
 
-- **Edition 2027 / 2028 の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` の6関数は、コールバックに要素の読み取りビューを渡します。コールバック内で `deref` を書かずにフィールドやメソッドへアクセスでき、`string` などの非 `Copy` 要素を持つ配列にもそのまま適用できます（ラムダ引数を `\(s: ref string) -> ...` と注釈すれば明示参照としても受け取れます）。
-- **明示参照の `r` 形**: `mapr`・`mapir`・`iterr`・`iterir`・`foldr`・`foldr_back`・`existsr`・`forallr`・`countr`・`findr`・`try_findr`・`minr`・`maxr`・`containsr`・`to_seqr` は、エディションを問わず常に共有参照 `ref 'a` を扱います。なお `findr`・`minr`・`maxr` は配列内部を指す参照を返すため、一時配列にパイプライン合成すると寿命違反 `E1013` になります（配列を変数に束縛してから呼び出します）。
+- **既定の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` の6関数は、コールバックに要素の読み取りビューを渡します。コールバック内で `deref` を書かずにフィールドやメソッドへアクセスでき、`string` などの非 `Copy` 要素を持つ配列にもそのまま適用できます（ラムダ引数を `\(s: ref string) -> ...` と注釈すれば明示参照としても受け取れます）。
+- **明示参照の `r` 形**: `mapr`・`mapir`・`iterr`・`iterir`・`foldr`・`foldr_back`・`existsr`・`forallr`・`countr`・`findr`・`try_findr`・`minr`・`maxr`・`containsr`・`to_seqr` は、常に共有参照 `ref 'a` を扱います。なお `findr`・`minr`・`maxr` は配列内部を指す参照を返すため、一時配列にパイプライン合成すると寿命違反 `E1013` になります（配列を変数に束縛してから呼び出します）。
 - **所有値コールバック `_owned` 形**: `map_owned`・`mapi_owned`・`iter_owned`・`iteri_owned`・`fold_owned`・`fold_back_owned`、および `filter`・`choose`・`partition` などの値コールバック関数は要素の複製を行うため `Copy<'a>` を要求します。
 
 ```tsuzuri run=lengths%3D%5B5%2C%203%2C%206%5D%20long_count%3D2%20has_fig%3Dtrue
@@ -445,19 +445,19 @@ $"updated={items} folded={folded}"
 
 ### 走査・要素変換・フィルタ
 
-Edition 2027 / 2028 では `iter`・`iteri`・`map`・`mapi` は読み取りビュー渡し（`iterr` 等と同等）に解決され、値コピー版は `iter_owned`・`iteri_owned`・`map_owned`・`mapi_owned` でも明示呼び出しできます。
+`iter`・`iteri`・`map`・`mapi` は読み取りビュー渡し（`iterr` 等と同等）に解決され、値コピー版は `iter_owned`・`iteri_owned`・`map_owned`・`mapi_owned` でも明示呼び出しできます。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Array.iter` | `Copy<'a> => own ('a -> unit) -> ref ['a] -> unit` | 各要素に副作用関数を適用する（Edition 2027+ は読み取りビュー渡しで非 `Copy` 可） |
+| `Array.iter` | `Copy<'a> => own ('a -> unit) -> ref ['a] -> unit` | 各要素に副作用関数を適用する（読み取りビュー渡しにより非 `Copy` 可） |
 | `Array.iterr` | `own (ref 'a -> unit) -> ref ['a] -> unit` | 各要素の共有参照に副作用関数を適用する（`iter_owned` は所有値コールバック固定） |
-| `Array.iteri` | `Copy<'a> => own (i64 -> 'a -> unit) -> ref ['a] -> unit` | インデックス付きで副作用関数を適用する（Edition 2027+ は非 `Copy` 可） |
+| `Array.iteri` | `Copy<'a> => own (i64 -> 'a -> unit) -> ref ['a] -> unit` | インデックス付きで副作用関数を適用する（読み取りビュー渡しにより非 `Copy` 可） |
 | `Array.iterir` | `own (i64 -> ref 'a -> unit) -> ref ['a] -> unit` | インデックスと共有参照を渡す `iteri`（`iteri_owned` は所有値コールバック固定） |
 | `Array.iter2` | `(Copy<'a>, Copy<'b>) => own ('a -> 'b -> unit) -> ref ['a] -> ref ['b] -> unit` | 2配列の対応要素に関数を適用する（長さ不一致はトラップ） |
 | `Array.iteri2` | `(Copy<'a>, Copy<'b>) => own (i64 -> 'a -> 'b -> unit) -> ref ['a] -> ref ['b] -> unit` | インデックス付きで2配列に関数を適用する（長さ不一致はトラップ） |
-| `Array.map` | `Copy<'a> => own ('a -> 'b) -> ref ['a] -> ['b]` | 各要素を変換した新しい配列を返す（Edition 2027+ は読み取りビュー渡しで非 `Copy` 可） |
+| `Array.map` | `Copy<'a> => own ('a -> 'b) -> ref ['a] -> ['b]` | 各要素を変換した新しい配列を返す（読み取りビュー渡しにより非 `Copy` 可） |
 | `Array.mapr` | `own (ref 'a -> 'b) -> ref ['a] -> ['b]` | 各要素の共有参照から新しい配列を生成する（`map_owned` は所有値コールバック固定） |
-| `Array.mapi` | `Copy<'a> => own (i64 -> 'a -> 'b) -> ref ['a] -> ['b]` | インデックス付きで要素を変換する（Edition 2027+ は非 `Copy` 可） |
+| `Array.mapi` | `Copy<'a> => own (i64 -> 'a -> 'b) -> ref ['a] -> ['b]` | インデックス付きで要素を変換する（読み取りビュー渡しにより非 `Copy` 可） |
 | `Array.mapir` | `own (i64 -> ref 'a -> 'b) -> ref ['a] -> ['b]` | インデックスと共有参照から変換する（`mapi_owned` は所有値コールバック固定） |
 | `Array.map2` | `(Copy<'a>, Copy<'b>) => own ('a -> 'b -> 'c) -> ref ['a] -> ref ['b] -> ['c]` | 2配列の対応要素から新しい配列を生成する（長さ不一致はトラップ） |
 | `Array.mapi2` | `(Copy<'a>, Copy<'b>) => own (i64 -> 'a -> 'b -> 'c) -> ref ['a] -> ref ['b] -> ['c]` | インデックス付きで2配列を変換する（長さ不一致はトラップ） |
@@ -473,15 +473,15 @@ Edition 2027 / 2028 では `iter`・`iteri`・`map`・`mapi` は読み取りビ�
 
 ### 畳み込み・スキャン
 
-Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡しに解決され、値コピー版は `fold_owned`・`fold_back_owned` でも呼び出せます。
+`fold`・`fold_back` は読み取りビュー渡しに解決され、値コピー版は `fold_owned`・`fold_back_owned` でも呼び出せます。
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `Array.fold` | `Copy<'a> => own ('state -> 'a -> 'state) -> own 'state -> ref ['a] -> 'state` | 先頭から左畳み込みを行う（Edition 2027+ は非 `Copy` 要素可） |
+| `Array.fold` | `Copy<'a> => own ('state -> 'a -> 'state) -> own 'state -> ref ['a] -> 'state` | 先頭から左畳み込みを行う（読み取りビュー渡しにより非 `Copy` 要素可） |
 | `Array.foldr` | `own ('state -> ref 'a -> 'state) -> own 'state -> ref ['a] -> 'state` | 共有参照を受け取る左畳み込み（`fold_owned` は所有値コールバック固定） |
 | `Array.fold_monoid` | `(Monoid<'m>, Copy<'m>) => ref ['m] -> 'm` | `Monoid.empty ()` と `Monoid.combine` で左畳み込みを行う（[Monoid](../core/monoid.md)） |
 | `Array.fold2` | `(Copy<'a>, Copy<'b>) => own ('state -> 'a -> 'b -> 'state) -> own 'state -> ref ['a] -> ref ['b] -> 'state` | 2配列の対応要素を先頭から畳み込む（長さ不一致はトラップ） |
-| `Array.fold_back` | `Copy<'a> => own ('a -> 'state -> 'state) -> own 'state -> ref ['a] -> 'state` | 末尾から右畳み込みを行う（Edition 2027+ は非 `Copy` 要素可） |
+| `Array.fold_back` | `Copy<'a> => own ('a -> 'state -> 'state) -> own 'state -> ref ['a] -> 'state` | 末尾から右畳み込みを行う（読み取りビュー渡しにより非 `Copy` 要素可） |
 | `Array.foldr_back` | `own (ref 'a -> 'state -> 'state) -> own 'state -> ref ['a] -> 'state` | 共有参照を受け取る右畳み込み（`fold_back_owned` は所有値コールバック固定） |
 | `Array.fold_back2` | `(Copy<'a>, Copy<'b>) => own ('a -> 'b -> 'state -> 'state) -> own 'state -> ref ['a] -> ref ['b] -> 'state` | 2配列の対応要素を末尾から右畳み込みする |
 | `Array.reduce` | `Copy<'a> => own ('a -> 'a -> 'a) -> ref ['a] -> 'a` | 先頭要素を初期値として左畳み込みする（空配列はトラップ） |
@@ -594,7 +594,7 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 <!-- generated:complexity:Array -->
 | 関数 | 計算量 | 導入版 | 関連 |
 | --- | --- | --- | --- |
-| `Array.length` | $O(1)$ | - | - |
+| `Array.len` | $O(1)$ | - | - |
 | `Array.is_empty` | $O(1)$ | - | - |
 | `Array.empty` | $O(1)$ | - | - |
 | `Array.singleton` | $O(1)$ | - | - |
@@ -689,7 +689,7 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 | `Array.contains` | $O(n)$ | - | `Array.containsr` |
 | `Array.index_of` | $O(n)$ | - | - |
 | `Array.equal` | $O(n)$ | - | - |
-| `Array.binary_search` | $O(\log n)$ | - | - |
+| `Array.bsearch` | $O(\log n)$ | - | - |
 | `Array.copy` | $O(n)$ | - | - |
 | `Array.rev` | $O(n)$ | - | - |
 | `Array.append` | $O(n + m)$ | - | - |
@@ -724,28 +724,28 @@ Edition 2027 / 2028 では `fold`・`fold_back` は読み取りビュー渡し�
 | `Array.count_by` | 平均 $O(n)$、最悪 $O(n \cdot n)$ | - | - |
 | `Array.group_by` | 平均 $O(n)$、最悪 $O(n \cdot n)$ | - | - |
 | `Array.sort` | $O(n \log n)$ | - | - |
-| `Array.sort_descending` | $O(n \log n)$ | - | - |
+| `Array.rsort` | $O(n \log n)$ | - | - |
 | `Array.sort_with` | $O(n \log n)$ | - | - |
 | `Array.sort_by` | $O(n \log n)$ | - | - |
-| `Array.sort_by_descending` | $O(n \log n)$ | - | - |
-| `Array.sort_in_place_with` | $O(n \log n)$ | - | - |
-| `Array.sort_in_place_by` | $O(n \log n)$ | - | - |
-| `Array.sort_in_place` | $O(n \log^2 n)$ | - | - |
+| `Array.rsort_by` | $O(n \log n)$ | - | - |
+| `Array.sort_with_mut` | $O(n \log n)$ | - | - |
+| `Array.sort_by_mut` | $O(n \log n)$ | - | - |
+| `Array.sort_mut` | $O(n \log^2 n)$ | - | - |
 | `Array.sum_pairwise` | $O(n)$ | - | `Array.sum`, `Array.sum_kahan` |
 | `Array.sum_kahan` | $O(n)$ | - | `Array.sum`, `Array.sum_pairwise` |
 | `Array.dot` | $O(n)$ | - | `Array.dot_fma` |
 | `Array.dot_fma` | $O(n)$ | - | `Array.dot` |
-| `Array.random_shuffle_in_place_by` | $O(n)$ | - | - |
+| `Array.random_shuffle_by_mut` | $O(n)$ | - | - |
 | `Array.random_shuffle_by` | $O(n)$ | - | - |
 | `Array.random_choice_by` | $O(1)$ | - | - |
 | `Array.random_choices_by` | $O(k)$ | - | - |
 | `Array.random_sample_by` | $O(n)$ | - | - |
-| `Array.random_shuffle_in_place_with` | $O(n)$ | - | - |
+| `Array.random_shuffle_with_mut` | $O(n)$ | - | - |
 | `Array.random_shuffle_with` | $O(n)$ | - | - |
 | `Array.random_choice_with` | $O(1)$ | - | - |
 | `Array.random_choices_with` | $O(k)$ | - | - |
 | `Array.random_sample_with` | $O(n)$ | - | - |
-| `Array.random_shuffle_in_place` | $O(n)$ | - | - |
+| `Array.random_shuffle_mut` | $O(n)$ | - | - |
 | `Array.random_shuffle` | $O(n)$ | - | - |
 | `Array.random_choice` | $O(1)$ | - | - |
 | `Array.random_choices` | $O(k)$ | - | - |

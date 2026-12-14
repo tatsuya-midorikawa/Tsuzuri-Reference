@@ -2,14 +2,14 @@
 
 Tsuzuri は用途とエンコーディング契約の異なる 2 種類の不変文字列型を備えています。既定の `string` は UTF-16 コード単位の列であり、`utf8string` は常に妥当性が保証された UTF-8 バイト列です。両者の間に暗黙の型変換は存在せず、文字型も同様に `char`（UTF-16 コード単位）と `utf8char`（Unicode スカラー値）の二系統に分かれています。
 
-本ページでは、二系統の文字列モデル、エスケープシーケンスと改行規則、長さ・添字（Edition 2028 の `^k` を含む）・切り出し・比較・連結、所有権とバッファ再利用の仕組み、およびホスト連携における使い分けを解説します。標準ライブラリの個別関数一覧は [`String`](../stdlib/text/string.md) および [`Utf8String`](../stdlib/text/utf8string.md) を参照してください。
+本ページでは、二系統の文字列モデル、エスケープシーケンスと改行規則、長さ・添字（末尾相対位置 `^k` を含む）・切り出し・比較・連結、所有権とバッファ再利用の仕組み、およびホスト連携における使い分けを解説します。標準ライブラリの個別関数一覧は [`String`](../stdlib/text/string.md) および [`Utf8String`](../stdlib/text/utf8string.md) を参照してください。
 
 ## 要点
 
 - **二系統の不変文字列モデル**: `"..."` は `string`（16-bit UTF-16 コード単位列）、`u8"..."` は `utf8string`（妥当な UTF-8 バイト列）を生成します。
-- **長さと添字の単位**: `.length`、添字 `text[i]`、`for` 反復の単位は、`string` では UTF-16 コード単位（`i16u`）、`utf8string` では UTF-8 バイト（`ubyte`）です。Edition 2028 では末尾相対添字 `text[^0]` も使用できます。
+- **長さと添字の単位**: `.length`、添字 `text[i]`、`for` 反復の単位は、`string` では UTF-16 コード単位（`i16u`）、`utf8string` では UTF-8 バイト（`ubyte`）です。末尾相対添字 `text[^0]` も使用できます。
 - **エスケープと生文字列の非採用**: 文字列中の改行は `\n` などのエスケープで記述します。生文字列リテラル（`r"..."` や `"""..."""`）は存在せず、生の改行を含めると `E0001` になります。
-- **切り出し（スライス）の契約**: 部分文字列の取得には `String.slice` / `Utf8String.slice`（全エディション共通で半開区間 `[first, last)`、`Maybe` を返却）を用います。配列スライス構文 `ref xs[a ..< b]` をバイト列やコード単位列に適用したい場合は `to_code_units` / `to_bytes` で配列へ移すか、`utf8string` なら `Utf8String.as_bytes` で複製せずにバイト列を借ります。
+- **切り出し（スライス）の契約**: 部分文字列の取得には `String.slice` / `Utf8String.slice`（半開区間 `[first, last)`、`Maybe` を返却）を用います。配列スライス構文 `ref xs[a ..< b]` をバイト列やコード単位列に適用したい場合は `to_code_units` / `to_bytes` で配列へ移すか、`utf8string` なら `Utf8String.as_bytes` で複製せずにバイト列を借ります。
 - **単一所有権と連結最適化**: 文字列は `Copy` ではなく所有権を移動します。コンパイラはリテラル連結の畳み込み、小規模連結のスタック配置、ヒープ左辺バッファの `realloc` 再利用を自動で行います。
 
 ## `string` と `utf8string` のモデル比較
@@ -111,9 +111,9 @@ $"lines={(String.split "\n" message).length} matched={digits}"
 
 ## 長さ・添字・部分切り出し（スライス）
 
-### 添字アクセスと Edition 2028 の末尾相対位置 `^k`
+### 添字アクセスと末尾相対位置 `^k`
 
-`text[index]` の `index` には `i8`〜`i128` および `i8u`〜`i128u` の任意の整数型を指定できます。Edition 2028 では角括弧内で末尾からのオフセットを表す `^k`（`text.length - 1 - k`）が使用でき、`text[^0]` が末尾のコード単位またはバイト、`text[^1]` が末尾から 2 番目の要素になります。
+`text[index]` の `index` には `i8`〜`i128` および `i8u`〜`i128u` の任意の整数型を指定できます。角括弧内では末尾からのオフセットを表す `^k`（`text.length - 1 - k`）が使用でき、`text[^0]` が末尾のコード単位またはバイト、`text[^1]` が末尾から 2 番目の要素になります。
 
 範囲外のインデックス（負数、`text.length` 以上、`i64` に収まらない値）は実行時に安全にトラップします。負の整数リテラルを直接書いた `text[-1]` は末尾アクセスにはならず必ずトラップするため、コンパイル時に警告 `W1014`（`negative_literal_index`）で `text[^0]` への修正が案内されます。
 
@@ -126,11 +126,11 @@ $"lines={(String.split "\n" message).length} matched={digits}"
 - `Utf8String.slice first last text :: i64 -> i64 -> ref utf8string -> Maybe<utf8string>`
 - `Utf8String.sub first count text :: i64 -> i64 -> ref utf8string -> Maybe<utf8string>`
 
-Edition 2028 で範囲構文の素の `..` が閉区間になった後も、関数 `String.slice` および `Utf8String.slice` は**全エディション共通で `last` を含まない半開区間 `[first, last)`** として動作します。標準ライブラリの引数順序規約に従い、対象となる文字列 `text` は常に最後の引数です。
+範囲構文の素の `..` は閉区間ですが、関数 `String.slice` および `Utf8String.slice` は**常に `last` を含まない半開区間 `[first, last)`** として動作します。標準ライブラリの引数順序規約に従い、対象となる文字列 `text` は常に最後の引数です。
 
 `String.slice` はサロゲートペアの途中位置であっても有効なインデックス範囲内ならそのまま切り出しますが、`Utf8String.slice` / `Utf8String.sub` は始点と終点の双方が Unicode スカラー境界でなければ（空区間であっても）安全に `Maybe.None` を返します。
 
-なお、文字列のバッファを `String.to_code_units` や `Utf8String.to_bytes` で配列へ移せば、Edition 2028 の半開スライス `ref units[1 ..< ^0]` や閉区間スライス `ref units[1 ..= 3]` でゼロコピーの部分参照を作ることができます。`utf8string` は `Utf8String.as_bytes (ref text)` で文字列を手放さずにバイト列の共有スライスを借りられます（借りている間、元の文字列は置き換え・移動できません）。
+なお、文字列のバッファを `String.to_code_units` や `Utf8String.to_bytes` で配列へ移せば、半開スライス `ref units[1 ..< ^0]` や閉区間スライス `ref units[1 ..= 3]` でゼロコピーの部分参照を作ることができます。`utf8string` は `Utf8String.as_bytes (ref text)` で文字列を手放さずにバイト列の共有スライスを借りられます（借りている間、元の文字列は置き換え・移動できません）。
 
 ```tsuzuri run=part%3DTsu%20utf8_mid%3Dnone%20window_len%3D5
 let title = "Tsuzuri"
@@ -187,7 +187,7 @@ $"well_formed={well_formed} repaired={repaired}"
 
 文字列リテラル自体はバイナリの読み取り専用静的データ領域を指すため、リテラル評価時にヒープ確保やコピーは発生しません。変数に束縛した文字列は NUL 終端を持たない長さ付きスライスディスクリプタとして管理され、スコープを抜けた時点でヒープバッファなら自動的に解放されます。
 
-値を複製せずに読み取る関数では共有借用（`ref string`、または Edition 2027 以降の無印引数 `string`）を受け取ります。明示的に独立したコピーを作る場合は `clone_string`（`string` 用）または `Utf8String.clone`（`utf8string` 用）を呼び出します。
+値を複製せずに読み取る関数では共有借用（`ref string`、または無印引数 `string`）を受け取ります。明示的に独立したコピーを作る場合は `clone_string`（`string` 用）または `Utf8String.clone`（`utf8string` 用）を呼び出します。
 
 ### 連結演算子 `+` の最適化とバッファ再利用
 
