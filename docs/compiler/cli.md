@@ -520,16 +520,18 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 
 | サブディレクトリ | 対象コマンド | 内容と上限 |
 | --- | --- | --- |
-| ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 をキーとする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB） |
-| `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用） |
+| ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 をキーとする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB、書き込みのあと最大 10 分に 1 回確かめる） |
+| `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用） |
 | `bundle/` | 同梱ツールチェーン使用時 | 配布アーカイブ全体のフィンガープリント（`manifest.json` や `bin/`・`lib/`・`zig/` のメタデータ）に紐づくツールチェーン識別ハッシュのキャッシュ |
-| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、`--lto thin`、未指定の `-O2`/`-O3` 自動 ThinLTO（システムの Clang）、および macOS の `build -g --debug-map`・`test --index N -g -o PATH --debug-map`・`run -g -O0` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュと `-flto=thin` の bitcode unit キャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日）。`--debug-map` の実行ファイルとテストのランナー（と macOS の `run -g -O0` の実行ファイル）は、ここのオブジェクトを debug map で参照しデバッグ情報の格納先として使用 |
-| `thinlto/` | `--lto thin` および自動 ThinLTO | リンカーの ThinLTO キャッシュ（lld は上限 1 GiB）と、同梱ツールチェーンの Distributed ThinLTO における `dt-*.o`（上限 1 GiB、未使用 30 日）。PGO ビルドは `pgo-use-<SHA-256>`・`pgo-gen-<hash>` サブディレクトリへ分離 |
+| `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、`--lto thin`、未指定の `-O2`/`-O3` 自動 ThinLTO（システムの Clang）、および macOS の `build -g --debug-map`・`test --index N -g -o PATH --debug-map`・`run -g -O0` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュと `-flto=thin` の bitcode unit キャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる）。`--debug-map` の実行ファイルとテストのランナー（と macOS の `run -g -O0` の実行ファイル）は、ここのオブジェクトを debug map で参照しデバッグ情報の格納先として使用 |
+| `thinlto/` | `--lto thin` および自動 ThinLTO | リンカーの ThinLTO キャッシュ（lld は上限 1 GiB）と、同梱ツールチェーンの Distributed ThinLTO における `dt-*.o`（上限 1 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる）。PGO ビルドは `pgo-use-<SHA-256>`・`pgo-gen-<hash>` サブディレクトリへ分離 |
 | `tools/` | `build` / `run` / `script` / `repl` / `test` | ツールとコンパイラの識別子およびターゲット属性のメモ（上限 256 項目・16 MiB） |
 | `inputs/` | `build` / `run` / `script` / `repl` | 入力ビルドキーから成果物と警告を引くメモ（上限 512 項目・32 MiB） |
 | `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・コンパイラ識別子をキーとする構文解析結果キャッシュと、`check`・`build`・`run`・`test` が使う依存パッケージの要約および知識グラフの依存パッケージの行（上限 1 GiB、未使用 30 日） |
 | `packages/` | `fetch` が書き込み、全コマンドが参照 | 取得済み `git` / `registry` 依存パッケージのストア（容量・期限による自動削除の対象外） |
 | `kg-std/` | `find` / `kg`（標準ライブラリ照会時） | 標準ライブラリの知識グラフキャッシュ（最新 3 世代を保持） |
+
+容量・期限による自動削除（GC）はキャッシュへの書き込み後、最大 10 分に 1 回の間隔で実行されるソフトリミットです。1 回の実行で削除するエントリ数には上限（whole-build・`runtime/` は最大 256 件、`units/` は最大 1,024 件）を設けており、数千件を超える大規模キャッシュでは先頭 2 桁のハッシュ区画を窓単位で巡回しながら複数回に分けて上限以下へ収束させます。手動でディスク領域を即時回収したい場合は、`tsuzuri` のプロセスが実行されていないタイミングでルート直下の 64 桁 16 進ディレクトリや `runtime/`・`units/`・`thinlto/` を削除できます（キャッシュマーカー `.tsuzuri-cache` および依存パッケージストア `packages/` は削除しないでください）。
 
 依存パッケージ（`Tsuzuri.toml` の `[dependencies]`）を持つプロジェクトの `tsuzuri check`・`build`・`run`・`test` は、プログラム全体の解析が成功すると依存パッケージの要約を `frontend/` に記録し（`test` は `check`・`build`・`run` と別に記録します）、以後の実行ではルートパッケージのソースから名前で参照できない依存パッケージの関数の検査を省略します。診断・警告・その順序・終了コード・知識グラフのファイル・生成される IR・実行結果は要約の有無で変わりません。
 

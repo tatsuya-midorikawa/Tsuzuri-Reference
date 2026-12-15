@@ -1,6 +1,6 @@
 # File
 
-`File` は、ファイルの読み書き・削除・メタデータ取得、およびクロスプラットフォームな標準ストリームアクセスを提供する標準モジュールです。一括操作および `open`・`read`・`write`・`flush`・`close`・`with_open` は遅延アクション `IO<Result<'a, Os.Error>>` を返し、実行されるまでシステムコールを発行しません。一方、呼び出し元バッファへ直接読み書きする `File.read_into`・`File.write_slice` はヒープ確保ゼロの同期呼び出しとして `Result` を直接返し、`File.stdin`・`File.stdout`・`File.stderr` は標準ストリームの `File.Handle` を返します。失敗はトラップや例外ではなく [`Os.Error`](./os.md) の値として返されます。
+`File` は、ファイルの読み書き・削除・メタデータ取得、およびクロスプラットフォームな標準ストリームアクセスを提供する標準モジュールです。一括操作および `open`・`read`・`write`・`flush`・`close`・`with_open` は遅延アクション `IO<Result<'a, Os.Error>>` を返し、実行されるまでシステムコールを発行しません。一方、呼び出し元バッファへ直接読み書きする `File.read_into`・`File.write_slice` はヒープ確保ゼロの同期呼び出しとして `Result` を直接返し、`File.stdin`・`File.stdout`・`File.stderr` は標準ストリームの `File.Handle` を返します。OS I/O の失敗はトラップや例外ではなく [`Os.Error`](./os.md) の値として返されます（ただしランタイムのメモリ確保に失敗した場合は言語仕様に従い安全にトラップします）。
 
 ファイルシステム操作（一括読み書き・メタデータ・`open`・`read`・`write`・`flush`・`close`・`with_open`）にはパッケージ権限 `fs` が必要です。標準ストリーム取得（`File.stdin`・`File.stdout`・`File.stderr`）にはパッケージ権限 `stdio` が必要です。`File.read_into` と `File.write_slice` はオペークな `File.Handle` に対してのみ作用するため独自の権限を要求せず、ハンドルの取得元権限（`File.open` 由来なら `fs`、標準ストリーム由来なら `stdio`）に従います。これにより `fs` 権限を持たない CLI フィルタでも `stdio` 権限のみでバイナリ標準入出力を行えます。権限の宣言と検査の詳細は [パッケージ管理](../../modules/packages.md) を参照してください。
 
@@ -46,7 +46,7 @@ def main :: unit -> i32 = \() ->
 
 - `File.writes` / `File.write_all` はファイルが存在しなければ新規作成し、存在すれば長さ 0 に切り詰めてから書き込みます。書き込み途中で障害が発生した場合、部分的に書き込まれたファイルが残ります。
 - `File.append` はファイルが存在しなければ作成し、存在すれば末尾へ UTF-8 バイト列を追記します。
-- ネイティブランタイムは、ファイル全体の読み書き（`File.read_all`・`File.reads`・`File.write_all`・`File.writes`・`File.append`）とハンドルへの書き込みを、1 回の `read`・`write`（Windows は `ReadFile`・`WriteFile`）あたり最大 1 GiB（$2^{30}$ バイト）に分けて繰り返します（macOS の `read(2)`・`write(2)` は `INT_MAX` を超えるリクエストを拒否するため）。そのため 1 GiB を超える書き込みは複数回のシステムコールになり、同じファイルへ並行して追記する別の書き込みや、同じハンドルへ別の tzroutine が並行して行う書き込みが間に入ることがあります。
+- ネイティブランタイムは、ファイル全体の読み書き（`File.read_all`・`File.reads`・`File.write_all`・`File.writes`・`File.append`）とハンドルへの書き込みを、1 回の `read`・`write`（Windows は `ReadFile`・`WriteFile`）あたり最大 1 GiB（$2^{30}$ バイト）に分けて繰り返します（macOS の `read(2)`・`write(2)` は `INT_MAX` を超えるリクエストを拒否するため）。そのため 1 GiB を超える書き込みは複数回のシステムコールになり、同じファイルへ並行して追記する別の書き込みや、同じハンドルへ別の tzroutine が並行して行う書き込みが間に入ることがあります。また `File.read_all` は通常ファイルを一時バッファへ複製せず、ファイルサイズちょうどの単一バッファへ直接読み込みます（読み込み中にサイズが変化した場合は動的に伸縮します）。
 - `File.rm` は通常ファイルまたはシンボリックリンク自身を削除します（リンク先のターゲットは削除しません）。ディレクトリの削除には [`Dir.rm`](./dir.md) を使用します。
 
 ## エンコーディング・BOM・メタデータ
@@ -280,7 +280,7 @@ record Metadata { kind: EntryKind, size: i64, modified_ns: i64 }
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
-| `File.read_all` | `own string -> IO<Result<[ubyte], Os.Error>>` | ファイル全体をバイト配列として読み取る |
+| `File.read_all` | `own string -> IO<Result<[ubyte], Os.Error>>` | ファイル全体をバイト配列として読み取る（通常ファイルは一時バッファを介さず単一バッファへ直接読み込み） |
 | `File.reads` | `own string -> IO<Result<string, Os.Error>>` | ファイル全体を UTF-8 文字列として読み取る（BOM は保持） |
 | `File.write_all` | `own string -> own [ubyte] -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めてバイト配列を書き込む |
 | `File.writes` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めて UTF-8 文字列を書き込む |
