@@ -211,7 +211,7 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
-| `TSUZURI_THREADS` | 利用可能コア数（最大 `8`） | コンパイラ自身の構文解析・型検査・所有権検査の並列スレッド数上限（`1`〜`32` の整数）。`1` でシングルスレッド実行。範囲外や非整数は `E2000`（終了コード `2`）。出力や診断順序はスレッド数に依存しない |
+| `TSUZURI_THREADS` | 利用可能コア数（最大 `8`） | コンパイラ自身の構文解析・型検査・所有権検査の並列スレッド数上限、およびコード生成ユニット・未キャッシュのランタイムオブジェクト（`numeric`・C ランタイム・`report` 等）の Clang 同時起動上限（`1`〜`32` の整数）。`1` でシングルスレッド・直列実行。範囲外や非整数は `E2000`（終了コード `2`）。出力・生成物・診断順序はスレッド数に依存しない |
 | `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降）。`bindgen --objc` は、未設定なら `xcrun --find clang`（SDK と組の Command Line Tools か Xcode の Clang）を使う |
 | `TSUZURI_WASM_LD` | `wasm-ld` | WebAssembly モジュールのリンクに使用する LLD |
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
