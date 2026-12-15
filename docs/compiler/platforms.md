@@ -105,17 +105,18 @@ TSUZURI_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
 
 ## macOS の実行ファイルのセキュリティ機能
 
-macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は次のとおりです。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしは、リンカーのフラグを足さずに Apple ld の既定で成り立ちます。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C のコードと、それをコンパイルする Apple clang の既定によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。`tests/macos_hardening.mjs` が hello・`examples/tzroutines`・`tests/fixtures/net_tzroutine`・`tests/fixtures/preemption` を `-O0`・`-O3` でビルドして固定しています（macOS 27.2.1、Apple clang 21、Apple ld、Apple M1 Max で確認。CI は `macos-15`）。
+macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は、開発構成（システムの Apple Clang・Apple `ld`）と同梱ツールチェーン構成（VSIX 配布物: Clang + Zig C ランタイム + 同梱 LLD `-fixup_chains`）の双方で成り立ちます。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしはリンカー（Apple `ld` および同梱 LLD）の既定で成り立ちます。再配置が必要な定数の読み取り専用保護はコード生成が Mach-O 向けに `__DATA_CONST,__const` セクションを明示付与し、動的リンカーの fixup 後に `SG_READ_ONLY` で書き込み禁止になります。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C ソースとそれをコンパイルする Clang によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。開発構成は `tests/macos_hardening.mjs`（macOS 27.2.1、Apple clang 21、Apple `ld`、Apple M1 Max、CI は `macos-15`）、同梱構成は `scripts/toolchain/smoke.mjs` および `tests/size.mjs --bundle` で固定しています。
 
 | 性質 | 確かめ方 | 結果 |
 | --- | --- | --- |
 | PIE（位置独立実行ファイル） | `otool -hv` のフラグ | `PIE` あり |
 | 実行可能スタック | 同上 | `MH_ALLOW_STACK_EXECUTION` なし |
-| 書き込みと実行を同時に許すセグメント（W+X） | `otool -l` の各 `LC_SEGMENT_64` | なし（`__TEXT` は `r-x`、`__DATA_CONST`・`__DATA` は `rw-`、`__LINKEDIT` は `r--`） |
+| 書き込みと実行を同時に許すセグメント（W+X） | `otool -l` の各 `LC_SEGMENT_64` | なし（`__TEXT` は `r-x`、`__DATA_CONST` は fixup 後 `SG_READ_ONLY`、`__DATA` は `rw-`、`__LINKEDIT` は `r--`） |
+| 再配置が必要な定数の読み取り専用保護 | `otool -l`・`nm -m` | クロージャ記述子（`_tz.desc.*`）・ポインタ保持 `@tz.static.*`・`dyn` vtable・`@tz.gpu.kernels`・C ランタイムの定数ポインタ表を `__DATA_CONST,__const`（`SG_READ_ONLY`）へ配置し、`__DATA,__const` には残さない。インポート解決も Apple `ld`・同梱 LLD ともに `LC_DYLD_CHAINED_FIXUPS`（`__DATA_CONST,__got`）を用い、書き込み可能な `__DATA,__la_symbol_ptr` を持たない |
 | JIT・実行可能メモリ | `nm -u`、ランタイムの C のソース | `pthread_jit_write_protect_np`・`MAP_JIT`・`PROT_EXEC` なし（tzroutine のスタックは `PROT_READ \| PROT_WRITE` と `PROT_NONE` のセンチネル） |
 | Hardened Runtime | ad-hoc の `codesign --options runtime` で署名して実行 | 署名なしと同じ出力・終了コード。`allow-jit` などの Entitlement は不要 |
 | ライブラリ検証 | ad-hoc 署名の dylib をリンクした実行ファイル | macOS 27.2 では Hardened Runtime の ad-hoc 署名で起動時に dyld が拒否（`SIGABRT`）、macOS 15（CI）では拒否されずに動作。どちらも `com.apple.security.cs.disable-library-validation` 付きなら動作 |
-| C ランタイムのスタック保護 | `nm -u` | Apple clang 既定の `ssp`（`___stack_chk_guard` を参照） |
+| C ランタイムのスタック保護 | `nm -u` | 開発構成では Apple clang 既定の `ssp`（`___stack_chk_guard` を参照）。同梱ツールチェーン構成の事前ビルド C ランタイムでは `-O0` オブジェクトのみが `___stack_chk_guard` を参照する |
 | 生成コードのスタック保護 | `--emit llvm` | なし（`ssp`・`sspstrong`・`sspreq` を付けない） |
 
 - **生成コードに `ssp` を付けない理由**: 生成コードのスタック上の配列への書き込みは境界検査で守られ、言語の意味では範囲外へ書けません。`ssp` を付けても保護される関数は 1 プログラムにつき 1〜4 個（IO の書き込みの 256 バイトの UTF-8 作業領域など）で、実行時間の差は測定のばらつきの範囲でした。一方で、付けると `--freestanding` のオブジェクトが C ライブラリの `__stack_chk_guard` を要するようになり、全ネイティブターゲットの生成コードが変わります。測定は Tsuzuri の `docs/benchmarks.md`（M16）にあります。
