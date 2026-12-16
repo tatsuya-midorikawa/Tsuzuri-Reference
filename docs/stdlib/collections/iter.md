@@ -160,7 +160,7 @@ $"drain={drained} rem={Vec.len (ref stack)} csv={csv_parts} u8chars={u8_len} u16
 
 ### `@no_alloc` と `Alloc` によるゼロアロケーション検証
 
-クロージャフィールドを持たない生成子・走査・アダプタ（`range`・`slice`・`lines_bytes`・`split_byte`・`take`・`skip`・`step_by`・`enumerate`・`chain`・`zip` など）は静的に `@no_alloc` を満たします。また関数値を受け取る `unfold`・`map`・`filter`・`filter_map`・`fold` も、捕捉を持たないラムダと全引数の直接呼び出しで記述すれば実行時のヒープアロケーション **0 回**で動作します（`|>` による部分適用は一時クロージャを作る場合があるため、厳密なゼロアロケーション経路では全引数の直接呼び出しを使用します）。
+クロージャフィールドを持たない生成子・走査・アダプタ（`range`・`slice`・`lines_bytes`・`split_byte`・`take`・`skip`・`step_by`・`enumerate`・`chain`・`zip` など）は静的に `@no_alloc` を満たします（`split_byte` は `Bytes.find_from` 経由で 16B SIMD スキャンを使用します）。また関数値を受け取る `unfold`・`map`・`filter`・`filter_map`・`fold` も、捕捉を持たないラムダや非エスケープのインラインコールバックを用いた飽和呼び出し（`|>` パイプライン形式を含む）では実行時のヒープアロケーション **0 回**で動作します。
 
 ```tsuzuri project=iter_zero_alloc file=ZeroAllocTest.tz
 test "Iter の生成・ゼロコピー走査・アダプタ・終端集計はヒープ確保 0 回で動作する" =
