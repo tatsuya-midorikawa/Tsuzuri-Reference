@@ -73,9 +73,9 @@ $"length={Vec.len (ref out)} capacity={Vec.cap (ref out)} tag={tag} size={size} 
 - 長さに整列の要求はなく、奇数の長さからも追記できます。追記の後の長さは、ちょうど `W` だけ増加します。
 - 追記先は `ref mut Vec<ubyte>` です。`let mut` の `Vec` はそのまま渡しても排他借用になります。`Vec.as_slice` などのスライスが生きている間の追記は、`Vec` を拡張しうるので `E1014` です。
 
-## LZ77 周期重複コピー（`copy_within_repeat`・`extend_repeat_within`）
+## LZ77 周期重複コピー（`copy_within_repeat`・`extend_repeat_within`・`repeat_within`）
 
-DEFLATE・LZ4・Zstd・Brotli などの LZ77 系伸長では、「直前 `distance` バイト前の履歴を `count` バイト分、書き込んだ出力自身を後続バイトが参照しながら周期的に繰り返して複写する」操作が頻出します。[`Array.copy_within`](../collections/array.md) はコピー元全体を先に読んだスナップショット（`memmove`）を書き込むため重複時の意味が異なりますが、`Bytes.copy_within_repeat` と `Bytes.extend_repeat_within` は前方逐次コピー（`for i in 0 ..< count do dst[target + i] = dst[target - distance + i]`）と完全に同一の結果を一括生成します。
+DEFLATE・LZ4・Zstd・Brotli などの LZ77 系伸長では、「直前 `distance` バイト前の履歴を `count` バイト分、書き込んだ出力自身を後続バイトが参照しながら周期的に繰り返して複写する」操作が頻出します。[`Array.copy_within`](../collections/array.md) はコピー元全体を先に読んだスナップショット（`memmove`）を書き込むため重複時の意味が異なりますが、`Bytes.copy_within_repeat`・`Bytes.extend_repeat_within`・所有渡し版の `Bytes.repeat_within` は前方逐次コピー（`for i in 0 ..< count do dst[target + i] = dst[target - distance + i]`）と完全に同一の結果を一括生成します。
 
 - **`Bytes.copy_within_repeat target_index distance count bytes`**（`i64 -> i64 -> i64 -> ref mut [ubyte..] -> unit`）:
   - 排他スライス `bytes` に対し、`distance >= 1 && count >= 0 && target_index >= distance && target_index + count <= bytes.length` を単一の符号なし境界比較で検査します。違反時は **1 バイトも書き換えずに** `BoundsCheck`（`index out of bounds`）でトラップします。
@@ -85,7 +85,7 @@ DEFLATE・LZ4・Zstd・Brotli などの LZ77 系伸長では、「直前 `distan
   - 容量が不足する場合のみ `Vec.extend_slice` と同一規則で拡張し、未初期化の余剰容量 `[len ..< len + count]` へ直前 `distance` バイトの周期反復列を直接書き込んで長さを更新します（`count == 0` は容量不変の無操作、`@no_copy`・`@terminates` 適合）。
 - **16 バイト SIMD シャッフル倍増展開と厳格な境界遵守**: `distance >= count` では `@llvm.memcpy`、`distance == 1`（RLE）では `@llvm.memset`、`distance >= 16` では 16 バイト非整列チャンク複写、`2 <= distance < 16` では初期 `distance` バイトのみから構築した 16 バイト周期シャッフル表（AArch64 NEON `tbl.16b`、x86-64 SSSE3/AVX2 `pshufb`、WebAssembly `simd128` `i8x16.swizzle`、および汎用ターゲットでの倍増展開）へローワリングされます。いずれの経路も `[target_index - distance ..< target_index + count]` の外を 1 バイトたりとも読み書きしません（範囲超過の wild copy なし）。
 
-```tsuzuri run=slice%3Dabcabcab%20vec%3Dxyzxyzxyzx
+```tsuzuri run=slice%3Dabcabcab%20vec%3Dxyzxyzxyzx%20owned%3Dxyzxyzxyzx%20le%3D%5B2%2C%201%2C%206%2C%205%2C%204%2C%203%5D
 let mut buf: [ubyte] = "abc_____"B
 Bytes.copy_within_repeat 3 3 5 (ref mut buf)
 Bytes.copy_within_repeat 8 1 0 (ref mut buf)
@@ -93,9 +93,13 @@ Bytes.copy_within_repeat 8 1 0 (ref mut buf)
 let mut stream: Vec<ubyte> = Vec.of_array "xyz"B
 Bytes.extend_repeat_within 3 7 (ref mut stream)
 
+let owned = Vec.of_array "xyz"B |> Bytes.repeat_within 3 7
+let le = Vec.with_cap 6 |> Bytes.append_u16_le 0x0102i16u |> Bytes.append_u32_le 0x03040506i32u
+
 let s1 = Maybe.get (Utf8String.from_slice (ref buf))
 let s2 = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref stream)))
-$"slice={s1} vec={s2}"
+let s3 = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref owned)))
+$"slice={s1} vec={s2} owned={s3} le={Vec.to_array le}"
 ```
 
 ## 検索
@@ -275,7 +279,7 @@ let is_bearer = Bytes.has_pfx_fold "Bearer "B (ref auth)
 $"start=[{s1}] end=[{s2}] both=[{both_str}] eq={eq_ok},{eq_sym} bearer={is_bearer}"
 ```
 
-## 関数一覧（全 52 関数）
+## 関数一覧（全 56 関数）
 
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
@@ -297,8 +301,12 @@ $"start=[{s1}] end=[{s2}] both=[{both_str}] eq={eq_ok},{eq_sym} bearer={is_beare
 | `Bytes.push_u32_be` | `i32u -> ref mut Vec<ubyte> -> unit` | 値の 4 バイトをビッグエンディアンで末尾へ追記する |
 | `Bytes.push_u64_le` | `i64u -> ref mut Vec<ubyte> -> unit` | 値の 8 バイトをリトルエンディアンで末尾へ追記する |
 | `Bytes.push_u64_be` | `i64u -> ref mut Vec<ubyte> -> unit` | 値の 8 バイトをビッグエンディアンで末尾へ追記する |
+| `Bytes.append_u16_le` | `own i16u -> own Vec<ubyte> -> Vec<ubyte>` | `push_u16_le` の所有渡し版。値の 2 バイトをリトルエンディアンで追記した `Vec` を返す |
+| `Bytes.append_u32_le` | `own i32u -> own Vec<ubyte> -> Vec<ubyte>` | `push_u32_le` の所有渡し版。値の 4 バイトをリトルエンディアンで追記した `Vec` を返す |
+| `Bytes.append_u64_le` | `own i64u -> own Vec<ubyte> -> Vec<ubyte>` | `push_u64_le` の所有渡し版。値の 8 バイトをリトルエンディアンで追記した `Vec` を返す |
 | `Bytes.copy_within_repeat` | `i64 -> i64 -> i64 -> ref mut [ubyte..] -> unit` | `target_index - distance` からの履歴を `count` バイト分、前方 LZ77 周期反復で書き込む |
 | `Bytes.extend_repeat_within` | `i64 -> i64 -> ref mut Vec<ubyte> -> unit` | 末尾から `distance` バイト前の履歴を `count` バイト分、周期反復で `Vec` 末尾へ追記する |
+| `Bytes.repeat_within` | `own i64 -> own i64 -> own Vec<ubyte> -> Vec<ubyte>` | `extend_repeat_within` の所有渡し版。末尾から `distance` バイト前の履歴を `count` バイト分、周期反復で追記した `Vec` を返す |
 | `Bytes.find` | `ubyte -> ref [ubyte] -> Maybe<i64>` | バイトが最初に現れる位置 |
 | `Bytes.find_from` | `i64 -> ubyte -> ref [ubyte] -> Maybe<i64>` | 開始位置以降でバイトが最初に現れる位置 |
 | `Bytes.find_byte2` | `ubyte -> ubyte -> ref [ubyte] -> Maybe<i64>` | 2 種類のバイトのどれかが最初に現れる位置 |

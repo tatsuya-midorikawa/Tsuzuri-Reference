@@ -65,6 +65,7 @@ Maybe.get (Utf8String.from_bytes (Vec.to_array out))
 ### バイト・文字列と UTF-16 直接トランスコード
 
 - `ByteWriter.u8`: 1 バイトを末尾へ追加します。
+- `ByteWriter.u16_le` / `ByteWriter.u32_le` / `ByteWriter.u64_le`: 2・4・8 バイトのリトルエンディアン整数を単一の容量検査・非整列ストア（`Bytes.push_u*_le` 経由）で追記します。
 - `ByteWriter.put` / `ByteWriter.utf8`: `Vec.extend_slice` により単一の一括コピーで追記します。`utf8` は `Utf8String.as_bytes` 経由のため再検証や中間コピーを行いません。
 - `ByteWriter.str`: UTF-16 `string` を一時 `utf8string` へ変換せず、直接 UTF-8 バイト列へトランスコードして追記します。妥当なサロゲートペアは 4 バイト UTF-8 として出力し、孤立サロゲートは置換文字 U+FFFD（`EF BF BD`）として出力します。
 
@@ -221,7 +222,7 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
     )
 ```
 
-## API リファレンス（全 35 関数・型）
+## API リファレンス（全 38 関数・型）
 
 ### 型
 
@@ -230,11 +231,14 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
 | `ByteWriter.Error` | `union Error = BufferFull \| InvalidPercentEscape deriving (Eq)` | `BufferFull`: `SliceWriter` の残容量不足、`InvalidPercentEscape`: `url_dec_into` の不正な `%` 列 |
 | `ByteWriter.SliceWriter { r }` | `record SliceWriter { r } { buf: ref mut { r } [ubyte..], pos: i64 }` | 借用した排他バイトスライス上の固定容量カーソル |
 
-### `Vec<ubyte>` モード（18 関数）
+### `Vec<ubyte>` モード（21 関数）
 
 | 関数 | 型シグネチャ | 説明 |
 | --- | --- | --- |
 | `ByteWriter.u8` | `own ubyte -> ref mut Vec<ubyte> -> unit` | 1 バイトを末尾へ追記する |
+| `ByteWriter.u16_le` | `own i16u -> ref mut Vec<ubyte> -> unit` | 2 バイトをリトルエンディアンで末尾へ追記する（`Bytes.push_u16_le` 経由） |
+| `ByteWriter.u32_le` | `own i32u -> ref mut Vec<ubyte> -> unit` | 4 バイトをリトルエンディアンで末尾へ追記する（`Bytes.push_u32_le` 経由） |
+| `ByteWriter.u64_le` | `own i64u -> ref mut Vec<ubyte> -> unit` | 8 バイトをリトルエンディアンで末尾へ追記する（`Bytes.push_u64_le` 経由） |
 | `ByteWriter.put` | `ref [ubyte] -> ref mut Vec<ubyte> -> unit` | バイトスライスを単一の一括コピーで末尾へ追記する |
 | `ByteWriter.utf8` | `ref utf8string -> ref mut Vec<ubyte> -> unit` | `utf8string` の UTF-8 バイト列を再検証・複製なしで追記する |
 | `ByteWriter.str` | `ref string -> ref mut Vec<ubyte> -> unit` | UTF-16 `string` を一時確保なしで直接 UTF-8 変換して追記する（孤立サロゲートは U+FFFD） |
@@ -277,7 +281,7 @@ test "事前確保 Vec と SliceWriter はヒープ確保 0 回で書き出せ�
 
 ## 効果・属性・制約
 
-- **静的効果と属性**: `SliceWriter` 向けの全 17 関数は静的に `@no_alloc`・`@no_copy` を満たします（`while` ループを含むため `@terminates` の対象外であり、`buf_f64_fixed` や整数書出し関数は内部で範囲検査を含むため `@no_trap` は満たしません）。`Vec<ubyte>` 向けの 18 関数は容量不足時に再確保し得るため静的な `@no_alloc` は満たしませんが、`Vec.with_cap` で十分量を確保していれば実行時のヒープ確保は 0 回です。また、いずれの関数も純粋性禁止効果（I/O・共有セル等）を持たないため、`pure def` 内のローカル `let mut` バッファに対して呼び出せます。
+- **静的効果と属性**: `SliceWriter` 向けの全 17 関数は静的に `@no_alloc`・`@no_copy` を満たします（`while` ループを含むため `@terminates` の対象外であり、`buf_f64_fixed` や整数書出し関数は内部で範囲検査を含むため `@no_trap` は満たしません）。`Vec<ubyte>` 向けの 21 関数は容量不足時に再確保し得るため静的な `@no_alloc` は満たしませんが、`Vec.with_cap` で十分量を確保していれば実行時のヒープ確保は 0 回です。また、いずれの関数も純粋性禁止効果（I/O・共有セル等）を持たないため、`pure def` 内のローカル `let mut` バッファに対して呼び出せます。
 - **非公開プリミティブ（`E1022`）**: 内部の数値書出しプリミティブ `ByteWriter.__format_f64`・`ByteWriter.__format_f64_fixed`・`ByteWriter.__write_vec_*` は `std/ByteWriter.tz` 専用であり、ユーザーコードからの直接呼び出しは `E1022` となります。
 - **移植性と権限**: 外部権限（capabilities）は不要で、全 5 ネイティブホストおよび WebAssembly（`-O0`・`-O3`）で決定論的に同一の出力を生成します。
 

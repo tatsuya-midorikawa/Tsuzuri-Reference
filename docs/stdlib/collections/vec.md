@@ -103,9 +103,24 @@ s.length
 
 要素が借用を持つとき（`Vec<ref i64>` など）、`extend_slice`・`add_range`・`insert_range` はスライスの要素が持つ借用を `v` のオーナー（所有者）へ残し、スライス自体の借用は呼び出しで終わります。`at_mut` の参照を通した書き込みも `v` への格納として追跡されるので、局所変数への参照をこれらで外側の `Vec` へ入れて関数やブロックを抜けるコードは `E1013` です。
 
-### 自身の範囲の追記（`extend_from_within`）
+### 自身の範囲の追記（`extend_from_within`・`extend_within`）と一括充填・サイズ変更（`fill`・`resize`・`push_n`）
 
 `Vec.extend_from_within start count (ref mut v)` は、`v` の初期化済みの要素 `[start, start + count)` を `v` の末尾へその場で複製します（`Copy<'a>` が必要です）。`v` のスライスを借りずに済むので、`extend_slice` に自身のスライスを渡す形（`E1014`）の代わりに使えます。引数は `Array.sub`・`String.sub` と同じく開始位置・個数の順で、`v` は最後に借用されるため、前の引数は同じ `v` を読めます。
+
+純粋関数型パイプライン向けに所有 `Vec<'a>` を受け取って返す一括操作も備えています。
+
+- **`Vec.extend_within start count values`**: `extend_from_within` の所有渡し版で、さらに `start + count > len`（`0 <= start < len`）の周期重複コピーにも対応します（1 要素ずつの逐次追記と同一の意味論で、倍増コピーにより高速に展開します）。
+- **`Vec.fill value values`**: 既存の長さと確保済み容量を保ったまま全要素を `value` で上書きします（フラット型は `Array.fill` / `memset` 相当にローワリング）。
+- **`Vec.resize length value values`**: 確保済み容量を可能な限り再利用しつつ長さを `length` に変更します（縮小時は切り詰め、拡張時は `value` のコピーを追記、負の `length` はトラップ）。
+- **`Vec.push_n count value values`**: 容量を 1 回だけ予約してから `value` を `count` 個追記します（負の `count` はトラップ）。
+
+```tsuzuri run=filled%3D%5B7%2C%207%2C%207%5D%20resized%3D%5B7%2C%207%2C%207%2C%209%2C%209%5D%20rep%3D%5B1%2C%202%2C%203%2C%202%2C%203%2C%202%2C%203%5D%20pushed%3D%5B1%2C%205%2C%205%2C%205%5D
+let filled = Vec.of_array [1, 2, 3] |> Vec.fill 7
+let resized = Vec.clone (ref filled) |> Vec.resize 5 9
+let rep = Vec.of_array [1, 2, 3] |> Vec.extend_within 1 4
+let pushed = Vec.of_array [1] |> Vec.push_n 3 5
+$"filled={Vec.to_array filled} resized={Vec.to_array resized} rep={Vec.to_array rep} pushed={Vec.to_array pushed}"
+```
 
 ```tsuzuri run=doubled%3D%5B1%2C%202%2C%203%2C%202%2C%203%5D%20bytes%3D%5B97%2C%2098%2C%2099%2C%2097%2C%2098%2C%2099%2C%2097%2C%2098%5D%20capacity%3D16
 let mut v = Vec.of_array [1, 2, 3]
@@ -260,6 +275,10 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.add_range` | `Copy<'a> => ref ['a] -> own Vec<'a> -> Vec<'a>` | 配列の全要素を一時配列なしで複製して末尾へ追加する |
 | `Vec.extend_slice` | `Copy<'a> => ref ['a] -> ref mut Vec<'a> -> unit` | スライスの全要素を排他借用した `Vec` の末尾へその場で複製する（フラット要素は `memcpy` 1 回） |
 | `Vec.extend_from_within` | `Copy<'a> => own i64 -> own i64 -> ref mut Vec<'a> -> unit` | 同じ `Vec` の `start` から `count` 個を末尾へその場で複製する（範囲外はトラップ、フラット要素は `memcpy` 1 回） |
+| `Vec.extend_within` | `Copy<'a> => own i64 -> own i64 -> own Vec<'a> -> Vec<'a>` | `extend_from_within` の所有渡し版。`start + count > len` の周期重複コピーにも対応（範囲外はトラップ） |
+| `Vec.fill` | `Copy<'a> => own 'a -> own Vec<'a> -> Vec<'a>` | 長さ・容量を維持したまま全要素を `value` で上書きする（`Array.fill` 経由） |
+| `Vec.resize` | `Copy<'a> => own i64 -> own 'a -> own Vec<'a> -> Vec<'a>` | 容量を再利用しつつ長さを `length` へ変更する（拡張分は `value` で充填、負長はトラップ） |
+| `Vec.push_n` | `Copy<'a> => own i64 -> own 'a -> own Vec<'a> -> Vec<'a>` | 単一予約で `value` のコピーを `count` 個末尾へ追記する（負数はトラップ） |
 | `Vec.add_range_seq` | `own Seq<'a> -> own Vec<'a> -> Vec<'a>` | `Seq` の全要素を末尾へ追加する（非 `Copy` 対応） |
 | `Vec.append` | `own Vec<'a> -> own Vec<'a> -> Vec<'a>` | 第1引数の `Vec` の全要素を第2引数の `Vec` の末尾へムーブ連結する |
 | `Vec.insert` | `own i64 -> own 'a -> own Vec<'a> -> Vec<'a>` | 指定位置（`0 ..= length`）に1要素を挿入する |
@@ -353,10 +372,14 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.clear_mut` | $O(n)$ | 0.1.0 | - |
 | `Vec.truncate_mut` | $O(n)$ | 0.1.0 | - |
 | `Vec.shrink` | $O(n)$ | - | - |
+| `Vec.fill` | $O(n)$ | 0.1.0 | `Array.fill` |
+| `Vec.resize` | $O(n + k)$ | 0.1.0 | `Vec.fill` |
 | `Vec.add` | 償却 $O(1)$、最悪 $O(n)$ | - | - |
 | `Vec.add_range` | 償却 $O(m)$、最悪 $O(n + m)$ | - | `Vec.extend_slice` |
 | `Vec.extend_slice` | 償却 $O(m)$、最悪 $O(n + m)$ | 0.1.0 | `Vec.add_range` |
-| `Vec.extend_from_within` | 償却 $O(m)$、最悪 $O(n + m)$ | 0.1.0 | `Vec.extend_slice` |
+| `Vec.extend_from_within` | 償却 $O(m)$、最悪 $O(n + m)$ | 0.1.0 | `Vec.extend_slice`, `Vec.extend_within` |
+| `Vec.extend_within` | 償却 $O(m)$、最悪 $O(n + m)$ | 0.1.0 | `Vec.extend_from_within` |
+| `Vec.push_n` | 償却 $O(k)$、最悪 $O(n + k)$ | 0.1.0 | `Vec.resize` |
 | `Vec.add_range_seq` | 償却 $O(m)$、最悪 $O(n + m)$ | - | - |
 | `Vec.append` | 償却 $O(m)$、最悪 $O(n + m)$ | - | - |
 | `Vec.insert` | $O(n)$ | - | - |
