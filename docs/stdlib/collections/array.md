@@ -329,7 +329,7 @@ $"top={top} folded={folded}"
 
 ### コールバックの借用モード（読み取りビュー・`r` 形・`_owned` 形）
 
-- **既定の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` の6関数は、コールバックに要素の読み取りビューを渡します。コールバック内で `deref` を書かずにフィールドやメソッドへアクセスでき、`string` などの非 `Copy` 要素を持つ配列にもそのまま適用できます（ラムダ引数を `\(s: ref string) -> ...` と注釈すれば明示参照としても受け取れます）。
+- **既定の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` の6関数は、コールバックに要素の読み取りビューを渡します。コールバック内で `deref` を書かずにフィールドやメソッドへアクセスでき、`string` などの非 `Copy` 要素を持つ配列にもそのまま適用できます（ラムダ引数を `\(s: ref string) -> ...` と注釈すれば明示参照としても受け取れます）。また、所有値引数を取る名前付き関数（利用者の `def`・ジェネリック `def`・`Int.max` 等の組み込み関数）をそのまま渡した場合も、コンパイラは捕捉環境のない直接呼び出しアダプタを生成するためクロージャ確保は 0 回となり、`@no_alloc` 関数内でもそのまま使用できます（確保を行う関数や部分適用は従来どおり `E1031` です）。
 - **明示参照の `r` 形**: `mapr`・`mapir`・`iterr`・`iterir`・`foldr`・`foldr_back`・`existsr`・`forallr`・`countr`・`findr`・`try_findr`・`minr`・`maxr`・`containsr`・`to_seqr` は、常に共有参照 `ref 'a` を扱います。なお `findr`・`minr`・`maxr` は配列内部を指す参照を返すため、一時配列にパイプライン合成すると寿命違反 `E1013` になります（配列を変数に束縛してから呼び出します）。
 - **所有値コールバック `_owned` 形**: `map_owned`・`mapi_owned`・`iter_owned`・`iteri_owned`・`fold_owned`・`fold_back_owned`、および `filter`・`choose`・`partition` などの値コールバック関数は要素の複製を行うため `Copy<'a>` を要求します。
 

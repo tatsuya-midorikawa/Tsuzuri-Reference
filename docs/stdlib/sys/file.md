@@ -46,7 +46,7 @@ def main :: unit -> i32 = \() ->
 
 - `File.writes` / `File.write_all` はファイルが存在しなければ新規作成し、存在すれば長さ 0 に切り詰めてから書き込みます。書き込み途中で障害が発生した場合、部分的に書き込まれたファイルが残ります。
 - `File.append` はファイルが存在しなければ作成し、存在すれば末尾へ UTF-8 バイト列を追記します。
-- ネイティブランタイムは、ファイル全体の読み書き（`File.read_all`・`File.reads`・`File.write_all`・`File.writes`・`File.append`）とハンドルへの書き込みを、1 回の `read`・`write`（Windows は `ReadFile`・`WriteFile`）あたり最大 1 GiB（$2^{30}$ バイト）に分けて繰り返します（macOS の `read(2)`・`write(2)` は `INT_MAX` を超えるリクエストを拒否するため）。そのため 1 GiB を超える書き込みは複数回のシステムコールになり、同じファイルへ並行して追記する別の書き込みや、同じハンドルへ別の tzroutine が並行して行う書き込みが間に入ることがあります。また `File.read_all` は通常ファイルを一時バッファへ複製せず、ファイルサイズちょうどの単一バッファへ直接読み込みます（読み込み中にサイズが変化した場合は動的に伸縮します）。
+- ネイティブランタイムは、ファイル全体の読み書き（`File.read_all`・`File.reads`・`File.write_all`・`File.writes`・`File.append`）とハンドルへの書き込みを、1 回の `read`・`write`（Windows は `ReadFile`・`WriteFile`）あたり最大 1 GiB（$2^{30}$ バイト）に分けて繰り返します（macOS の `read(2)`・`write(2)` は `INT_MAX` を超えるリクエストを拒否するため）。そのため 1 GiB を超える書き込みは複数回のシステムコールになり、同じファイルへ並行して追記する別の書き込みや、同じハンドルへ別の tzroutine が並行して行う書き込みが間に入ることがあります。また `File.read_all` は通常ファイルを一時バッファへ複製せず、ファイルサイズちょうどの単一バッファへ直接読み込みます（読み込み中にサイズが変化した場合は動的に伸縮します）。さらに `File.reads` は、読み込んだバイト列がすべて ASCII でコンパクト文字列のヒープ格納長（16 バイト以上）である場合、その読み込みバッファを複写せずに Latin-1 `string` のバッファとしてそのまま引き継ぎ、ピークメモリ使用量を抑えます（`Os.decode` は従来どおり複写します）。
 - `File.rm` は通常ファイルまたはシンボリックリンク自身を削除します（リンク先のターゲットは削除しません）。ディレクトリの削除には [`Dir.rm`](./dir.md) を使用します。
 
 ## エンコーディング・BOM・メタデータ
@@ -281,7 +281,7 @@ record Metadata { kind: EntryKind, size: i64, modified_ns: i64 }
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `File.read_all` | `own string -> IO<Result<[ubyte], Os.Error>>` | ファイル全体をバイト配列として読み取る（通常ファイルは一時バッファを介さず単一バッファへ直接読み込み） |
-| `File.reads` | `own string -> IO<Result<string, Os.Error>>` | ファイル全体を UTF-8 文字列として読み取る（BOM は保持） |
+| `File.reads` | `own string -> IO<Result<string, Os.Error>>` | ファイル全体を UTF-8 文字列として読み取る（BOM は保持。全 ASCII のヒープ長ファイルは読み込みバッファを無複写で引き継ぐ） |
 | `File.write_all` | `own string -> own [ubyte] -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めてバイト配列を書き込む |
 | `File.writes` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイルを作成または切り詰めて UTF-8 文字列を書き込む |
 | `File.append` | `own string -> own string -> IO<Result<unit, Os.Error>>` | ファイル末尾へ UTF-8 文字列を追記（未存在時は新規作成） |

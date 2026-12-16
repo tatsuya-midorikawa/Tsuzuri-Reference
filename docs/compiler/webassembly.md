@@ -5,7 +5,7 @@
 ## 要点
 
 - `--target wasm32`（32-bit アドレス空間、最大メモリ `4GiB - 64KiB`）と `--target wasm64`（memory64、最大メモリ `16GiB`）に対応しています（`wasm32-unknown-unknown` / `wasm64-unknown-unknown` も同義の別名として指定可能）。
-- `--emit bindings-js`（`--target wasm32` 専用）は `.mjs` と `.d.mts` を出力し、数値範囲検査・UTF-16 / UTF-8 変換・`tsuzuri_alloc` / `tsuzuri_free` の自動管理・トラップ後のインスタンス再生成を担います。
+- `--emit bindings-js`（`--target wasm32` 専用）は `.mjs` と `.d.mts` を出力し、数値範囲検査・UTF-16 / UTF-8 変換・`tsuzuri_alloc` / `tsuzuri_free` の自動管理・トラップ後のインスタンス再生成を担います（なお `--wasm-host` 未指定で書き出し `tsuzuri_io.write` のみを行い、`read_line`・ホスト ABI・OS API・`net`・`counting` を持たない `.wasm` モジュールでは `tsuzuri_alloc` / `tsuzuri_free` をエクスポートせず `memory` のみエクスポートします）。
 - `--wasm-feature` フラグにより、`simd128`（128-bit SIMD）、`threads`（Web Worker 並列実行）、`tail-call`（定数スタックの相互末尾再帰）、`jspi`（JavaScript Promise Integration と M:1 `tzroutine` スケジューラ）、`webgpu`（WebGPU カーネル実行）、`net`（Node.js TCP/UDP/DNS ソケット）を必要なときだけ明示的に有効化できます。
 - 標準入出力や `File`・`Dir`・`Env`・`Time`・`Random`・`Process` を WebAssembly で使用する場合は `--wasm-host wasi`（WASI preview1）を指定します（既定のスタンドアロン出力では `E2000` で静的に拒否されます）。
 
@@ -84,7 +84,7 @@ console.log(scaled);
 ## 線形メモリ・スタック・サイズ最適化
 
 - **メモリとスタックの調整**: 既定の最大線形メモリは `16MiB`、メインスタックは `1MiB` です。CLI の `--wasm-max-memory 64MiB`・`--wasm-stack-size 2MiB`、または `Tsuzuri.toml` の `[wasm]` セクション（`max-memory` / `stack-size`）で変更できます（サイズは `KiB` / `MiB` / `GiB` またはバイト数で指定し、メモリ上限はスタックサイズ + `64KiB` 以上かつ `64KiB` ページ境界である必要があります）。
-- **モジュールサイズの縮小**: 整数のみを表示・パースするプログラムでは浮動小数点ランタイムテーブルが自動的に省かれます。さらに小さくするには `-Oz` を指定し、Binaryen 導入済みの環境では `--wasm-opt` を併用します。
+- **モジュールサイズの縮小**: 整数のみを表示・パースするプログラムでは浮動小数点ランタイムテーブルが自動的に省かれます。また `--wasm-host` 未指定の書き出し専用モジュール（`tsuzuri_io.write` のみ到達し、ホスト ABI・`read_line`・OS API・`net`・`--allocator counting` を持たないもの）では `tsuzuri_alloc` / `tsuzuri_free` のエクスポートを外すことで未使用アロケータがリンク時に除去されます。さらに小さくするには `-Oz` を指定し、Binaryen 導入済みの環境では `--wasm-opt` を併用します。
 - **高速デバッグビルドと PGO**: 開発中の `-O0` ビルドを高速化する `--backend fast`、および `<name>.wasm.profile.mjs` の `writeProfile(instance)` を用いたプロファイル誘導最適化（`--profile-generate` / `--profile-use`）にも対応しています（[コンパイラオプションと環境変数](./options.md) 参照）。
 
 ## `--wasm-feature` による拡張機能
