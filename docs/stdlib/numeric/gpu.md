@@ -10,7 +10,7 @@
 ## 要点
 
 - バックエンド指定子 `Gpu.Backend` には `CpuReference`・`WebGpu`・`Vulkan`・`Cuda`・`Metal`・`Auto` があります。`CpuReference` と `Auto` は常に `Result.Ok` を返し、`Cuda` と `Metal` は現在常に `Result.Error Gpu.Unavailable` を返します。
-- 単項の `init`・`map` に加え、2 入力要素単位演算 `Gpu.map2`（等長または長さ 1 のスカラーブロードキャスト）、256 レーン完全二分木による多段縮約 `Gpu.reduce`、および 16×16 共有メモリタイル 2 次元行列積 `Gpu.matmul` と、それぞれの緩和精度版 `*_relaxed` を提供します。
+- 単項の `init`・`map` に加え、2 入力要素単位演算 `Gpu.map2`（等長または長さ 1 のスカラーブロードキャスト）、256 レーン完全二分木による多段縮約 `Gpu.reduce`、および 64×64 レジスタブロック共有メモリタイル（16×16 ワークグループ・1 スレッドあたり 4×4 出力）による 2 次元行列積 `Gpu.matmul` と、それぞれの緩和精度版 `*_relaxed` を提供します。
 - 厳密 API（`Gpu.init`・`Gpu.map`・`Gpu.map2`・`Gpu.reduce`・`Gpu.matmul`）は、言語の整数折り返しや IEEE 754 丸め・符号付きゼロ・非正規化数をビット単位で再現できるカーネルのみを GPU 上で実行します（WebGPU は `i32` / `i32u`、Vulkan はそれに加えて `shaderInt64` 対応時の `i64` / `i64u`、および `VK_KHR_shader_float_controls` 申告と実行時適合プローブの双方を通過したデバイスでの `f32`）。
 - 浮動小数点の積和融合・再結合・非正規化数フラッシュ・2.5 ULP 除算を許容して GPU 実行したい場合は、名前で明示的に分離された緩和 API（`Gpu.init_relaxed`・`Gpu.map_relaxed`・`Gpu.map2_relaxed`・`Gpu.reduce_relaxed`・`Gpu.matmul_relaxed`、および `--emit wgsl-relaxed` / `--emit spirv-relaxed`）を選択します。
 - macOS では、`Gpu.surface`・`Gpu.present`・`Gpu.resize` が Vulkan か WebGPU のデバイスでピクセルバッファを CAMetalLayer に提示します（[ウィンドウに表示する](#ウィンドウに表示するmacos)）。GPU のライブラリは、`.app` の `Contents/Frameworks` に同梱したものも探します（[`.app` に同梱する](#app-に同梱するmacos)）。
@@ -82,8 +82,8 @@ record Surface        // 不透明・非 Copy レコード（macOS の CAMetalLa
 | `Gpu.map2_relaxed` | `(Copy<'a>, Copy<'b>) => ref Gpu.Device -> ('a -> 'b -> 'c) -> ref Gpu.Buffer<'a> -> ref Gpu.Buffer<'b> -> Gpu.Buffer<'c>` | 非互換なバッファ長・デバイスエラーでトラップ | 緩和浮動小数点規則を許可した 2 入力結合 |
 | `Gpu.reduce` | `Copy<'a> => ref Gpu.Device -> 'a -> ('a -> 'a -> 'a) -> ref Gpu.Buffer<'a> -> 'a` | 上限超過・非対応カーネルでトラップ | 256 レーン完全二分木の多段縮約を行い `combine identity reduced` を返す（空バッファは `identity`） |
 | `Gpu.reduce_relaxed` | `Copy<'a> => ref Gpu.Device -> 'a -> ('a -> 'a -> 'a) -> ref Gpu.Buffer<'a> -> 'a` | デバイスエラーでトラップ | 緩和浮動小数点規則を許可した 256 レーン二分木縮約 |
-| `Gpu.matmul` | `Numeric<'a> => ref Gpu.Device -> i64 -> i64 -> i64 -> ref Gpu.Buffer<'a> -> ref Gpu.Buffer<'a> -> Gpu.Buffer<'a>` | 寸法不一致・上限超過・非対応レーンでトラップ | 行優先 2 次元行列積 `[m, k] × [k, n] -> [m, n]`（16×16 タイル、`p = 0 ..< k` 昇順加算、`k == 0` はゼロ行列） |
-| `Gpu.matmul_relaxed` | `Numeric<'a> => ref Gpu.Device -> i64 -> i64 -> i64 -> ref Gpu.Buffer<'a> -> ref Gpu.Buffer<'a> -> Gpu.Buffer<'a>` | 寸法不一致・デバイスエラーでトラップ | 緩和浮動小数点規則を許可した 16×16 共有メモリタイル行列積 |
+| `Gpu.matmul` | `Numeric<'a> => ref Gpu.Device -> i64 -> i64 -> i64 -> ref Gpu.Buffer<'a> -> ref Gpu.Buffer<'a> -> Gpu.Buffer<'a>` | 寸法不一致・上限超過・非対応レーンでトラップ | 行優先 2 次元行列積 `[m, k] × [k, n] -> [m, n]`（64×64 レジスタブロックタイル、`NoContraction` と `p = 0 ..< k` 昇順加算、`k == 0` はゼロ行列、WebGPU 既定ワークグループ上限での最大寸法は `4,194,240`） |
+| `Gpu.matmul_relaxed` | `Numeric<'a> => ref Gpu.Device -> i64 -> i64 -> i64 -> ref Gpu.Buffer<'a> -> ref Gpu.Buffer<'a> -> Gpu.Buffer<'a>` | 寸法不一致・デバイスエラーでトラップ | 緩和浮動小数点規則を許可した 64×64 レジスタブロック共有メモリタイル行列積 |
 | `Gpu.from_array` | `Copy<'a> => ref Gpu.Device -> ref ['a] -> Gpu.Buffer<'a>` | なし | ホスト配列を複製して `Buffer<'a>` を作成 |
 | `Gpu.to_array` | `Gpu.Buffer<'a> -> ['a]` | なし | バッファを消費してホスト配列 `['a]` を取り出す |
 | `Gpu.surface` | `ref Gpu.Device -> i64 -> i64 -> ref ObjC.Object -> Result<Gpu.Surface, Gpu.Error>` | `CpuReference`・`Auto`・未対応・上限超過は `Error Unavailable`。CAMetalLayer でない layer、1 未満の大きさでトラップ | CAMetalLayer に `width`×`height` 画素の surface を作る（macOS） |

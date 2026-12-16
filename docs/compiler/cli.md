@@ -521,7 +521,7 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 | サブディレクトリ | 対象コマンド | 内容と上限 |
 | --- | --- | --- |
 | ルート直下（whole-build） | `build` / `run` / `script` / `repl` | ソース・コンパイラ・オプション・ツール版・関連環境変数・PGO プロファイルの SHA-256 をキーとする最終成果物キャッシュ（上限 2 GiB、未使用 30 日、1 エントリ最大 256 MiB、書き込みのあと最大 10 分に 1 回確かめる） |
-| `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用） |
+| `runtime/` | `build` / `run` / `script` | 数値・数学ランタイムおよび C ランタイム（tzroutine・OS・WASI・WASM スレッド等）のコンパイル済みオブジェクト（上限 2 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる。配布アーカイブの `share/runtime/` に一致する事前ビルド済みオブジェクトがあればそれを優先使用し、事前ビルド対象外の構成の単独実行ファイル／WASM モジュールでは到達した `numeric` 族の閉集合単位でコンパイル・キャッシュする） |
 | `bundle/` | 同梱ツールチェーン使用時 | 配布アーカイブ全体のフィンガープリント（`manifest.json` や `bin/`・`lib/`・`zig/` のメタデータ）に紐づくツールチェーン識別ハッシュのキャッシュ |
 | `units/` | `-O0` で `TSUZURI_CODEGEN_UNITS=auto\|split` 指定時、`--lto thin`、未指定の `-O2`/`-O3` 自動 ThinLTO（システムの Clang）、および macOS の `build -g --debug-map`・`test --index N -g -o PATH --debug-map`・`run -g -O0` | モジュール単位に分割した LLVM IR のオブジェクトキャッシュと `-flto=thin` の bitcode unit キャッシュ（変更されたモジュールのみ Clang を再実行。上限 2 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる）。`--debug-map` の実行ファイルとテストのランナー（と macOS の `run -g -O0` の実行ファイル）は、ここのオブジェクトを debug map で参照しデバッグ情報の格納先として使用 |
 | `thinlto/` | `--lto thin` および自動 ThinLTO | リンカーの ThinLTO キャッシュ（lld は上限 1 GiB）と、同梱ツールチェーンの Distributed ThinLTO における `dt-*.o`（上限 1 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる）。PGO ビルドは `pgo-use-<SHA-256>`・`pgo-gen-<hash>` サブディレクトリへ分離 |

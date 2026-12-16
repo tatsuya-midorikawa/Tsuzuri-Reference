@@ -170,7 +170,7 @@ def main :: unit -> i32 = \() ->
 
 - **所有権と借用**: `IO.print` などの出力関数は引数を `own 'a` として受け取るため、`string` のような非 `Copy` 値を渡すと所有権がアクション内部へムーブします。元の変数を後続でも使いたい場合は `$"hello {name}"` のように文字列補間で借用するか、参照を渡せる箇所で共有借用を利用します。また、排他借用（`ref mut`）や `Drop` 実装型の値を `IO` クロージャに捕捉させることはできません（`E1005`）。
 - **`tzroutine` との統合**: `IO` アクションはメインスレッドだけでなく、`tzroutine { ... }` 本体や `Parallel.*` のコールバック内でも `let!` / `do!` で実行できます。tzroutine が OS 入出力で待機している間も、スケジューラは他の tzroutine の実行を継続します（[tzroutine](../../concurrency/tzroutine.md)）。
-- **WebAssembly 対応**: 既定の `wasm32` ターゲットでは、プログラムから実際に到達した標準入出力操作のみを `tsuzuri_io.read_line` / `tsuzuri_io.write` としてホストからインポートします（`IO` 未使用のプログラムではインポートは増えません）。`--wasm-host wasi` を指定した場合は WASI preview1 の `fd_read` / `fd_write` にコンパイルされます（[WebAssembly](../../compiler/webassembly.md)）。
+- **WebAssembly 対応**: 既定の `wasm32` / `wasm64` ターゲットでは、プログラムから実際に到達した標準入出力操作のみを `tsuzuri_io.read_line` / `tsuzuri_io.write` としてホストからインポートします（`IO` 未使用のプログラムではインポートは増えません）。`--wasm-host` を指定しないモジュールで書き出し（`tsuzuri_io.write`）のみを使用し、`tsuzuri_io.read_line`・ホスト ABI・OS API・`--wasm-feature net`・`--allocator counting` のいずれも持たない場合は、`memory` のみをエクスポートし `tsuzuri_alloc` / `tsuzuri_free` のエクスポートを外して未使用ヒープをリンク除去します。`--wasm-host wasi` を指定した場合は WASI preview1 の `fd_read` / `fd_write` にコンパイルされます（[WebAssembly](../../compiler/webassembly.md)）。
 
 ## 引数の順序
 
