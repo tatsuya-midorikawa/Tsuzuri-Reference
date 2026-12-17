@@ -47,7 +47,7 @@
 - [演算子と式](./expressions/operators.md) — 算術・比較・論理・ビット・パイプライン `|>`・関数合成 `>>` / `<<` と参照オペランド
 - [関数定義とカリー化](./expressions/functions.md) — `def` シグネチャ、カリー化と部分適用、純粋関数 `pure def`、再帰 `rec` / `and` と末尾呼び出し
 - [ラムダ式とクロージャ](./expressions/lambdas.md) — `\x y -> ...` の構文、外側スコープの環境捕捉規則、クロージャの表現と最適化
-- [契約と属性](./expressions/contracts-and-attributes.md) — 事前/事後条件 `@requires`・`@ensures`、効果表明 `@no_alloc` 等、`@checked`・`@cpu`・`@trusted`
+- [契約と属性](./expressions/contracts-and-attributes.md) — 事前/事後条件 `@requires`・`@ensures`、効果表明 `@no_alloc` 等、`@checked`・`@cpu`・`@cfg`・`@trusted`
 - [条件分岐（if 式）](./expressions/conditionals.md) — `if ... then ... else ...`、`elif`、`unit` を返す `else` 省略形、型の統一、分岐予測ヒント `Bool.likely` / `Bool.unlikely`
 - [反復処理（for・while）](./expressions/loops.md) — コレクション・範囲走査 `for ... in`（`..<` / `..=`）、`for ... to/downto`、`while`、`break` / `continue`
 - [パターンマッチングと match 式](./expressions/pattern-matching.md) — 構造分解、OR / AND パターン、型テスト `:?`、`when` ガード、網羅性と到達不能検査
@@ -80,8 +80,8 @@
 ## 第6部: モジュール・パッケージ・ドキュメント
 
 - [名前空間とモジュール](./modules/namespaces-and-modules.md) — 1 ファイル 1 モジュール原則、拡張子（`.tz` / `.tt` / `.tc`）の役割、`namespace` 階層解決
-- [インポートとアクセス制御](./modules/imports-and-visibility.md) — `using` による名前空間の展開、`private` 可視性と `export` ホスト公開境界
-- [パッケージ管理](./modules/packages.md) — `Tsuzuri.toml` マニフェスト、`path` / `git` / `registry` 依存と `Tsuzuri.lock`、権限 `[capabilities]`
+- [インポートとアクセス制御](./modules/imports-and-visibility.md) — `using` による名前空間の展開、直接依存だけを名指しできるパッケージの境界、`private` 可視性と `export` ホスト公開境界
+- [パッケージ管理](./modules/packages.md) — `Tsuzuri.toml` マニフェスト、`path` / `git` / `registry` / `.tzlib` の URL 依存と `Tsuzuri.lock`、単一ファイルのパッケージ `.tzlib`、版の統合と共存、ターゲット別のソース `[sources]`、権限 `[capabilities]`
 - [ドキュメントコメント](./modules/doc-comments.md) — `///` 記法、構造化タグ（`@deprecated`・`@complexity`・`@since`・`@see`）、`tsuzuri test --doc` による実行可能なコード例検証
 
 ## 第7部: 並行処理と遅延評価
@@ -215,10 +215,10 @@
 
 ### CLI・ビルド設定・ターゲット環境
 
-- [CLI とサブコマンド](./compiler/cli.md) — 配布物の導入、全 26 サブコマンドの使い方、入力解決、ビルドキャッシュ、終了コード
+- [CLI とサブコマンド](./compiler/cli.md) — 配布物の導入、全 27 サブコマンドの使い方、入力解決、ビルドキャッシュ、終了コード
 - [コンパイラオプションと環境変数](./compiler/options.md) — 全フラグ・全環境変数、最適化、PGO、`--backend fast`、`TSUZURI_RANGE_FLAGS`
-- [コンパイラディレクティブと条件分岐の代替](./compiler/directives.md) — プリプロセッサ非採用の設計理由と、属性・`Tsuzuri.toml`（全 8 セクション）・CLI による代替手法
-- [対応プラットフォームとクロスコンパイル](./compiler/platforms.md) — サポート対象 5 環境、全 9 ネイティブトリプル、同梱ツールチェーン / `TSUZURI_SYSROOT` によるクロスビルド手順
+- [コンパイラディレクティブと条件分岐の代替](./compiler/directives.md) — プリプロセッサ非採用の設計理由と、属性（`@cfg` を含む）・`Tsuzuri.toml`（全 9 セクション）・CLI による代替手法
+- [対応プラットフォームとクロスコンパイル](./compiler/platforms.md) — サポート対象 5 環境、全 9 ネイティブトリプル、同梱ツールチェーン / `TSUZURI_SYSROOT` によるクロスビルド手順、`check --target` による開発機と違うターゲットの検査
 - [macOS アプリケーションバンドル（`--emit app`）](./compiler/macos-app-bundle.md) — `Name.app` の生成、`[macos]` マニフェスト設定、`Info.plist`、ad-hoc・Developer ID のコード署名と Hardened Runtime、`tsuzuri notarize` による公証、`.dSYM`、アトミック置換
 
 ### 診断・デバッグ・互換性ポリシー

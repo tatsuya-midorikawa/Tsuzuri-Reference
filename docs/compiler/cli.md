@@ -43,8 +43,8 @@ flowchart TD
 
 | コマンド | 主な用途 |
 | --- | --- |
-| `tsuzuri [build]` | ネイティブ実行ファイル、オブジェクト、共有ライブラリ、WebAssembly、GPU シェーダー、各言語バインディングを生成（`build` は省略可） |
-| `tsuzuri check` | コード生成を行わず構文・型・所有権・公開 ABI・モジュール規則を高速に検査 |
+| `tsuzuri [build]` | ネイティブ実行ファイル、オブジェクト、共有ライブラリ、WebAssembly、GPU シェーダー、各言語バインディング、単一ファイルのパッケージ `.tzlib` を生成（`build` は省略可） |
+| `tsuzuri check` | コード生成を行わず構文・型・所有権・公開 ABI・モジュール規則を高速に検査（`--target` で別のターゲットのソースも検査） |
 | `tsuzuri run` | `Main.tz` をビルドして即座に実行（トラップ位置報告が既定で有効） |
 | `tsuzuri test` | `test` 宣言または `///` 内のドキュメント例（`--doc`）を別プロセスで検証 |
 | `tsuzuri bench` | `bench` 宣言を別プロセス・`-O3` で反復較正し実行時間や確保数を計測 |
@@ -52,10 +52,10 @@ flowchart TD
 | `tsuzuri fix` | 診断の自動修正案を検証付きで適用 |
 | `tsuzuri doc` | `///` ドキュメントコメントから公開 API の Markdown リファレンスを生成 |
 | `tsuzuri new` | 空ディレクトリに新規プロジェクトと AI エージェント向け案内を生成 |
-| `tsuzuri fetch` | `Tsuzuri.toml` の `git` 依存と `registry` 依存を取得し `Tsuzuri.lock` を更新 |
-| `tsuzuri publish` | パッケージを検証し、レジストリインデックスに追加する JSON エントリを出力 |
+| `tsuzuri fetch` | `Tsuzuri.toml` の `git` 依存・`registry` 依存・`.tzlib` の URL 依存を取得し `Tsuzuri.lock` を更新 |
+| `tsuzuri publish` | パッケージを検証し、レジストリインデックスに追加する JSON エントリ（git の commit または `.tzlib` の URL）を出力 |
 | `tsuzuri api-diff` | 2 つのバージョンの公開 API を比較し破壊的変更・非破壊的変更を報告 |
-| `tsuzuri audit` | パッケージごとの権限（capabilities）使用状況と `extern` の `@trusted` 状態を監査 |
+| `tsuzuri audit` | パッケージごとの権限（capabilities）使用状況と `extern` の `@trusted` 状態を監査（ほかのターゲットのソースの `extern` も報告） |
 | `tsuzuri notarize` | Developer ID で署名した `--emit app` のバンドルを Apple の公証サービスへ送り、ticket をステープル（macOS） |
 | `tsuzuri prove` | `@requires`・`@ensures` 契約を SMT ソルバー（`z3` / `cvc5`）で形式検証 |
 | `tsuzuri repl` | 宣言・束縛・式を 1 入力ずつ検査・実行する対話型評価環境 |
@@ -176,23 +176,24 @@ test "adds numbers" = assert (1 + 2 == 3)
 
 ### `tsuzuri fetch`
 
-`Tsuzuri.toml` の `[dependencies]` に記述されたコミット固定の `git` 依存（`{ git = "https://...", rev = "<40桁のコミットハッシュ>" }`）および `[registry]` インデックスを用いた `registry` 依存（`{ version = "1.2.3" }`）を `git`（2.32 以降）で取得し、最小バージョン選択（MVS）の結果と各パッケージ内容の SHA-256 チェックサムを `Tsuzuri.lock` に記録します。
+`Tsuzuri.toml` の `[dependencies]` に記述されたコミット固定の `git` 依存（`{ git = "https://...", rev = "<40桁のコミットハッシュ>" }`）および `[registry]` インデックスを用いた `registry` 依存（`{ version = "1.2.3" }`）を `git`（2.32 以降）で取得し、最小バージョン選択（MVS）の結果と各パッケージ内容の SHA-256 チェックサムを `Tsuzuri.lock` に記録します。`.tzlib` の URL 依存（`{ tzlib = "https://.../name.tzlib", sha256 = "<64 桁の内容のハッシュ>" }`）と、`.tzlib` として公開された registry の版は 1 つのファイルとして取得します。`file:///` の URL はそのファイルを読み、`https://` の URL は curl（環境変数 `TSUZURI_CURL`。未設定なら Windows では System32 の `curl.exe`、ほかのホストでは `PATH` の `curl`）でダウンロードします。
 
 ```sh
 tsuzuri fetch demo
 ```
 
-取得されたソースはビルドキャッシュ配下の `packages/git/<sha256>/` に格納されます。ネットワークや `git` コマンドにアクセスするのは `fetch` と `publish` のみであり、`check`・`build`・`run`・`test` などの他コマンドはすべて `Tsuzuri.lock` とローカルストアの検証だけで完結します。依存関係の記述方法とロックファイルの詳細は [パッケージ管理](../modules/packages.md) を参照してください。
+取得されたソースはビルドキャッシュ配下の `packages/git/<sha256>/` に、`.tzlib` は検証して内容のハッシュが一致したときだけ `packages/tzlib/<sha256>/` に格納されます。`.tzlib` の項目があるか、1 つのパッケージ名に複数の版があるときは、`Tsuzuri.lock` を `format: 3` で書きます。ネットワーク、`git`、curl にアクセスするのは `fetch` と `publish` のみであり（`.tzlib` をダウンロードするのは `fetch` だけ）、`check`・`build`・`run`・`test` などの他コマンドはすべて `Tsuzuri.lock` とローカルストアの検証だけで完結します。依存関係の記述方法とロックファイルの詳細は [パッケージ管理](../modules/packages.md#tsuzuri-fetch-と-tsuzurilock-によるオフライン再現性) を参照してください。
 
 ### `tsuzuri publish`
 
-パッケージをレジストリへ公開するための事前検証を行い、`index/<name>.json` に追記すべき JSON エントリを標準出力へ書き出します（インデックスリポジトリ自体の書き換えや `git push` は行いません）。
+パッケージをレジストリへ公開するための事前検証を行い、`index/<name>.json` に追記すべき JSON エントリを標準出力へ書き出します（インデックスリポジトリ自体の書き換えや `git push` は行いません）。公開の形は、git の commit を指す項目と、`.tzlib` の URL を指す項目の 2 つです。
 
 ```sh
 tsuzuri publish geometry-core --git https://example.org/geometry-core.git --rev 0123456789abcdef0123456789abcdef01234567
+tsuzuri publish geometry-core --tzlib-url https://example.org/releases/geometry-core-1.2.0.tzlib --tzlib dist/geometry-core-1.2.0.tzlib
 ```
 
-`check` と同等の型検査、公開可能なマニフェスト条件（`MAJOR.MINOR.PATCH` 形式の版番号、レジストリ版指定のみの依存、`[native]` セクションなし）の確認、および指定コミットの内容とローカルディレクトリの一致検証を実行します。前バージョンとの API 互換性は自動検査しないため、公開前に `tsuzuri api-diff` で確認してください。
+`check` と同等の型検査、公開可能なマニフェスト条件（`MAJOR.MINOR.PATCH` 形式の版番号、レジストリ版指定のみの依存、`[native]` セクションなし）の確認、および指定コミットの内容とローカルディレクトリの一致検証を実行します。`--tzlib-url URL` の形は、入力にパッケージのディレクトリかその `.tzlib` を取り、`git`・`rev` の代わりに `tzlib`（URL）と `.tzlib` の内容のハッシュを持つ項目を出力します。`--tzlib FILE` を付けると、そのファイルの内容のハッシュが入力のディレクトリと一致することを確かめます（不一致は `E2007`）。`publish` は URL のファイルを取得しません。`--git`・`--rev` と `--tzlib-url` の併用は `E2000` です（[`.tzlib` として公開する](../modules/packages.md#tzlib-として公開する--tzlib-url)）。前バージョンとの API 互換性は自動検査しないため、公開前に `tsuzuri api-diff` で確認してください。
 
 ## 検査・ビルド・実行
 
@@ -203,7 +204,11 @@ LLVM IR の生成やリンクを行わず、構文解析、名前解決、型検
 ```sh
 tsuzuri check demo
 tsuzuri check demo --json --deny-warnings
+tsuzuri check demo --target x86_64-pc-windows-msvc
 ```
+
+- **`--target native|wasm32|wasm64|TRIPLE`**: 指定したターゲットのソースを型検査します。`Tsuzuri.toml` の `[sources]` と宣言の `@cfg` が、そのターゲットのディレクトリと宣言を選びます（省略時はコンパイラを動かしているマシン）。macOS の上から Windows や Linux のコードを、リンカーも SDK もなしに検査できます。`check` が行うのは型検査までで、そのターゲットにない API の `E2002` のようなコード生成の段階の診断は、そのターゲットの `build` が出します（[`check` と `audit` の `--target`](../modules/packages.md#check-と-audit-の---target)）。
+- **`.tzlib` の入力**: `tsuzuri check pkg.tzlib` は、単一ファイルのパッケージをルートのパッケージとして検査します。`.tzlib` を展開せず、知識グラフも書きません（[入力としての `.tzlib`](../modules/packages.md#入力としての-tzlib)）。
 
 `--report parallel` を指定すると、型検査通過後に標準出力へデータ並列化の静的解析レポートを出力します（`--json` 併用時はスキーマ `tz-report-parallel/1` の JSON Lines）。レポートには次の 2 種類の項目が含まれます。
 
@@ -223,6 +228,8 @@ tsuzuri build demo --target wasm32 -o demo/hello.wasm
 既定のターゲットは `native`、既定の出力種別（`--emit`）はネイティブで `exe`、WebAssembly（`wasm32` / `wasm64`）で `wasm` です。ネイティブ実行ファイル（`--emit exe`）では、`main` またはトップレベル式、`export def`、および `Drop` 実装から到達可能な関数のみがコード生成・リンクされます。そのため、未使用の公開関数だけが参照する未定義の `extern` シンボルや C ランタイムが実行ファイルのリンクを妨げることはありません。一方、`--emit object`・`llvm`・`header`・`shared`・`wasm` ではすべての公開関数が出力されます。
 
 macOS では `--emit app` を指定することで、実行ファイル本体・`Info.plist`・バンドルリソース・埋め込みフレームワークを一括構築し、コード署名（既定は ad-hoc、`[macos]` の署名キーで Developer ID・Hardened Runtime・タイムスタンプ）まで完了したアプリケーションバンドル `Name.app` を直接出力できます（`tsuzuri build demo --emit app -o out/Demo.app`。ルート `Tsuzuri.toml` に `[macos] bundle_id` が必須。詳細は [macOS アプリケーションバンドル](./macos-app-bundle.md) を参照）。
+
+`--emit tzlib` は、`Tsuzuri.toml` を持つパッケージ（`Main.tz` は不要）を検査したうえで、マニフェストと `.tz`・`.tt`・`.tc` のソースだけを 1 つのファイル `.tzlib` に書き出します（`tsuzuri build geometry-core --emit tzlib -o vendor/geometry-core-0.2.0.tzlib`）。`-o` を省くとパッケージのディレクトリの `<name>.tzlib` に書き、`-o` は `.tzlib` で終わる必要があります。改行は LF にそろえて格納するので、どのホストでも同じバイト列になります。`.tzlib` はどのターゲットのビルドも読むソースなので、`--target`・最適化レベル・`--cpu`・`--backend`・`-g` などのコード生成のオプションは `E2000` です。書き出したファイルは、ほかのパッケージの `[dependencies]` に `path = "vendor/geometry-core-0.2.0.tzlib"` と書いて使います（[単一ファイルのパッケージ（`.tzlib`）](../modules/packages.md#単一ファイルのパッケージtzlib)）。
 
 開発中の `-O0` ビルド時間を短縮したい場合は `--backend fast`（`--features fast-backend` 付きでビルドされたコンパイラで利用可能）、実行時の分岐プロファイルに基づいて最適化したい場合は `--profile-generate DIR` と `--profile-use PATH`、バイナリサイズを抑えたい場合は `-Os` / `-Oz` や `--strip`・`--wasm-opt` を使用します（詳細は [コンパイラオプションと環境変数](./options.md) を参照）。
 
@@ -293,6 +300,8 @@ tsuzuri fmt --check demo
 
 単一の言語仕様に基づいて字句・構文解析と整形を一貫して行います。推奨されるネスト深さ・行幅・記法・命名規約については [コーディングスタイル](../syntax/lexical-structure.md#コーディングスタイル) を参照してください。
 
+ディレクトリを渡した場合の対象は、その直下の `.tz`・`.tt`・`.tc` です。`Tsuzuri.toml` に `[sources]` があるディレクトリを渡した場合だけは、そのパッケージのすべてのターゲットのソース（`excludes` のディレクトリと、`[dependencies]` に path で書いた依存パッケージのディレクトリを除く）が対象になります。`@cfg(...)` を付けた宣言は、条件が成り立つかどうかにかかわらず整形されます。
+
 ### `tsuzuri fix`
 
 `tsuzuri fix` は、診断に付与された自動修正案を検証付きで適用します。
@@ -311,9 +320,10 @@ tsuzuri fix app/ --applicability likely --json
 
 ```sh
 tsuzuri doc demo -o target/doc
+tsuzuri doc vendor/geometry-core-0.2.0.tzlib -o target/geometry-doc
 ```
 
-コード例中の `# ` で始まる行はドキュメント表示から隠され、`run=` 付きコードブロックにはデコード済みの期待出力が `Output:` として添えられます。
+コード例中の `# ` で始まる行はドキュメント表示から隠され、`run=` 付きコードブロックにはデコード済みの期待出力が `Output:` として添えられます。入力には単一ファイルのパッケージ `.tzlib` も渡せます。出力先のディレクトリが入力または依存の `.tzlib` を含むときは `E2003` です。
 
 ## 監査と公開 API 差分検査
 
@@ -324,9 +334,12 @@ tsuzuri doc demo -o target/doc
 ```sh
 tsuzuri audit app/
 tsuzuri audit app/ --json --deny-warnings
+tsuzuri audit app/ --target x86_64-pc-windows-msvc
 ```
 
 標準出力には決定的な監査レポート（`--json` 指定時はスキーマ `tz-audit/1` の JSON Lines）を出力し、標準エラーには権限違反 `E1036` と未検証外部関数 `W1010` を出力します。権限違反がある場合、型エラーがある場合、または `--deny-warnings` 指定時に `W1010` がある場合は終了コード `1` となります。なお、権限検査はコンパイル時の静的解析であり、実行時の OS サンドボックスではありません（`ffi` を許可されたパッケージは任意の C 関数を呼び出せます）。
+
+`--target native|wasm32|wasm64|TRIPLE`（省略時はコンパイラを動かしているマシン）は、型検査するソースを `check` と同じに選びます。`[sources]` がほかのターゲットに割り当てたディレクトリのソースと、`@cfg` がターゲットから除いた宣言の `extern` は、構文から読み取って使われるものとして報告されます。それらの宣言は権限 `ffi` の使用の地点になり、`@trusted` がなければ使用がなくても `W1010` です。報告の行には、テキストでは `other target`、JSON では `"inactive":true` が付きます。ほかのターゲットのソースの構文エラーは終了コード `1` です（[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。入力には単一ファイルのパッケージ `.tzlib` も渡せます。
 
 ### `tsuzuri notarize`
 
@@ -341,11 +354,12 @@ tsuzuri notarize out/Probe.app --keychain-profile tsuzuri-release
 
 ### `tsuzuri api-diff`
 
-パッケージやプロジェクトの旧版と新版の 2 つの入力を比較し、公開 API の変更を `breaking`（破壊的変更）と `non-breaking`（互換変更）に分類して 1 行ずつ報告します。破壊的変更が 1 件でもあれば終了コード `1` になります。
+パッケージやプロジェクトの旧版と新版の 2 つの入力を比較し、公開 API の変更を `breaking`（破壊的変更）と `non-breaking`（互換変更）に分類して 1 行ずつ報告します。破壊的変更が 1 件でもあれば終了コード `1` になります。入力はディレクトリ、そのルートの中のファイル、単一ファイルのパッケージ `.tzlib` のどれでもよく、混ぜて渡せます。
 
 ```sh
 tsuzuri api-diff ../geometry-1.2.0 .
 tsuzuri api-diff ../geometry-1.2.0 . --effective --json
+tsuzuri api-diff vendor/geometry-1.2.0.tzlib vendor/geometry-1.3.0.tzlib
 ```
 
 - **構文比較モード（既定）**: 型検査やロック済み依存の読み込みを行わず、公開宣言の構文上のシグネチャ（型変数名やリージョン名、匿名共用体の要素順を正規化した形）を比較します。
@@ -388,7 +402,7 @@ def main :: Array<string> -> i32 = \args ->
 
 ### `tsuzuri watch`
 
-`check`・`build`・`test` のいずれかを初回実行したのち、そのコマンドが読み込んだソースファイル（`.tz`・`.tt`・`.tc`）、`Tsuzuri.toml`、`Tsuzuri.lock`、および `path` 依存パッケージの変更を監視して自動的に再実行します。
+`check`・`build`・`test` のいずれかを初回実行したのち、そのコマンドが読み込んだソースファイル（`.tz`・`.tt`・`.tc`）、`Tsuzuri.toml`、`Tsuzuri.lock`、および `path` 依存パッケージの変更を監視して自動的に再実行します（`path` 依存の `.tzlib` ファイルの差し替えは監視しません）。
 
 ```sh
 tsuzuri watch check demo
@@ -492,7 +506,9 @@ macOS では `tsuzuri bindgen --objc --framework NAME... --api LIST -o DIR [-F D
 
 ## 入力の解決規則
 
-コンパイラに渡す入力パスは常に 1 つです。ディレクトリを渡した場合はそのディレクトリ自体がプロジェクトルートとなり、ファイルを渡した場合はその親ディレクトリがプロジェクトルートになります。コンパイラはルート配下のすべての `.tz`・`.tt`・`.tc` ファイルを相対パスの辞書順で再帰的に読み込みます（シンボリックリンクのソースは `E1011` で拒否されます）。
+コンパイラに渡す入力パスは常に 1 つです。ディレクトリを渡した場合はそのディレクトリ自体がプロジェクトルートとなり、ファイルを渡した場合はその親ディレクトリがプロジェクトルートになります。コンパイラはルート配下のすべての `.tz`・`.tt`・`.tc` ファイルを相対パスの辞書順で再帰的に読み込みます（シンボリックリンクのソースは `E1011` で拒否されます）。`Tsuzuri.toml` に `[sources]` があるパッケージでは、ターゲットに合うディレクトリのソースだけがプログラムに入ります（[ターゲット別のソース（`[sources]`）](../modules/packages.md#ターゲット別のソースsources)）。
+
+`check`・`doc`・`audit`・`api-diff` と `publish --tzlib-url` は、単一ファイルのパッケージ `.tzlib` も入力に取り、それをルートのパッケージとして読みます。`build`・`run`・`test`・`bench` に `.tzlib` を渡すと `E2000`（`input_extension_invalid`）です。
 
 | 拡張子 | 役割 |
 | --- | --- |
@@ -527,8 +543,8 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 | `thinlto/` | `--lto thin` および自動 ThinLTO | リンカーの ThinLTO キャッシュ（lld は上限 1 GiB）と、同梱ツールチェーンの Distributed ThinLTO における `dt-*.o`（上限 1 GiB、未使用 30 日、書き込みのあと最大 10 分に 1 回確かめる）。PGO ビルドは `pgo-use-<SHA-256>`・`pgo-gen-<hash>` サブディレクトリへ分離 |
 | `tools/` | `build` / `run` / `script` / `repl` / `test` | ツールとコンパイラの識別子およびターゲット属性のメモ（上限 256 項目・16 MiB） |
 | `inputs/` | `build` / `run` / `script` / `repl` | 入力ビルドキーから成果物と警告を引くメモ（上限 512 項目・32 MiB） |
-| `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・コンパイラ識別子をキーとする構文解析結果キャッシュと、`check`・`build`・`run`・`test` が使う依存パッケージの要約および知識グラフの依存パッケージの行（上限 1 GiB、未使用 30 日） |
-| `packages/` | `fetch` が書き込み、全コマンドが参照 | 取得済み `git` / `registry` 依存パッケージのストア（容量・期限による自動削除の対象外） |
+| `frontend/` | `check` / `build` / `run` / `script` / `test` / `bench` / `doc` | ソースバイト列・コンパイラ識別子をキーとする構文解析結果キャッシュと、`check`・`build`・`run`・`test` が使う依存パッケージの要約および知識グラフの依存パッケージの行（上限 1 GiB、未使用 30 日）。`[sources]` にターゲットのキーを持つパッケージがあるプロジェクトと、ソースに `cfg` の語があるプロジェクトでは、要約・プロジェクトのマニフェスト・知識グラフの行をターゲットごとに分けて保持する（構文解析結果は共有） |
+| `packages/` | `fetch` と、`path` 依存の `.tzlib` を読むコマンドが書き込み、全コマンドが参照 | 取得済み `git` / `registry` 依存パッケージのストア（`packages/git/<sha256>/`）と、検証した `.tzlib` の展開先（`packages/tzlib/<sha256>/`）。容量・期限による自動削除の対象外 |
 | `kg-std/` | `find` / `kg`（標準ライブラリ照会時） | 標準ライブラリの知識グラフキャッシュ（最新 3 世代を保持） |
 
 容量・期限による自動削除（GC）はキャッシュへの書き込み後、最大 10 分に 1 回の間隔で実行されるソフトリミットです。1 回の実行で削除するエントリ数には上限（whole-build・`runtime/` は最大 256 件、`units/` は最大 1,024 件）を設けており、数千件を超える大規模キャッシュでは先頭 2 桁のハッシュ区画を窓単位で巡回しながら複数回に分けて上限以下へ収束させます。手動でディスク領域を即時回収したい場合は、`tsuzuri` のプロセスが実行されていないタイミングでルート直下の 64 桁 16 進ディレクトリや `runtime/`・`units/`・`thinlto/` を削除できます（キャッシュマーカー `.tsuzuri-cache` および依存パッケージストア `packages/` は削除しないでください）。
@@ -540,6 +556,7 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 - `build` のそのほかの出力（`--emit object`・`llvm`・`header`・`shared`・`bitcode`・`app`、バインディング、GPU カーネル）、`--trap-mode return`、`test --doc`、`test --coverage`、`bench`、`doc`、`audit`
 - `--contracts prove`・`--contracts test`、`--warn` の各種、`--report parallel`、権限検査が有効なプロジェクト（ルートマニフェストの `[capabilities]` セクション、またはいずれかの依存項目の `capabilities = [...]` があるプロジェクト）
 - `--no-cache` を渡した実行と、`TSUZURI_CACHE_DIR=""` でキャッシュを無効にした実行（要約を読み書きしません）
+- 名前空間を共有する依存パッケージ（同じパッケージの互換の範囲が違う 2 つの版など）を持つプロジェクト（[互換の範囲が違う版の共存](../modules/packages.md#互換の範囲が違う版の共存)）
 
 省略が働く実行でも、次のいずれかに該当するときは従来どおりプログラム全体を解析します。
 
@@ -552,7 +569,7 @@ Tsuzuri は再ビルドと静的検査を高速化するため、`TSUZURI_CACHE_
 
 `watch check` と `serve` は、プロセスが保持している解析（省略した解析を含みます）で答えられる編集（関数本体だけの編集）にはそれを使い、答えられない編集のときにこの省略を使います。言語サーバー（`tsuzuri lsp`）は、全体の解析が成功したときに作った要約をプロセス内に保持し（`frontend/` には記録しません）、依存パッケージのファイルをエディターで開いていないときは同じ省略を使います。補完・参照検索・名前の変更・診断などの応答は全体を解析したときと同じです。依存パッケージのファイルを開いているときは全体を解析します。
 
-`--no-cache` フラグ（`build`・`run`・`script`・`repl` で指定可能）を渡すとキャッシュの読み書きと事前ビルド済みランタイムオブジェクトの利用をすべて停止します。`check` や `test` などで構文解析キャッシュも含めて無効化したい場合は、環境変数 `TSUZURI_CACHE_DIR=""`（空文字列）を指定します。キャッシュの有無によって診断の順序・警告・生成コードの意味が変わることはありません。
+`--no-cache` フラグ（`build`・`run`・`script`・`repl` で指定可能）を渡すとキャッシュの読み書きと事前ビルド済みランタイムオブジェクトの利用をすべて停止します。`check` や `test` などで構文解析キャッシュも含めて無効化したい場合は、環境変数 `TSUZURI_CACHE_DIR=""`（空文字列）を指定します。どちらの場合も、`path` 依存の `.tzlib` は `packages/tzlib/` に展開せずメモリ上で読み込みます。キャッシュの有無によって診断の順序・警告・生成コードの意味が変わることはありません。
 
 ## 終了コード
 

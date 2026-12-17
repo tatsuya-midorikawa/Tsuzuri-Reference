@@ -1,13 +1,14 @@
 # 契約と属性
 
-Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**契約（`@requires`・`@ensures`）**と、定数化・オーバーフロー検査・インライン展開／コールド経路制御・CPU 命令セット振り分け・静的効果検証・ビットパック／列指向コンテナ生成・FFI メモリ配置などをコンパイラに指示する **21 種類の組み込み属性**を提供します。契約と効果表明は、実行時検査・プロパティベーステスト・SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
+Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**契約（`@requires`・`@ensures`）**と、定数化・オーバーフロー検査・インライン展開／コールド経路制御・CPU 命令セット振り分け・ターゲットごとの宣言の選択・静的効果検証・ビットパック／列指向コンテナ生成・FFI メモリ配置などをコンパイラに指示する **22 種類の組み込み属性**を提供します。契約と効果表明は、実行時検査・プロパティベーステスト・SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
 
 ## 要点
 
 - 関数の入口条件を `@requires 条件`、出口条件を `@ensures \r -> 条件`（入口時点のスナップショットは `@old (式)`）として関数本体の先頭に記述できます。`@ensures` は早期リターン（`return`）を含むすべての返却経路で検査されます。
 - 契約は `--contracts` オプションの 4 モード（`off`・`check`・`test`・`prove`）で切り替えられ、`tsuzuri prove` による SMT 証明や `tsuzuri test --contracts test` による反例縮小付き自動テストにそのまま利用できます。
 - 契約は最適化の安全前提（未定義動作の仮定）としては一切使われず、`off` モードの生成コードは契約を書かない場合とバイト単位で一致します。
-- 宣言や式に付与できる属性は `@checked`、`@literal`、`@inline`、`@cold`、`@cpu`、`@no_alloc`、`@no_copy`、`@no_trap`、`@terminates`、`@trusted`、`@count`、`@c_layout`、`@packed`、`@bits`、`@soa`、`@link`、`@weak`、`@returns_retained`、`@returns_not_retained`、`@json`、`@alias` の 21 個に厳密に限定されており、未知の属性やユーザー定義属性は `E0002` になります。
+- 宣言や式に付与できる属性は `@checked`、`@literal`、`@inline`、`@cold`、`@cpu`、`@cfg`、`@no_alloc`、`@no_copy`、`@no_trap`、`@terminates`、`@trusted`、`@count`、`@c_layout`、`@packed`、`@bits`、`@soa`、`@link`、`@weak`、`@returns_retained`、`@returns_not_retained`、`@json`、`@alias` の 22 個に厳密に限定されており、未知の属性やユーザー定義属性は `E0002` になります。
+- `@cfg(os = "windows")` のようなターゲットの条件をトップレベルの宣言に付けると、その宣言は条件が成り立つターゲットのプログラムにだけ入ります。すべての分岐は常に構文解析され、未知の条件は条件が成り立たない宣言でも `E0002` になります。
 - 非推奨 API の告知には属性ではなくドキュメントコメントの `/// @deprecated` タグ（`W1005`）を用います。また型変数制約行 `@'a : Eq` は属性とは別の構文です。
 
 ---
@@ -52,9 +53,9 @@ clamp 0 8 20
 
 ## 属性リファレンス一覧
 
-Tsuzuri で使用可能な全 21 属性と、同じく `@` で始まる関連記法の一覧です。
+Tsuzuri で使用可能な全 22 属性と、同じく `@` で始まる関連記法の一覧です。
 
-### 組み込み属性（全 21 種）
+### 組み込み属性（全 22 種）
 
 | 属性 | 配置位置 | 役割と効果 | 主な関連診断 |
 | --- | --- | --- | --- |
@@ -63,6 +64,7 @@ Tsuzuri で使用可能な全 21 属性と、同じく `@` で始まる関連記
 | `@inline` / `@inline(always)` / `@inline(never)` | トップレベル `def` の前（`private` / `export` / `const` / `pure` より前） | LLVM のインライン展開ヒント（`inlinehint` / `alwaysinline` / `noinline`）を指定 | `E0002` |
 | `@cold` | トップレベル `def` の前（`private` / `export` / `const` / `pure` より前） | 実行頻度の低いコールド経路（`cold`）として分岐予測・コード配置でホット経路から分離 | `E0002` |
 | `@cpu [...]` | トップレベル `def` の前（`private` / `export` より前） | x86_64 / AArch64 の拡張命令セット別に関数の複数版を生成し実行時に自動選択 | `E0002`, `E1005` |
+| `@cfg(条件)` | トップレベルの宣言（`using`・`const`・`def`・`type`・`record`・`union`・`class`・`instance`・ビルダーの演算・`extern`・`test`・`bench`）の前 | 条件（`os`・`arch`・`family`・`all`・`any`・`not`）が成り立つターゲットのプログラムにだけ宣言を入れる（[@cfg](#cfgターゲットごとの宣言の選択)） | `E0002`, `E1001`, `E1017` |
 | `@no_alloc` | トップレベル `def` の前 | ヒープ確保を行わないことを静的に検証（生成コードは不変） | `E1031`, `E1032`, `W1008` |
 | `@no_copy` | トップレベル `def` の前 | 要素数に比例する暗黙のディープコピーを行わないことを静的に検証 | `E1031`, `E1032`, `W1008` |
 | `@no_trap` | トップレベル `def` の前 | ゼロ除算や未証明の添字アクセスなどの論理トラップがないことを静的に検証 | `E1031`, `E1032`, `W1008` |
@@ -174,6 +176,81 @@ def score :: i64 -> i64 = \x ->
 
 score 20 + score (-5)
 ```
+
+---
+
+## @cfg（ターゲットごとの宣言の選択）
+
+トップレベルの宣言の前に `@cfg(<条件>)` を置くと、その宣言は条件が成り立つターゲットのプログラムにだけ入ります。OS ごとのディレクトリを作るほどではない数行の違い（既定値、`extern` の宣言、テスト）を、1 つのファイルに並べて書けます。ディレクトリとファイルの単位の切り替えは `Tsuzuri.toml` の [`[sources]`](../modules/packages.md#ターゲット別のソースsources) が担い、`@cfg` はファイルの中の宣言だけを切り替えます。C/C++ のようなテキストのプリプロセッサではなく、すべての分岐が常に構文解析されます。
+
+```tsuzuri
+@cfg(os = "macos")
+@link(framework = "AppKit")
+@trusted
+extern "NSBeep" def beep :: unit -> unit
+
+@cfg(not(os = "macos"))
+def beep :: unit -> unit = \() -> ()
+```
+
+macOS をターゲットにすると `extern` の `beep` が残って AppKit がリンクされ、ほかのターゲットでは何もしない `beep` が残ります。次の例は、どのネイティブターゲットでも同じ結果を出力します。
+
+```tsuzuri run=native:1
+@cfg(family = "wasm")
+def runtime_kind :: unit -> string = \() -> "wasm"
+
+@cfg(not(family = "wasm"))
+def runtime_kind :: unit -> string = \() -> "native"
+
+@cfg(os = "windows")
+def separator :: unit -> string = \() -> "\\"
+
+@cfg(not(os = "windows"))
+def separator :: unit -> string = \() -> "/"
+
+$"{runtime_kind ()}:{String.len (separator ())}"
+```
+
+### 条件の書き方
+
+条件は次の 6 つの形で書きます。値は文字列リテラルで書き、補間文字列とバイト列は書けません。
+
+| 条件 | 成り立つとき |
+| --- | --- |
+| `os = "macos"`・`"windows"`・`"linux"` | ターゲットの OS がその値のとき。WebAssembly には OS がないので、`os = ...` はどれも成り立たない |
+| `arch = "aarch64"`・`"x86_64"`・`"wasm32"`・`"wasm64"` | ターゲットのアーキテクチャがその値のとき |
+| `family = "unix"`・`"windows"`・`"wasm"` | `unix` は macOS と Linux、`windows` は Windows、`wasm` は `wasm32` と `wasm64` のとき |
+| `all(<条件>, ...)` | すべての条件が成り立つとき。空の `all()` は成り立つ |
+| `any(<条件>, ...)` | どれかの条件が成り立つとき。空の `any()` は成り立たない |
+| `not(<条件>)` | 条件が成り立たないとき。`not` の中の条件はちょうど 1 つ |
+
+- `all`・`any`・`not` の中の最後の条件の後には `,` を書けます。
+- 1 つの宣言に `@cfg` を 2 つ以上付けると、すべての条件が成り立つときだけ宣言が入ります（`all` と同じです）。
+- ターゲットは `--target` で決まります。`--target` のない実行と `--target native` はコンパイラを動かしているマシンをターゲットにし、`doc`・`api-diff`・言語サーバーも同じです。開発機と違う OS の宣言は `tsuzuri check --target <TRIPLE>` で検査できます（[対応プラットフォームとクロスコンパイル](../compiler/platforms.md#開発機と違うターゲットの検査)）。
+- 条件の入れ子の深さ（`os = "..."` が 1、`all`・`any`・`not` はその中の条件の深さに 1 を足した値）の上限は 16、1 つの `all`・`any` の条件の数の上限は 64 です。超えると `E1017`（`cfg_predicate_limit`）です。
+- 未知のキー（`target_os = "windows"` など）と書き方の誤り（`not()`、`os = macos` など）は `E0002`（`cfg_attribute_syntax`）、未知の値（`os = "win32"`・`os = "darwin"` など）は `E0002`（`unknown_cfg_target_value`）です。条件が成り立たない宣言でも構文解析のときに報告されるので、書き間違いで宣言が気づかれないまま消えることはありません。
+- `cfg`・`os`・`arch`・`family`・`all`・`any`・`not` は予約語ではなく、`@cfg(...)` の外では普通の識別子として使えます（`let cfg = 1`）。
+
+### 付けられる宣言と位置
+
+`@cfg` を付けられるのは、`using`、`const`、`const def`、`def`（`pure def`・`export def`・`@cpu` の関数・`@literal def` を含む）、`type`、`record`、`union`、`class`、`instance`、`.tc` のビルダーの演算、すべての `extern` の宣言（`extern def`・`extern view def`・`extern "..." address def`・`extern type`・`extern class`・`extern category`・`extern protocol`・`extern interface`）、`test`、`bench` です。
+
+- `@cfg` は、ほかの属性（`@trusted`・`@link`・`@c_layout`・`@cpu`・`@no_alloc` など）と好きな順序で並べられます。ドキュメントコメントは、ほかの属性と同じく、`@cfg` を含む属性より前に書きます。`using` の前に書ける属性は `@cfg` だけです。
+- `@cfg` を付けた `def` は、本体を `=` に続けて書きます（`def f :: T = \x -> ...`）。本体を `fn f x = ...` や `let f = ...` で別に書くシグネチャには付けられません。
+- `def rec` の組では、最初の宣言の `@cfg` が組全体に効きます。`and` の宣言には `@cfg` を書かず、本体を `and g :: T = \x -> ...` と書きます。
+- 次の位置の `@cfg` は `E0002`（`misplaced_cfg_attribute`）です: `namespace` の宣言、後に宣言がないファイルの末尾、式と文（`let` を含む）、`record` のフィールド、`union` のケース、`class`・`instance`・`extern class`・`extern interface` のメンバー、ビルダーの別名（`@alias`）、`fn`・`let`・`and` で別に書いた実装、本体のない `def` のシグネチャ。
+
+### ターゲットごとの処理
+
+すべての宣言は、どのターゲットの実行でも構文解析されます。条件が成り立たない宣言は、名前解決と型検査の前に、その宣言に付いた属性（`@link`・`@weak`・`@trusted`・`@count`・`@last_error`・`@returns_retained`・`@c_layout`・`@cpu`・`@inline`・`@cold`・効果の属性）と一緒にプログラムから除かれます。
+
+- `check`・`build`・`run`・`test`・`bench`・`doc`・`api-diff`・`kg`・言語サーバーは、ターゲットに残った宣言だけを見ます。除いた宣言の名前は参照できず、型検査もコード生成もされません。除いた `extern` の `@link` のライブラリやフレームワークはリンクされません。
+- 同じ名前の宣言を、条件を変えて並べられます（OS ごとの `def`・`record`・`type`・`extern`・`using`）。名前の重複はターゲットに残った宣言の間でだけ調べ、2 つが同じターゲットに残ると `E1001`（`duplicate_name`）です。
+- ターゲットに残った宣言は、`@cfg` のない宣言と同じに検査されます（純粋性、所有権、効果の属性、`@trusted` と権限）。
+- `tsuzuri fmt` は、条件にかかわらずすべての宣言を整形します（`os = "macos"`、`all(a, b)` の形）。
+- `tsuzuri audit` は、ターゲットで除いた `extern` の宣言も、`[sources]` のほかのターゲットのディレクトリの宣言と同じに報告します。宣言は権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は `W1010`、報告の `extern` の行には `other target`（JSON は `"inactive":true`）が付きます（[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。
+- `tsuzuri build --emit tzlib` は、`@cfg` を含むソースを書いたとおりに収録します。
+- ソースのどれかの本文に `cfg` の語があるプロジェクトでは、`[sources]` のターゲットのキーを持つプロジェクトと同じく、解析のキャッシュがターゲットごとに分かれます（構文解析のキャッシュは共有します）。
 
 ---
 

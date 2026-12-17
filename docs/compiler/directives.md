@@ -12,9 +12,9 @@ Tsuzuri 2026.12.14+stable.1 には、C/C++ の `#if`・`#ifdef`・`#define`・`#
 
 ## 要点
 
-- ソースコードのトークン列をコンパイル前に書き換えるマクロや条件付きコンパイル指令は存在しません。エディタ・LSP・フォーマッター・コンパイラは常に同一の構文木を扱います。
-- コンパイル時定数・オーバーフロー検査・CPU 命令セット別の多重実装・C 構造体レイアウトなどは、`@` で始まる**属性（アトリビュート）**や宣言キーワードとして構文の一部で記述します。
-- パッケージ構成・依存関係・リンク設定・権限ポリシー・ターゲット既定値は `Tsuzuri.toml` の全 8 セクション（`[package]`・`[dependencies]`・`[wasm]`・`[native]`・`[registry]`・`[capabilities]`・`[windows]`・`[macos]`）で宣言的に管理します。
+- ソースコードのトークン列をコンパイル前に書き換えるマクロや、テキストを切り落とす条件付きコンパイル指令は存在しません。ターゲットごとの切り替えは、ディレクトリ単位の `Tsuzuri.toml` の `[sources]` と、宣言単位の `@cfg(...)` 属性で書きます。どちらも条件の成り立たない分岐まで構文解析するので、エディタ・LSP・フォーマッター・コンパイラは常に同一の構文木を扱います。
+- コンパイル時定数・オーバーフロー検査・CPU 命令セット別の多重実装・ターゲットごとの宣言の選択・C 構造体レイアウトなどは、`@` で始まる**属性（アトリビュート）**や宣言キーワードとして構文の一部で記述します。
+- パッケージ構成・依存関係・ソースのディレクトリ・リンク設定・権限ポリシー・ターゲット既定値は `Tsuzuri.toml` の全 9 セクション（`[package]`・`[dependencies]`・`[sources]`・`[wasm]`・`[native]`・`[registry]`・`[capabilities]`・`[windows]`・`[macos]`）で宣言的に管理します。
 - 特定の警告コードだけをソース行単位で握り潰す `#nowarn` はありません。未使用束縛は `_` 接頭辞で明示し、CI 等で警告をエラー扱いにする場合は `--deny-warnings` を使用します。
 
 ## プリプロセッサを排した理由
@@ -26,6 +26,7 @@ Tsuzuri ではプラットフォーム差や実行環境の違いをソーステ
 1. **ターゲット選択の外部化**: 出力先アーキテクチャや OS はコマンドラインの `--target` で指定し、そのターゲットで利用できないホスト API（既定の `wasm32` におけるファイル I/O など）に到達した場合はコンパイルエラー `E2000` として明確に検出します。
 2. **実行時 CPU ディスパッチの宣言化**: 単一バイナリ内で AVX2 や SVE などの高速経路を使い分けたい場合は、ポータブルな実装を保ったまま `@cpu` 属性を関数に付与します。
 3. **リンクと外部境界の分離**: OS 固有のネイティブ連携が必要な場合は、パッケージやモジュール境界および `extern` 宣言で明示します。
+4. **ターゲット別のソースと宣言の構文解析**: OS ごとの実装のディレクトリは `Tsuzuri.toml` の [`[sources]`](../modules/packages.md#ターゲット別のソースsources)、ファイルの中の数行の違いは [`@cfg(...)`](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) で選びます。条件が成り立たない分岐も常に構文解析されるので、構文エラーと未知の条件はどのホストでも報告されます。`tsuzuri fmt` と `tsuzuri audit` はすべての分岐を対象にし、構文解析のキャッシュはターゲットで分かれません。開発機と違うターゲットの分岐は `tsuzuri check --target <TRIPLE>` で型検査できます。
 
 ## ディレクティブを代替するソース上の宣言と属性
 
@@ -77,6 +78,22 @@ sum_slice (ref data)
 
 Linux x64 ターゲットでは `sse4.2`・`avx2`・`avx512`、Linux Arm64 ターゲットでは `sve`・`sve2` の特化バイナリコードがポータブル版と併せて生成され、プロセス起動時の CPU 機能判定によって対応する最新命令セットの実装が自動選択されます。その他のターゲットや WebAssembly ではポータブル版のみが生成されますが、計算結果・丸め・NaN・トラップの意味はどの経路でも完全に一致します。テスト時に特定のバリアントを強制したい場合は実行時環境変数 `TSUZURI_CPU_FORCE` を使用します。
 
+### ターゲットごとの宣言の選択（`@cfg`）
+
+C/C++ で `#ifdef _WIN32` のように OS ごとに書き分ける宣言は、トップレベルの宣言の直前に `@cfg(<条件>)` を付けて並べます。条件は `os`（`"macos"`・`"windows"`・`"linux"`）、`arch`（`"aarch64"`・`"x86_64"`・`"wasm32"`・`"wasm64"`）、`family`（`"unix"`・`"windows"`・`"wasm"`）と、それらを組み合わせる `all(...)`・`any(...)`・`not(...)` で書きます。
+
+```tsuzuri run=ok
+@cfg(os = "windows")
+def config_dir :: unit -> string = \() -> "AppData"
+
+@cfg(not(os = "windows"))
+def config_dir :: unit -> string = \() -> ".config"
+
+if String.len (config_dir ()) > 0 then "ok" else "empty"
+```
+
+`#ifdef` と違い、条件が成り立たない宣言も構文解析され、未知のキーや値（`os = "win32"` など）は `E0002` になります。条件が成り立たない宣言は、名前解決と型検査の前に、付いている `@link` などの属性と一緒に除かれます。ディレクトリやファイルの単位の切り替えは `Tsuzuri.toml` の `[sources]` で行い、`@cfg` はファイルの中のトップレベルの宣言だけに付けます（式・`namespace`・フィールドには付けられません）。規則の詳細は [契約と属性](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) を参照してください。
+
 ### その他の主な属性
 
 | 属性 | 付与対象 | 役割 |
@@ -91,7 +108,7 @@ Linux x64 ターゲットでは `sse4.2`・`avx2`・`avx512`、Linux Arm64 タ�
 
 ## `Tsuzuri.toml` によるプロジェクト設定
 
-ビルド設定のプロジェクト既定値や依存関係は、ルートの `Tsuzuri.toml` に記述します。パーサーは先頭の必須セクション `[package]` に続き、任意の `[dependencies]`・`[wasm]`・`[native]`・`[registry]`・`[capabilities]`・`[windows]`・`[macos]` をそれぞれ高々 1 回受け付けます。未知のセクション・キーや重複セクションは `E0002` になります（`#` は TOML の行コメントです）。
+ビルド設定のプロジェクト既定値や依存関係は、ルートの `Tsuzuri.toml` に記述します。パーサーは先頭の必須セクション `[package]` に続き、任意の `[dependencies]`・`[sources]`・`[wasm]`・`[native]`・`[registry]`・`[capabilities]`・`[windows]`・`[macos]` をそれぞれ高々 1 回受け付けます。未知のセクション・キーや重複セクションは `E0002` になります（`#` は TOML の行コメントです）。
 
 ```toml
 [package]
@@ -103,6 +120,13 @@ namespace = "Acme::Shop"
 pricing = { path = "../pricing" }
 geo = { git = "https://example.org/geo.git", rev = "0123456789abcdef0123456789abcdef01234567", capabilities = ["stdio"] }
 decimal-kit = { version = "1.2.0" }
+units = { path = "vendor/units-1.0.0.tzlib" }
+
+[sources]
+excludes = ["docs"]
+macos = ["MacOS"]
+windows = ["Windows"]
+linux = ["Linux"]
 
 [registry]
 index = "https://example.org/tsuzuri-index.git"
@@ -130,7 +154,8 @@ bundle_id = "dev.example.shop"
 | セクション | 指定可能なキー | 役割 |
 | --- | --- | --- |
 | `[package]` | `name`（必須）、`version`（必須）、`namespace` | パッケージ名、バージョン、既定名前空間 |
-| `[dependencies]` | `<パッケージ名> = { ... }` | ローカル相対パス依存（`path`、任意の `native = true`）、コミット固定 Git 依存（`git` + `rev`）、レジストリ依存（`version`）。各依存に許可権限 `capabilities = [...]` を併記可能（最大 1,024 個） |
+| `[dependencies]` | `<パッケージ名> = { ... }` | ローカル相対パス依存（`path` にパッケージのディレクトリまたは `.tzlib` ファイル、任意の `native = true`）、コミット固定 Git 依存（`git` + `rev`）、レジストリ依存（`version`）、URL と内容のハッシュで固定した `.tzlib` 依存（`tzlib` + `sha256`）。取得元の前に実パッケージ名 `package`、後ろに名前空間の別名 `namespace` と許可権限 `capabilities = [...]` を併記可能（最大 1,024 個） |
+| `[sources]` | `common`、`excludes`、`macos`、`windows`、`linux`、`unix`、`wasm` | ターゲットごとに読むソースのディレクトリと、パッケージに含めないディレクトリ（[ターゲット別のソース（`[sources]`）](../modules/packages.md#ターゲット別のソースsources) 参照） |
 | `[registry]` | `index`（必須）、`rev`（任意） | レジストリ依存を解決する Git インデックスリポジトリの URL（[パッケージ管理](../modules/packages.md) 参照） |
 | `[wasm]` | `max-memory`、`stack-size` | WebAssembly のメモリ上限とスタックサイズの既定値（CLI フラグ指定時は CLI 側が優先） |
 | `[native]` | `link`、`libraries`、`search` | ネイティブ実行ファイル・共有ライブラリにリンクする相対オブジェクトパス、ライブラリ名、探索パス |
@@ -150,7 +175,7 @@ Tsuzuri には特定の警告コードを行単位・ファイル単位で無効
 
 | 目的 | C / C++ | C# / F# | Tsuzuri 2026.12.14+stable.1 |
 | --- | --- | --- | --- |
-| ターゲット別のビルド切り替え | `#if` / `#ifdef` | `#if` シンボル分岐 | CLI の `--target` 指定とターゲット非対応 API の静的エラー検出 |
+| ターゲット別のビルド切り替え | `#if` / `#ifdef` | `#if` シンボル分岐 | CLI の `--target` 指定、ディレクトリ単位の `Tsuzuri.toml` の `[sources]`、宣言単位の `@cfg(...)` 属性、ターゲット非対応 API の静的エラー検出 |
 | コンパイル時定数 | `#define` / `constexpr` | `const` / `[<Literal>]` | `const` 宣言、`const def`、`@literal` |
 | 整数オーバーフローの例外化 | コンパイラ拡張組み込み関数 | `checked { ... }` / `Checked.(+)` | 文単位の `@checked` 属性と `Int.checked_*` |
 | CPU 命令セット別の高速実装 | `#ifdef __AVX2__` と intrinsics | `System.Runtime.Intrinsics` の実行時分岐 | `@cpu [...]` 属性による自動マルチバージョニング |
