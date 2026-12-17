@@ -259,8 +259,8 @@ geometry-core = { path = "vendor/geometry-core-0.2.0.tzlib", capabilities = [] }
 - `.tzlib` のマニフェストに書ける依存は、registry の版の要求、ほかの `.tzlib` を指す path 依存、`.tzlib` の URL 依存です。`.tzlib` を指す path は、その `.tzlib` のあるディレクトリからの相対パスです（`vendor/a.tzlib` の `b = { path = "b.tzlib" }` は `vendor/b.tzlib`）。ディレクトリを指す path 依存と git 依存は `E1011`（`dependency_kind_not_allowed`）、`[native]` は `E2000`（`native_link_setting_not_allowed`）で、診断はその `.tzlib` を指す依存の項目に出ます。`.tzlib` で終わらない path は、指す先があるかどうかを調べずに `E1011` になります。版の要求は、利用側のプロジェクトの `tsuzuri fetch` と `Tsuzuri.lock` で解決されます。
 - 検証を通ったファイルは、ビルドキャッシュの保存先の `packages/tzlib/<content_sha256 の 16 進>/` に展開されます。マニフェストとソースの内容は検証した `.tzlib` から読まれ、展開先はそのソースのパスになります。エディターの定義ジャンプと `-g` のデバッグ情報は、この実ファイルを指します。すでにある展開先は、内容のハッシュが一致すれば再利用され、一致しなければ `.tzlib` の内容で置き換えられます。
 - キャッシュの保存先がないとき（`TSUZURI_CACHE_DIR=""`）、保存先に書けないとき、`build`・`run`（`watch build` を含む）に `--no-cache` を付けたときは展開されず、メモリ上で読み込まれます。ビルドは成功し、生成される IR も同じです。このときソースのパスは `vendor/geometry-core-0.2.0.tzlib/Shapes/Area.tz` のように `.tzlib` のパスの下の名前になり、実ファイルはありません。
-- 内容が同じ `.tzlib` は、置き場所やファイル名が違っても 1 つのパッケージです。展開されるかどうかで、プロジェクトが読み込めるかどうかは変わりません。
-- `.tzlib` を依存にしたプロジェクトの出力は、その `.tzlib` を置き換えられません（`E2003`）。内容が同じ `.tzlib` を複数の場所で名指ししたときは、そのどのファイルも置き換えられません。`tsuzuri doc` の出力先のディレクトリが、入力または依存の `.tzlib` を含むときも `E2003`（`doc_output_contains_sources`）です。
+- 内容が同じ `.tzlib` は、置き場所やファイル名が違っても 1 つのパッケージです。展開されるかどうかで、プロジェクトが読み込めるかどうかは変わりません。ただし、その `.tzlib` の path 依存が、ファイルごとのディレクトリから違うパッケージ（同じファイルでも、内容が同じファイルでもないもの）を指すときは、1 つのパッケージにできないので `E1011`（`conflicting_dependency_source`）です。メッセージは 2 つのファイルと、その依存のキーを示します。path 依存はどちらのファイルについても依存の走査と同じ規則で解決されるので、シンボリックリンクを通る path は、2 つ目のファイルでも `E1011`（`symlink_not_followed`）です。
+- `.tzlib` を依存にしたプロジェクトの出力（`-o`）は、読み込みが読んだ `.tzlib` を置き換えられません（`E2003`）。内容が同じ `.tzlib` を複数の場所で名指ししたときは、そのどのファイルも、それぞれのファイルの path 依存の `.tzlib`（上の比較で読んだものを含む）も置き換えられません。`tsuzuri doc` の出力先のディレクトリが、入力または依存の `.tzlib` を含むときも `E2003`（`doc_output_contains_sources`）です。`tsuzuri kg build`・`tsuzuri kg clean` の知識グラフのディレクトリが依存の `.tzlib` を含むときは `E2009`（`kg_not_ours`）、`--emit app` が置き換える `.app` が依存の `.tzlib` を含むときは `E2003`（`output_overwrites_input`）です。
 - path 依存の `.tzlib` は `Tsuzuri.lock` に記録されず、コマンドのたびに読み込まれて検証されます。`tsuzuri watch` は `.tzlib` の差し替えを監視しません。
 
 ### 入力としての `.tzlib`
@@ -330,6 +330,7 @@ lib-b = { path = "vendor/lib-b.tzlib" }
 - 型・関数・型クラスのインスタンスはパッケージごとに別のシンボルになり、リンクで衝突しません。名前空間を共有するパッケージがないプロジェクトでは、シンボル名も生成される LLVM IR も以前と同じです。
 - 名前空間が同じでパッケージ名と互換の範囲も同じ 2 つのパッケージと、どちらかの `version` が `MAJOR.MINOR.PATCH` の形でない 2 つのパッケージは、区別できないので `E1011`（`ambiguous_package_root`）です。
 - 1 つのパッケージが同じパッケージの 2 つの版を直接使うときは、[`package` と `namespace`](#依存の項目の-package-と-namespace) でキーと名前空間を分けます。
+- `tsuzuri api-diff --effective` は、依存パッケージの型を、そのパッケージと版の互換の範囲で区別して比べます。公開関数の引数を `ref C1::Value.Token`（`common` 1.2.0）から `ref C2::Value.Token`（`common` 2.0.0）に変えると breaking です。使わない 2 つ目の版を `[dependencies]` に足すことや、同じ互換の範囲の新しい版（1.2.0 から 1.3.0）への更新は変更になりません。公開した型の依存パッケージを互換の範囲が違う版に変えると、型の名前が同じでもルートの利用者には別の型になるので、breaking として報告されます。報告には宣言がソースの形のまま出ます。
 
 ## 直接依存だけを名指しできる名前解決
 
@@ -405,6 +406,7 @@ windows = ["Windows"]
 - **`tsuzuri build --emit tzlib` と `tsuzuri publish`**（`--git` と `--tzlib-url` のどちらも）。ほかのターゲットのディレクトリのソースも `.tzlib` とパッケージに入ります。それらは型検査されませんが、構文エラーがあると、そのファイルの位置の `E0002` で止まります。`[sources]` が除くディレクトリのファイルを含む `.tzlib` と、`[sources]` の書き方と大文字・小文字だけが違うディレクトリを含む `.tzlib` は、読み込みで `E2007`（`tzlib_invalid`）です。
 - **`tsuzuri fmt <directory>`**。`Tsuzuri.toml` に `[sources]` があるディレクトリを渡すと、直下のファイルだけでなく、そのパッケージのすべてのターゲットのソースが整形されます（`--check` も同じです）。`[dependencies]` に path で書いた依存パッケージのディレクトリは、そのパッケージの中にあっても整形されません。`[sources]` のないディレクトリは、これまでどおり直下のファイルだけです。
 - **`tsuzuri audit` の `extern` の報告**（[`@trusted` と `tsuzuri audit` による監査](#trusted-と-tsuzuri-audit-による監査)）。
+- **出力の保護**。出力が置き換えたり消したりしてはいけないファイルには、ほかのターゲットのソースも入ります。ほかのターゲットのソース（そのハードリンクを含む）を `build -o` で置き換える場合と、`doc -o` の出力先のディレクトリがほかのターゲットのソースを含む場合は `E2003` です。
 
 ### `check` と `audit` の `--target`
 
@@ -417,7 +419,8 @@ tsuzuri audit app --target wasm32
 ```
 
 - `check` が行うのは型検査までです。コード生成の段階で出る診断（そのターゲットにない API の `E2002` など）は、そのターゲットの `build` が出します。
-- パッケージのどれかが `[sources]` にターゲットのキーを持つプロジェクトと、ソースのどれかの本文に `cfg` の語があるプロジェクトでは、解析のキャッシュがターゲットごとに分かれ、`--target` を変えた実行が互いの結果を使うことはありません（構文解析のキャッシュは共有します）。そのようなプロジェクトでは、ホストと違うターゲットの `check` は知識グラフ（`target/tz/kg`）を書きません（`--kg` を付けたときは書きます）。知識グラフは、ホストのターゲットのソースを表したまま残ります。
+- パッケージのどれかが `[sources]` にターゲットのキーを持つプロジェクトと、ソースのどれかの本文に語の `cfg`（直前と直後が英字・数字・`_` でない `cfg`。`load_cfg` のような識別子の一部は当たりません）があるプロジェクトでは、解析のキャッシュがターゲットごとに分かれ、`--target` を変えた実行が互いの結果を使うことはありません（構文解析のキャッシュは共有します）。
+- そのようなプロジェクトでは、ホストと違うターゲットの `check` は知識グラフ（`target/tz/kg`）を書きません（`--kg` か `TSUZURI_KG=1` を付けたときは書きます）。知識グラフは、ホストのターゲットのソースを表したまま残ります。また、知識グラフは書いたときのターゲットを記録するので、ほかのターゲットで書いたグラフ（ホストと違うターゲットの `-O0` の `build` が既定で書くものなど）は、このマシンの `tsuzuri kg` のコマンドが作り直します。`--no-refresh` を付けたときは、古いグラフとして `E2009`（`kg_stale`）で止まります。
 - `tsuzuri audit [PATH] --target <target>` は、指定したターゲットのソースを `check` と同じに検査し、ほかのターゲットのソースの `extern` も報告します（次の節）。
 
 ## パッケージ権限（`capabilities`）とサプライチェーン監査
@@ -462,7 +465,7 @@ tsuzuri audit . --target x86_64-pc-windows-msvc
 
 `audit` は、ターゲット（`--target`、省略時はコンパイラを動かしているマシン）のソースを `check` と同じに検査したうえで、`[sources]` がほかのターゲットに割り当てたディレクトリのソースと、`@cfg` がターゲットから除いた宣言からも、`extern` の宣言（関数、`extern view`、データシンボル、`extern class`・`extern category`・`extern protocol`・`extern interface`）を構文から読み取って報告に加えます。
 
-- ほかのターゲットの宣言は、どのコードから使われるかを調べられないので、使われるものとして扱われます。宣言の 1 つ 1 つが権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は、使用がなくても `W1010`（`extern function 'f' is in a source for another target and not marked '@trusted'; review its contract and add '@trusted' above its declaration`）です。
+- ほかのターゲットの宣言は、どのコードから使われるかを調べられないので、使われるものとして扱われます。宣言の 1 つ 1 つが権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は、使用がなくても `W1010` です。メッセージは、`[sources]` のほかのターゲットのディレクトリの宣言では `extern function 'f' is in a source for another target and not marked '@trusted'; review its contract and add '@trusted' above its declaration`、`@cfg` が除いた宣言では `extern function 'f' is left out by '@cfg' on this target and not marked '@trusted'; review its contract and add '@trusted' above its declaration` です（`extern class` などでは、`function` の部分がその宣言の種類になります）。
 - 報告の `extern` の行には、テキストでは末尾に `other target` が、JSON（`tz-audit/1`）では `"inactive":true` が付き、`used` は 0 です。
 - ほかのターゲットのソースに構文エラーがあると、`audit` はその診断を出して終了コード 1 で終わります。`excludes` のディレクトリは読まれません。
 

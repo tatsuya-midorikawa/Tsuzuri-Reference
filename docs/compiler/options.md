@@ -126,7 +126,7 @@
 | `bindgen` | `--consume F:P` | C 関数 `F` のオペークハンドル引数 `P` を借用ではなく所有権ムーブに変更（繰り返し可） |
 | `bindgen` | `--nonnull F:T` | C 関数 `F` の引数または `return` を `Maybe` ではなく非 Null 型として生成（繰り返し可） |
 | `mcp` | `--root DIR`, `--kg-dir DIR` | MCP サーバーのプロジェクトルートと知識グラフ読み込み先ディレクトリを指定 |
-| `check` / `build` / `run` / `test` | `--kg`, `--no-kg`, `--kg-dir DIR` | 単一ファイルでの知識グラフ強制出力、出力抑止、出力先ディレクトリの変更 |
+| `check` / `build` / `run` / `test` | `--kg`, `--no-kg`, `--kg-dir DIR` | 単一ファイルでの知識グラフ強制出力（ターゲットごとにキャッシュが分かれるプロジェクトの、ホストと違うターゲットの `check` でも書く）、出力抑止、出力先ディレクトリの変更 |
 | `kg` サブコマンド | `--force`, `--std`, `--nodes`, `--edges`, `--facts`, `--no-refresh`, `--path PATH`, `--budget N`, `--depth N`, `--rel R`, `--git REV`, `--from PATH`, `--to PATH`, `--format mermaid\|dot`, `--max-nodes N` | 知識グラフの再構築・標準ライブラリ対象指定・エクスポート種別・自動更新抑止・照会予算・探索深さ・辺種別・影響比較元と先・図表形式と最大ノード数（詳細は [知識グラフ](./knowledge-graph.md)・[図表の自動生成](./diagrams.md) 参照） |
 
 ## 出力種別（`--emit`）と最適化の詳細
@@ -229,7 +229,7 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
 | `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |
-| `TSUZURI_KG` | 未設定（`check` と `-O0` のプロジェクト実行で有効） | `0` で知識グラフの自動出力を抑止、`1` で最適化ビルドや単一ファイル入力時も強制出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
+| `TSUZURI_KG` | 未設定（`check` と `-O0` のプロジェクト実行で有効） | `0` で知識グラフの自動出力を抑止、`1` で最適化ビルドや単一ファイル入力時、ホストと違うターゲットの `check` でも強制出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
 | `TSUZURI_KG_DIR` | `<ルート>/target/tz/kg` | 知識グラフの出力・照会先ディレクトリ（`--kg-dir` が優先。`tsuzuri mcp` は参照しない） |
 | `TSUZURI_SMT` | `z3`、なければ `cvc5` | `tsuzuri prove` および `--contracts prove` が起動する SMT ソルバーのコマンドまたはパス |
 | `TSUZURI_CURL` | Windows は `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかは `PATH` の `curl` | `tsuzuri fetch` が `https://` の `.tzlib`（URL 依存と `.tzlib` として公開された registry の版）をダウンロードするプログラム。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --max-filesize 67108864 -o <一時ファイル> <URL>`。ほかのコマンドは curl を起動しない（[パッケージ管理](../modules/packages.md#tsuzuri-fetch-と-tsuzurilock-によるオフライン再現性)） |

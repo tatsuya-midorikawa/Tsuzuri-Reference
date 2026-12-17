@@ -129,7 +129,7 @@ flowchart TD
 | `E1008` | 公開 C / WebAssembly ABI および `extern` の制約違反。ABI 非対応型の `export` / `extern`、予約シンボル名の使用、不一致な重複 `extern` 宣言、`@c_layout` レコードの規則違反（`bool` フィールド、空レコード、ジェネリック、`Drop` 実装、所有ハンドル保持など）、`@count` の位置誤り、静的コールバックや `FnPtr`・`extern view` のシグネチャ違反、WebAssembly でのネイティブ専用 ABI（`Maybe<Handle>`・`ref mut`・構造体値渡し・Objective-C 等）への到達、Objective-C クラス・セレクタ・所有権属性の規則違反、非 Apple ターゲットでの Objective-C / `@weak` への到達（`abi_apple_only`）、`@c_layout` 値渡し非対応ターゲット |
 | `E1009` | 整数・2 進浮動小数点・10 進浮動小数点・任意精度整数（`bigint`）リテラルの表現範囲超過、サフィックスなし整数リテラルの浮動小数点変換時の精度損失（`float_literal_inexact`）、または対象型との不整合 |
 | `E1010` | 型のメモリレイアウト制限違反。基底ケースを持たない無限サイズ再帰型、固定長配列長や値サイズの上限超過、レイアウト入れ子上限超過 |
-| `E1011` | モジュール・名前空間・パッケージ構成の不備。英大文字で始まらないモジュール名、モジュール名衝突、予約名前空間 `std` や標準モジュール名の使用、パッケージ循環依存、依存取得元の競合、ベンダリングした `.tzlib` が満たさない版の要求や同じパッケージの 2 つの版を要求するパッケージの公開（`incompatible_dependency_versions`）、区別できない 2 つのパッケージ（`ambiguous_package_root`）、1 つのパッケージの直接依存の名前空間の重複（`duplicate_dependency_namespace`）、`.tzlib` のパッケージが持てない依存（ディレクトリの path 依存と git 依存。`dependency_kind_not_allowed`）、`[sources]` に書いたディレクトリがない・ディレクトリでない（`invalid_source_path`）・シンボリックリンクである（`symlink_not_followed`）・ディスク上の名前と大文字小文字が違う（`source_filename_case_mismatch`）、シンボリックリンク入力の拒否など |
+| `E1011` | モジュール・名前空間・パッケージ構成の不備。英大文字で始まらないモジュール名、モジュール名衝突、予約名前空間 `std` や標準モジュール名の使用、パッケージ循環依存、依存取得元の競合（内容が同じ `.tzlib` の path 依存が、ファイルごとに違うパッケージを指す場合を含む。`conflicting_dependency_source`）、ベンダリングした `.tzlib` が満たさない版の要求や同じパッケージの 2 つの版を要求するパッケージの公開（`incompatible_dependency_versions`）、区別できない 2 つのパッケージ（`ambiguous_package_root`）、1 つのパッケージの直接依存の名前空間の重複（`duplicate_dependency_namespace`）、`.tzlib` のパッケージが持てない依存（ディレクトリの path 依存と git 依存。`dependency_kind_not_allowed`）、`[sources]` に書いたディレクトリがない・ディレクトリでない（`invalid_source_path`）・シンボリックリンクである（`symlink_not_followed`）・ディスク上の名前と大文字小文字が違う（`source_filename_case_mismatch`）、シンボリックリンク入力の拒否など |
 | `E1012` | ムーブ済みまたは部分ムーブ済み値の再利用、不変束縛への再代入、共有参照やコレクション要素・`Drop` 型・`let rec` / `Owned.function` 捕捉環境からの不正なムーブ、`Drop.drop` 内での自己置換 |
 | `E1013` | 借用の生存期間・リージョン・スレッド境界の違反。所有者より長く生存する（アウトライブする）借用の返却や束縛、一時値からの長期借用、リージョン注釈の不整合、`tzroutine` / `Routine.scope` / `Parallel.*` / `DataChannel` への借用や非 `Send`・非 `Sync` 値（`Rc` など）の受け渡し、`Mutex.with_lock` や `Anchor` コールバックからの借用流出、`extern type local` に触れる `pinned` 関数の別スレッド起動や一般関数値化、借用型を含む匿名共用体 |
 | `E1014` | 借用の競合および不変値への排他アクセス。生存中の共有借用・排他借用と衝突する読み書きやムーブ、不変 `let` 変数や共有参照越しの変更、アクティブパターン内での入力変更 |
@@ -164,13 +164,13 @@ flowchart TD
 | `E2000` | CLI 引数・フラグ組み合わせ・環境変数値・ターゲット指定の誤り、ターゲット非対応機能への到達（既定 `wasm32` での OS API や `Net` ソケット、`--freestanding` でのランタイム使用等）、`fmt --check` の未整形検出、`kg` や `diagram` の未知・曖昧 ID および不正オプション、`find` や `explain` や `guide` の不正クエリ、`--emit app` の ad-hoc 署名と Hardened Runtime と埋め込みコードの衝突、`tsuzuri notarize` に渡したバンドルの署名の不足、`--emit tzlib` と併用できないコード生成オプションや `.tzlib` で終わらない `-o`、`build`・`run`・`test`・`bench` に渡した `.tzlib`（`input_extension_invalid`）、`tsuzuri publish --tzlib-url` の URL の誤り（`invalid_publish_tzlib_url`） |
 | `E2001` | ファイル・ディレクトリの読み書き失敗、エントリーポイント `Main.tz` の不在、`TSUZURI_RUNNER` の起動失敗、`tsuzuri serve` のソケット（Windows ではエンドポイントのディレクトリ）の権限違反・多重起動・停止待機通知 |
 | `E2002` | 外部ツールチェーン（Clang・LLD・`llvm-link`・`llvm-profdata`・`wasm-opt`・`codesign`・`notarytool`・`stapler`）の起動失敗またはリンク・アセンブル・署名エラー、公証の不受理、`--backend fast` 非対応 IR 構造、`bindgen` の非対応ターゲットまたはヘッダー解析エラー、Windows COFF の C ランタイム埋め込みオブジェクト拒否 |
-| `E2003` | 出力先ファイル保護による書き込み拒否（手書きソースや入力ファイル自身の上書き防止、依存または入力の `.tzlib` の上書き防止、管理マーカーのない既存 `doc` / `bindgen` 出力先、整形中の外部変更検出） |
+| `E2003` | 出力先ファイル保護による書き込み拒否（手書きソースや入力ファイル自身の上書き防止、依存または入力の `.tzlib` と `[sources]` のほかのターゲットのソースの上書き防止、依存の `.tzlib` を含む `.app` の置き換え防止（`--emit app`）、管理マーカーのない既存 `doc` / `bindgen` 出力先、整形中の外部変更検出） |
 | `E2004` | エントリーポイントおよび公開シンボルの要件違反。`Main.tz` に実行コードも `def main` もない実行ファイルビルド、両方書いた重複、`def main` の不正シグネチャ、`Main.tz` 以外のトップレベル実行コード、`export def` を持たない共有ライブラリ・バインディング出力、エクスポート数が 1 でない GPU シェーダー出力 |
 | `E2005` | プログラムまたはベンチマークの実行時異常終了。ゼロ除算・境界外アクセス・`assert`・契約違反（`contract_requires` / `contract_ensures`）・スタック枯渇・メモリ確保失敗などのトラップ、`def main` の非ゼロ終了コード、REPL やベンチマークの制限時間超過 |
 | `E2006` | `tsuzuri test` の単体・プロパティテスト失敗（`tests_failed`）、または `tsuzuri test --doc` のドキュメントコード例失敗（`doc_test_failed`） |
 | `E2007` | パッケージ依存の取得・ロック検証エラー。`Tsuzuri.lock` の欠落・不整合・チェックサム不一致、未取得パッケージ、`git` コマンド失敗・バージョン不足、危険なパスやシンボリックリンクを含むリポジトリ、レジストリインデックスの不整合、`publish` 時のローカル内容とコミットの不一致、`.tzlib` の形式の誤り（`tzlib_invalid`）と内容のハッシュの不一致（`tzlib_checksum_mismatch`）、URL の `.tzlib` を取得できない（`tzlib_download_failed`）、`publish --tzlib` のファイルとディレクトリの不一致（`published_package_mismatch`） |
 | `E2008` | `tsuzuri fix` の自動修正中止（適用により診断が増加する `fix_verification_failed`、実行中の競合変更、書き込み失敗など） |
-| `E2009` | 知識グラフ（`tsuzuri kg`）の参照・管理エラー。未生成（`kg_missing`）、ソース更新による陳腐化（`kg_stale`）、破損・ハッシュ不一致（`kg_broken`）、マーカー不在またはソース混在ディレクトリ（`kg_not_ours`）、型エラーにより未完成のグラフ（`kg_incomplete`） |
+| `E2009` | 知識グラフ（`tsuzuri kg`）の参照・管理エラー。未生成（`kg_missing`）、ソース更新による陳腐化（`kg_stale`）、破損・ハッシュ不一致（`kg_broken`）、マーカー不在またはソース混在ディレクトリ（`kg_not_ours`。依存の `.tzlib` を含むディレクトリを `kg build`・`kg clean` に渡した場合を含む）、型エラーにより未完成のグラフ（`kg_incomplete`）。`[sources]` のターゲットのキーか語の `cfg` を持つプロジェクトで、ほかのターゲットで書いたグラフは `--no-refresh` のとき `kg_stale` |
 | `E2010` | `tsuzuri mcp` サーバーの致命的エラー（プロジェクトルートがディレクトリでない、標準入出力の切断・失敗、ワーカースレッド起動失敗） |
 | `E2011` | `tsuzuri test --doc` におけるドキュメントコメント内 ```` ```tsuzuri ```` コードフェンスの属性記法エラー（未知・重複属性、不正な URL エンコード、インデントされたフェンス、閉じ忘れ、空ブロック） |
 
@@ -187,7 +187,7 @@ flowchart TD
 | `W1007` | 旧互換検査モードにおける非正準表記の報告（通常の CLI 実行では `E0004` として拒否される） |
 | `W1008` | 具体化インスタンスが 1 つもないジェネリック関数上の効果属性（`effect_attribute_unchecked_generic`）、または実行時本体のみ検査される `const def` 上の効果属性（`effect_attribute_on_const_def`） |
 | `W1009` | 常に真となる自明な契約条件（`contract_always_true`）、`@ensures` で未使用の結果束縛名（`\_ -> ...` で解消）、または `--contracts test` で自動テスト生成をスキップした関数 |
-| `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。`tsuzuri audit` では、`[sources]` がほかのターゲットに割り当てたディレクトリの `extern` の宣言と、`@cfg` がターゲットから除いた `extern` の宣言も、使用がなくても対象（`... is in a source for another target and not marked '@trusted'; ...`）。契約を確認したうえで `@trusted` を宣言する |
+| `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。`tsuzuri audit` では、`[sources]` がほかのターゲットに割り当てたディレクトリの `extern` の宣言（`... is in a source for another target and not marked '@trusted'; ...`）と、`@cfg` がターゲットから除いた `extern` の宣言（`... is left out by '@cfg' on this target and not marked '@trusted'; ...`）も、使用がなくても対象。契約を確認したうえで `@trusted` を宣言する |
 | `W1011` | `--warn unwrap` 指定時に、ルートパッケージのコードの `Maybe.get`・`Result.get`・`Result.err`（強制アンラップ）の使用を報告（`unchecked_unwrap`） |
 | `W1012` | 旧互換検査モードにおけるラムダ引数・`for ... in`・計算式束縛での反駁可能パターンやガードの報告（通常の CLI 実行ではエラー `E1021`） |
 | `W1013` | 旧互換検査モードにおける終端付きの無修飾 `..` スライス警告（現行単一仕様では閉区間として確定） |
