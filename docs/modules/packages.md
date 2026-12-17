@@ -293,7 +293,7 @@ geometry-core = { path = "vendor/geometry-core-0.2.0.tzlib", capabilities = [] }
 2. マジックと `format_version`。
 3. `archive_sha256`。
 4. 目次。項目数、パスの長さと UTF-8、昇順、`offset` が前のファイルの終わりと同じであること、本文の長さと合うこと（`offset + length` はオーバーフローを検査して足します）。
-5. ファイルの規則。`Tsuzuri.toml` がちょうど 1 件あり、マニフェストとして読めて、path 依存のパスが `\` と `:` を含まないこと。ほかのファイルが `.tz`・`.tt`・`.tc` のモジュールのパスであること（各ディレクトリ名と、拡張子を除いたファイル名が識別子で、ファイル名は ASCII の大文字で始まる）。ASCII の大文字・小文字だけが違うパスやディレクトリ名がないこと。本文が UTF-8 で `\r` を含まないこと。`[sources]` が除くディレクトリのファイルを含まず、`[sources]` の書き方と大文字・小文字だけが違うディレクトリを含まないこと。上の上限を超えないこと。
+5. ファイルの規則。`Tsuzuri.toml` がちょうど 1 件あり、マニフェストとして読めて、path 依存のパスが `\` と `:` を含まないこと。ほかのファイルが `.tz`・`.tt`・`.tc` のモジュールのパスであること（各ディレクトリ名と、拡張子を除いたファイル名が識別子で、ファイル名は ASCII の大文字で始まる）。ASCII の大文字・小文字だけが違うパスやディレクトリ名がないこと。本文が UTF-8 で `\r` を含まないこと。`[sources]` が除くディレクトリのファイルを含まないこと。`[sources]` の各項目を前から部分ごとに見て、書き方と大文字・小文字だけが違う部分（`[sources] macos of Tsuzuri.toml lists 'Mac/OS', but the directory is 'mac'`）と、ディレクトリでなくファイルである部分（`[sources] macos of Tsuzuri.toml lists 'Mac.tz', but 'Mac.tz' is a file; [sources] lists directories`）がないこと（パッケージストアがパッケージを検査する規則と同じです）。上の上限を超えないこと。
 6. ファイルから計算し直した `content_sha256`。
 
 形式の誤りは `E2007`（`tzlib_invalid`）、ハッシュの不一致は `E2007`（`tzlib_checksum_mismatch`）、上限の超過は `E1017`（`tzlib_too_large`）です。診断は、そのファイルを指す依存の項目（入力として渡したときはそのファイル）を指します。
@@ -403,7 +403,7 @@ windows = ["Windows"]
 次の処理は、ターゲットで絞らず、すべてのターゲットのソースを対象にします。除かれるのは、`excludes` のディレクトリと、`common` にディレクトリを並べたときのどのキーにもないディレクトリです。結果は、実行するマシンにも `--target` にも依存しません。
 
 - **パッケージの内容のハッシュ**（`Tsuzuri.lock` と registry の `sha256`）、`tsuzuri fetch` がパッケージストアへ置くファイル、`tsuzuri publish` の照合。`excludes` のファイルは、commit にあってもストアへ置かれず、ハッシュにも入りません。ソースの改行が LF なら、ローカルのディレクトリ、git の commit、`.tzlib` の 3 つで、同じパッケージのハッシュは一致します。`.tzlib` は CRLF を LF にしてソースを収めるので、CRLF のソースを持つパッケージは、`.tzlib` にすると別のハッシュになります（照合はそれぞれの形の中で行われるので、この違いで照合が失敗することはありません）。git の commit が `[sources]` のディレクトリを大文字・小文字だけ違う名前で持つときは、`tsuzuri fetch` が `E1011`（`source_filename_case_mismatch`）で止まります。
-- **`tsuzuri build --emit tzlib` と `tsuzuri publish`**（`--git` と `--tzlib-url` のどちらも）。ほかのターゲットのディレクトリのソースも `.tzlib` とパッケージに入ります。それらは型検査されませんが、構文エラーがあると、そのファイルの位置の `E0002` で止まります。`[sources]` が除くディレクトリのファイルを含む `.tzlib` と、`[sources]` の書き方と大文字・小文字だけが違うディレクトリを含む `.tzlib` は、読み込みで `E2007`（`tzlib_invalid`）です。
+- **`tsuzuri build --emit tzlib` と `tsuzuri publish`**（`--git` と `--tzlib-url` のどちらも）。ほかのターゲットのディレクトリのソースも `.tzlib` とパッケージに入ります。それらは型検査されませんが、構文エラーがあると、そのファイルの位置の `E0002` で止まります。`[sources]` が除くディレクトリのファイルを含む `.tzlib`、`[sources]` の書き方と大文字・小文字だけが違うディレクトリを含む `.tzlib`（項目のどの部分でも同じです）、項目の部分がファイルである `.tzlib` は、読み込みで `E2007`（`tzlib_invalid`）です。`--emit tzlib` が書き出すときは、同じ誤りを `the package cannot be a .tzlib: …` で報告して書き出しません。ソースがすべてほかのターゲットのディレクトリにあるパッケージ（`windows = ["Win"]` のソースしかないパッケージなど）も、どのマシンでも `.tzlib` にでき、公開でき、その `.tzlib` を `check`・`audit`・`doc`・`api-diff`・`publish` に渡せます。このマシンのターゲットのモジュールはないので、`doc` はモジュールのない目次だけを書きます。
 - **`tsuzuri fmt <directory>`**。`Tsuzuri.toml` に `[sources]` があるディレクトリを渡すと、直下のファイルだけでなく、そのパッケージのすべてのターゲットのソースが整形されます（`--check` も同じです）。`[dependencies]` に path で書いた依存パッケージのディレクトリは、そのパッケージの中にあっても整形されません。`[sources]` のないディレクトリは、これまでどおり直下のファイルだけです。
 - **`tsuzuri audit` の `extern` の報告**（[`@trusted` と `tsuzuri audit` による監査](#trusted-と-tsuzuri-audit-による監査)）。
 - **出力の保護**。出力が置き換えたり消したりしてはいけないファイルには、ほかのターゲットのソースも入ります。ほかのターゲットのソース（そのハードリンクを含む）を `build -o` で置き換える場合と、`doc -o` の出力先のディレクトリがほかのターゲットのソースを含む場合は `E2003` です。
