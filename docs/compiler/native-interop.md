@@ -13,7 +13,7 @@ Tsuzuri はガベージコレクタや重量級ランタイムへの依存なし
 
 ## 公開 C ABI で受け渡し可能な型
 
-`export def add` は C シンボル `tz_add` として公開されます。Tsuzuri 内部ではカリー化された関数であっても、ABI 境界では全引数を一度に受け取るフラットな C 関数ラッパーが生成されます。
+`export def add` は C シンボル `tz_add` として公開されます。Tsuzuri 内部ではカリー化された関数であっても、ABI 境界では全引数を一度に受け取るフラットな C 関数ラッパーが生成されます。ホストのシンボルになるのはルートパッケージ（ビルドの入力のパッケージ）の `export def` だけです。`[dependencies]` で読み込んだ依存パッケージの `export def` は通常の公開関数として扱われ、シンボル・ヘッダー・バインディングに現れません（[パッケージ管理の「以前との違い」](../modules/packages.md#以前との違い)）。
 
 | Tsuzuri の型 | C ヘッダー上の表現 | 境界での規約 |
 | --- | --- | --- |
@@ -270,6 +270,8 @@ extern "PtInRect" def pt_in_rect :: ref Rect -> Point -> i32
 コンパイラは外部 C 関数の内部実装までは検証できないため、人間が ABI と所有権契約を確認した `extern` 宣言には `@trusted`（必要に応じて `@trusted pure no_alloc no_trap terminates`）を付与します。未付与の `extern` 使用は `--warn untrusted-extern` および `tsuzuri audit` で `W1010` として報告され、マニフェストで `[capabilities]` を有効化したプロジェクトでは `ffi` 権限が要求されます。
 
 また、Tsuzuri 実行ファイルに外部のオブジェクトやライブラリをリンクする場合は、`Tsuzuri.toml` の `[native]` セクション（`link`・`libraries`・`search`）または CLI の `--link PATH`・`-l NAME`・`-L DIR` を使用します。
+
+OS ごとに違う `extern` の宣言と `@link` は、[`@cfg(os = "...")`](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) を付けて 1 つのファイルに並べるか、`Tsuzuri.toml` の [`[sources]`](../modules/packages.md#ターゲット別のソースsources) で OS ごとのディレクトリに分けます。ターゲットに合わない宣言はプログラムに入らず、その `@link` のライブラリやフレームワークもリンクされません。`tsuzuri audit` は、ほかのターゲットの `extern` の宣言も `ffi` の使用として報告し、`@trusted` のないものを `W1010` にします。
 
 ## `tsuzuri bindgen` による C ヘッダーからの自動生成
 

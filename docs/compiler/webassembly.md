@@ -11,7 +11,7 @@
 
 ## スタンドアロン `.wasm` のビルドと直接呼び出し
 
-公開関数 `export def` はネイティブ C ABI と同じく `tz_` 接頭辞でエクスポートされます。同じソースコードはネイティブと WebAssembly で完全に同一の演算結果を返します。
+公開関数 `export def` はネイティブ C ABI と同じく `tz_` 接頭辞でエクスポートされます（エクスポートされるのはルートパッケージの `export def` だけで、`[dependencies]` で読み込んだ依存パッケージの `export def` はエクスポートされません）。同じソースコードはネイティブと WebAssembly で完全に同一の演算結果を返します。
 
 ```tsuzuri run=42
 export def add :: i64 -> i64 -> i64 = \left right ->

@@ -9,7 +9,7 @@
 - 最適化レベルの既定値は `build`・`run`・`script`・`bench` で `-O3`、`test`・`repl`（および `--backend fast` 指定時）で `-O0` です。どの最適化レベルでも精度や意味を変える fast-math は一切有効化されません。
 - `--emit` の既定値はネイティブターゲットで `exe`、WebAssembly ターゲット（`wasm32` / `wasm64`）で `wasm` です。
 - 複数回の指定が許可されるフラグは `--link`・`-l`・`-L`・`--framework`・`-F`・`--rpath`・`--index`・`--function`・`--takes`・`--include-dir`・`--buffer`・`--consume`・`--nonnull` および異なる機能名を渡す `--wasm-feature` のみで、その他のフラグの重複指定は `E2000`（終了コード `2`）となります。
-- 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`・`codesign`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます（`llvm-bolt` は `TSUZURI_LLVM_BOLT` → Clang の隣 → Clang ツールチェーン → `PATH`、`llvm-profdata` は `TSUZURI_LLVM_PROFDATA` → Clang の隣 → Clang ツールチェーン、`notarytool` は `TSUZURI_NOTARYTOOL` → `xcrun notarytool` の順）。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
+- 外部ツール（`clang`・`wasm-ld`・`llvm-link`・`dsymutil`・`wasm-opt`・`codesign`）は「対応する `TSUZURI_*` 環境変数 → 配布物の同梱 `bin/` → `PATH`」の優先順で解決されます（`llvm-bolt` は `TSUZURI_LLVM_BOLT` → Clang の隣 → Clang ツールチェーン → `PATH`、`llvm-profdata` は `TSUZURI_LLVM_PROFDATA` → Clang の隣 → Clang ツールチェーン、`notarytool` は `TSUZURI_NOTARYTOOL` → `xcrun notarytool`、`tsuzuri fetch` が `.tzlib` のダウンロードに使う `curl` は `TSUZURI_CURL` → Windows では `%SystemRoot%\System32\curl.exe` → `PATH` の順）。環境変数が空文字列に設定されている場合も「設定済み」とみなされ、後続の探索へは進みません。
 
 ## 共通フラグとビルドオプション一覧
 
@@ -21,8 +21,8 @@
 | `--version` | — | コンパイラのバージョン（`tsuzuri 2026.12.14+stable.1`）を標準出力に表示して終了 |
 | `--` | — | これ以降の引数をすべてオプションではなくファイル・ディレクトリパスとして解釈 |
 | `-o PATH`, `--output PATH` | 入力の拡張子を置換したパス | 成果物の出力ファイルパス（`doc` では必須の出力ディレクトリ、`bindgen` では必須の `.tz` ファイル（`--winmd`・`--objc` では必須の出力ディレクトリ）、`test` では `-g` 併用時のランナー出力先）。親ディレクトリは自動作成される |
-| `--target native\|wasm32\|wasm64\|TRIPLE` | `native` | コード生成ターゲット。`build`・`test`（全ターゲット）、`run`（ネイティブのみ）、`bench`（ホスト同一ターゲットのみ）で有効。`TRIPLE` には対応 5 環境の 9 種のネイティブトリプルを指定可能（[対応プラットフォームとクロスコンパイル](./platforms.md) 参照） |
-| `--emit KIND` | ネイティブは `exe`、WASM は `wasm` | `build` 専用。`exe`・`object`・`llvm`・`header`・`wasm`・`wgsl`・`wgsl-relaxed`・`spirv`・`spirv-relaxed`・`shared`・`bitcode`・`bindings-js`・`bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift`・`app` の 17 種から選択 |
+| `--target native\|wasm32\|wasm64\|TRIPLE` | `native` | コード生成ターゲット。`build`・`test`（全ターゲット）、`run`（ネイティブのみ）、`bench`（ホスト同一ターゲットのみ）で有効。`check`・`audit` は全ターゲットを受け付け、コードを生成せずにそのターゲットのソース（`Tsuzuri.toml` の `[sources]` と宣言の `@cfg` が選ぶもの）を検査する。`TRIPLE` には対応 5 環境の 9 種のネイティブトリプルを指定可能（[対応プラットフォームとクロスコンパイル](./platforms.md) 参照） |
+| `--emit KIND` | ネイティブは `exe`、WASM は `wasm` | `build` 専用。`exe`・`object`・`llvm`・`header`・`wasm`・`wgsl`・`wgsl-relaxed`・`spirv`・`spirv-relaxed`・`shared`・`bitcode`・`bindings-js`・`bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift`・`app`・`tzlib` の 18 種から選択 |
 | `--subsystem console\|windows` | `[windows]` の設定、未設定時は `console` | Windows ネイティブ実行ファイル（`build --emit exe` および `run`）の PE サブシステム。`windows` はコンソールウィンドウを生成しない。非 Windows ターゲットや `exe` 以外での指定は `E2000` |
 
 ### 最適化・コード生成バックエンド・サイズ削減・PGO
@@ -76,7 +76,7 @@
 | `--rpath PATH` | なし | macOS の実行時探索パス（`LC_RPATH`）を追加（例: `--rpath @executable_path/../Frameworks`。繰り返し可） |
 | `--allocator system\|host\|counting\|small` | `system` | ヒープアロケータの選択。`host` はホスト提供関数、`counting` は確保統計計測（`run`・`test` でも指定可）、`small` はネイティブ 64-bit 向けスレッドローカルサイズクラスアロケータ |
 | `--freestanding` | オフ | C 標準ライブラリ非依存のネイティブ `object`・`llvm`・`header` 出力（`--allocator host` 必須） |
-| `--no-cache` | キャッシュ有効 | `build`・`run`・`script`・`repl` でキャッシュの読み書きと事前ビルド済みランタイムの利用を無効化 |
+| `--no-cache` | キャッシュ有効 | `build`・`run`・`script`・`repl` でキャッシュの読み書きと事前ビルド済みランタイムの利用を無効化（`path` 依存の `.tzlib` はパッケージストアに展開せずメモリ上で読む） |
 | `--no-server` | サーバー利用 | `check`・`build` で稼働中の `tsuzuri serve` に委譲せず自プロセスで直接実行 |
 | `--wasm-feature NAME` | オフ | `build` 専用。`simd128`・`threads`・`jspi`・`webgpu`・`net`・`tail-call` を個別に有効化（異なる機能名で複数指定可） |
 | `--wasm-host wasi` | オフ | `build --target wasm32`（`wasm` / `object`）で標準入出力と OS API を WASI preview1 import へ接続 |
@@ -105,6 +105,8 @@
 | `serve` | `--idle-timeout SECONDS` | 無通信時にサーバーを自動停止する秒数（1〜86,400、既定 `1800`） |
 | `serve` | `--status` / `--stop` | 指定ディレクトリの常駐ビルドサーバーの状態 JSON 取得、または停止要求 |
 | `publish` | `--git URL`, `--rev COMMIT` | 公開対象の Git リポジトリ URL と 40 桁コミットハッシュを指定 |
+| `publish` | `--tzlib-url URL` | `git`・`rev` の代わりに、`.tzlib` を置く URL（`https://` か `file:///`、最後の要素が `.tzlib` で終わる名前）を持つ index の項目を出力（URL の誤りは `E2000` `invalid_publish_tzlib_url`、`--git`・`--rev` との併用は `E2000`）。入力はパッケージのディレクトリかその `.tzlib` で、URL のファイルは取得しない（[`.tzlib` として公開する](../modules/packages.md#tzlib-として公開する--tzlib-url)） |
+| `publish` | `--tzlib FILE` | `--tzlib-url` と併用し、`FILE` の `.tzlib` の内容のハッシュが入力のディレクトリと一致することを確認（不一致は `E2007` `published_package_mismatch`） |
 | `notarize` | `--keychain-profile NAME` | 必須（1 回だけ）。`xcrun notarytool store-credentials` で作ったキーチェーンのプロファイル名。`notarytool` に名前だけを渡し、秘密は受け取らない（[公証](./macos-app-bundle.md#公証tsuzuri-notarize)） |
 | `api-diff` | `--effective` | 依存解決・型検査を行いエイリアス展開後・引数規約補完後の実効 API を比較 |
 | `find` / `kg find` | `--project DIR` | 標準ライブラリに加えて `DIR` のプロジェクト宣言も検索（`find` 専用） |
@@ -124,12 +126,12 @@
 | `bindgen` | `--consume F:P` | C 関数 `F` のオペークハンドル引数 `P` を借用ではなく所有権ムーブに変更（繰り返し可） |
 | `bindgen` | `--nonnull F:T` | C 関数 `F` の引数または `return` を `Maybe` ではなく非 Null 型として生成（繰り返し可） |
 | `mcp` | `--root DIR`, `--kg-dir DIR` | MCP サーバーのプロジェクトルートと知識グラフ読み込み先ディレクトリを指定 |
-| `check` / `build` / `run` / `test` | `--kg`, `--no-kg`, `--kg-dir DIR` | 単一ファイルでの知識グラフ強制出力、出力抑止、出力先ディレクトリの変更 |
+| `check` / `build` / `run` / `test` | `--kg`, `--no-kg`, `--kg-dir DIR` | 単一ファイルでの知識グラフ強制出力（ターゲットごとにキャッシュが分かれるプロジェクトの、ホストと違うターゲットの `check` でも書く）、出力抑止、出力先ディレクトリの変更 |
 | `kg` サブコマンド | `--force`, `--std`, `--nodes`, `--edges`, `--facts`, `--no-refresh`, `--path PATH`, `--budget N`, `--depth N`, `--rel R`, `--git REV`, `--from PATH`, `--to PATH`, `--format mermaid\|dot`, `--max-nodes N` | 知識グラフの再構築・標準ライブラリ対象指定・エクスポート種別・自動更新抑止・照会予算・探索深さ・辺種別・影響比較元と先・図表形式と最大ノード数（詳細は [知識グラフ](./knowledge-graph.md)・[図表の自動生成](./diagrams.md) 参照） |
 
 ## 出力種別（`--emit`）と最適化の詳細
 
-### `--emit` の 17 種別と制約
+### `--emit` の 18 種別と制約
 
 - **`exe` / `wasm`**: ネイティブ実行ファイル（`--target native` または `TRIPLE`）および WebAssembly モジュール（`wasm32` / `wasm64`）。逆の組み合わせは `E2000` で拒否されます。
 - **`object` / `llvm` / `header`**: C/C++ ホスト等とリンクするオブジェクトファイル（`.o` / `.obj`）、LLVM IR テキスト（`.ll`）、および `export def` の C プロトタイプ宣言ヘッダー（`.h`）です。
@@ -138,6 +140,7 @@
 - **`bitcode`**: ホスト側の C/C++ コードと同一バージョンの Clang で `-flto=thin` リンクし、小さな公開関数を呼び出し元へインライン化するための ThinLTO ビットコード（`.bc`）を出力します（Windows と `wasm64` を除くネイティブおよび `wasm32` に対応）。
 - **`wgsl` / `wgsl-relaxed` / `spirv` / `spirv-relaxed`**: 単一の `export` カーネル関数から WebGPU 用 WGSL シェーダーまたは Vulkan 用 SPIR-V バイナリを生成します（実験的機能。`-O`・`--target`・`--cpu`・`-g` 等とは併用不可）。
 - **`app`**: macOS アプリケーションバンドル `Name.app` を生成します。macOS ホストかつ Apple ターゲット専用（他環境では `E2000`）であり、ルートの `Tsuzuri.toml` に `[macos] bundle_id` が必須です。内部の実行バイナリは同一オプションの `exe` と同一であり、内側から順に署名（既定は ad-hoc、`[macos]` の `sign_identity`・`entitlements`・`hardened_runtime`・`timestamp` で Developer ID など）を行い、`-g` 併用時は隣に `Name.app.dSYM` を出力します（[macOS アプリケーションバンドル](./macos-app-bundle.md) 参照）。
+- **`tzlib`**: `Tsuzuri.toml` を持つパッケージ（`Main.tz` は不要）を `test` と同じ読み込みで検査し、マニフェストと `.tz`・`.tt`・`.tc` のソースだけを収めた単一ファイルのパッケージ `<name>.tzlib` を出力します（依存パッケージの中身は入りません）。`-o` は拡張子 `.tzlib` が必須（ほかは `E2000` `output_extension_invalid`）で、省略時はパッケージのディレクトリに書きます。改行を LF にそろえて格納するので、どのホストでも同じバイト列になります。どのターゲットのビルドも読むソースなので、`--target`・`-O0`〜`-O3`・`-Os`・`-Oz`・`--cpu`・`--backend`・`--lto`・`-g`・`--debug-output`・`--debug-map`・`--strip`・`--trap-info`・`--trap-mode`・`--overflow-report`・`--allocator`・`--freestanding`・`--subsystem`・`--cet-compat`・`--cf-guard`・`--wasm-*`・`--emit-relocs`・`--profile-*`・`--bolt-use`・リンク入力とは併用できません（`E2000`）。`--deny-warnings`・`--warn`・`--json`・`--no-cache`・`--no-server`・`--kg`・`--no-kg`・`--kg-dir` は使えます。`[native]` を持つパッケージ、ディレクトリを指す path 依存と git 依存を持つパッケージは書き出せません（[単一ファイルのパッケージ（`.tzlib`）](../modules/packages.md#単一ファイルのパッケージtzlib) 参照）。
 
 ### 最適化レベルとサイズ削減
 
@@ -205,9 +208,9 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 ## 環境変数リファレンス
 
-### `tsuzuri --help` が定義する 19 の環境変数
+### `tsuzuri --help` が定義する 20 の環境変数
 
-コンパイラが直接参照するツールチェーン・並列度・知識グラフ・内部コード生成の環境変数は次の 19 個です。
+コンパイラが直接参照するツールチェーン・並列度・知識グラフ・パッケージ取得・内部コード生成の環境変数は次の 20 個です。
 
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
@@ -226,9 +229,10 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
 | `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |
-| `TSUZURI_KG` | 未設定（`check` と `-O0` のプロジェクト実行で有効） | `0` で知識グラフの自動出力を抑止、`1` で最適化ビルドや単一ファイル入力時も強制出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
+| `TSUZURI_KG` | 未設定（`check` と `-O0` のプロジェクト実行で有効） | `0` で知識グラフの自動出力を抑止、`1` で最適化ビルドや単一ファイル入力時、ホストと違うターゲットの `check` でも強制出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
 | `TSUZURI_KG_DIR` | `<ルート>/target/tz/kg` | 知識グラフの出力・照会先ディレクトリ（`--kg-dir` が優先。`tsuzuri mcp` は参照しない） |
 | `TSUZURI_SMT` | `z3`、なければ `cvc5` | `tsuzuri prove` および `--contracts prove` が起動する SMT ソルバーのコマンドまたはパス |
+| `TSUZURI_CURL` | Windows は `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかは `PATH` の `curl` | `tsuzuri fetch` が `https://` の `.tzlib`（URL 依存と `.tzlib` として公開された registry の版）をダウンロードするプログラム。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --max-filesize 67108864 -o <一時ファイル> <URL>`。ほかのコマンドは curl を起動しない（[パッケージ管理](../modules/packages.md#tsuzuri-fetch-と-tsuzurilock-によるオフライン再現性)） |
 | `TSUZURI_RANGE_FLAGS` | `proven` | 整数の範囲証明に基づくコード生成フラグ（`proven`・`off`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
 
 ### キャッシュ・計測・デバッグ・実行時向けの補助環境変数
