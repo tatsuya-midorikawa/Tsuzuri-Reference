@@ -92,7 +92,7 @@ def config_dir :: unit -> string = \() -> ".config"
 if String.len (config_dir ()) > 0 then "ok" else "empty"
 ```
 
-`#ifdef` と違い、条件が成り立たない宣言も構文解析され、未知のキーや値（`os = "win32"` など）は `E0002` になります。条件が成り立たない宣言は、名前解決と型検査の前に、付いている `@link` などの属性と一緒に除かれます。ディレクトリやファイルの単位の切り替えは `Tsuzuri.toml` の `[sources]` で行い、`@cfg` はファイルの中のトップレベルの宣言だけに付けます（式・`namespace`・フィールドには付けられません）。規則の詳細は [契約と属性](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) を参照してください。
+`#ifdef` と違い、条件が成り立たない宣言も構文解析され、未知のキーや値（`os = "win32"` など）は `E0002` になります。条件が成り立たない宣言は、名前解決と型検査の前に、付いている `@link` などの属性と一緒に除かれます。ディレクトリやファイルの単位の切り替えは `Tsuzuri.toml` の `[sources]` で行い、`@cfg` はファイルの中のトップレベルの宣言だけに付けます（式・`namespace`・フィールドには付けられません）。`--target` を取らない `tsuzuri doc`・`tsuzuri api-diff` は、コンパイラを動かしているマシンのターゲットの宣言だけを見ます。規則の詳細は [契約と属性](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) を参照してください。
 
 ### その他の主な属性
 
