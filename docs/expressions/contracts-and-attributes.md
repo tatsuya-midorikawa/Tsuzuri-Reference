@@ -245,10 +245,10 @@ $"{runtime_kind ()}:{String.len (separator ())}"
 すべての宣言は、どのターゲットの実行でも構文解析されます。条件が成り立たない宣言は、名前解決と型検査の前に、その宣言に付いた属性（`@link`・`@weak`・`@trusted`・`@count`・`@last_error`・`@returns_retained`・`@c_layout`・`@cpu`・`@inline`・`@cold`・効果の属性）と一緒にプログラムから除かれます。
 
 - `check`・`build`・`run`・`test`（`--doc` の例を含む）・`bench`・`doc`・`api-diff`・`prove`・`kg`・言語サーバーは、ターゲットに残った宣言だけを見ます（`kg diagram transitions` は、知識グラフを作るホストのターゲットの宣言を読みます）。除いた宣言の名前は参照できず、型検査もコード生成もされません。除いた宣言の名前を書くと、存在しない名前と同じ `E1002` などになり、ほかのターゲットの `@cfg` の宣言にあることは示されません。除いた `extern` の `@link` のライブラリやフレームワークはリンクされません。
-- 同じ名前の宣言を、条件を変えて並べられます（OS ごとの `def`・`record`・`type`・`extern`・`using`）。名前の重複はターゲットに残った宣言の間でだけ調べ、2 つが同じターゲットに残ると `E1001`（`duplicate_name`）です。アクティブパターンは `(|Even|Odd|)` のように、書いた名前で示されます。
+- 同じ名前の宣言を、条件を変えて並べられます（OS ごとの `def`・`record`・`type`・`extern`・`using`）。名前の重複はターゲットに残った宣言の間でだけ調べ、2 つが同じターゲットに残ると `E1001`（`duplicate_name`）です。アクティブパターンは `(|Even|Odd|)` のように、書いた名前で示されます。同じ名前のアクティブパターンを条件を変えて並べたとき、診断はターゲットに残った宣言を指します。
 - ターゲットに残った宣言は、`@cfg` のない宣言と同じに検査されます（純粋性、所有権、効果の属性、`@trusted` と権限）。
 - `tsuzuri fmt` は、条件にかかわらずすべての宣言を整形します（`os = "macos"`、`all(a, b)` の形）。
-- `tsuzuri audit` は、ターゲットで除いた `extern` の宣言も、`[sources]` のほかのターゲットのディレクトリの宣言と同じに報告します。宣言は権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は `W1010`（`extern function 'f' is left out by '@cfg' on this target and not marked '@trusted'; review its contract and add '@trusted' above its declaration`）です。報告の `extern` の行には `other target`（JSON は `"inactive":true`）が付きます（[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。
+- `tsuzuri audit` は、ターゲットで除いた `extern` の宣言も、`[sources]` のほかのターゲットのディレクトリの宣言と同じに報告します。宣言は権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は `W1010`（`extern function 'f' is left out by '@cfg' on this target and not marked '@trusted'; review its contract and add '@trusted' above its declaration`）です。報告の `extern` の行には `other target`（JSON は `"inactive":true`）が付きます。除いた `extern category` が拡張するクラスのクラスオブジェクトは、実行時の名前で示されます（`extern "NSWindow" class Window` なら `OBJC_CLASS_$_NSWindow`。[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。
 - `tsuzuri build --emit tzlib` は、`@cfg` を含むソースを書いたとおりに収録します。
 - ソースのどれかの本文に語の `cfg`（直前と直後が英字・数字・`_` でない `cfg`）があるプロジェクトでは、`[sources]` のターゲットのキーを持つプロジェクトと同じく、解析のキャッシュがターゲットごとに分かれます（構文解析のキャッシュは共有します）。`load_cfg` のような識別子の一部だけでは分かれません。このようなプロジェクトでは、ホストと違うターゲットの `check` は知識グラフを書かず、知識グラフは書いたときのターゲットを記録します（[`check` と `audit` の `--target`](../modules/packages.md#check-と-audit-の---target)）。
 
