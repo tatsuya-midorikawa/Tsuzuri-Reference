@@ -74,7 +74,7 @@ F# の連結リストと同様に、先頭からペアで走査する関数は�
 
 ### コールバックの借用モード（読み取りビュー・`r` 形・`_owned` 形）
 
-- **既定の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` は要素の読み取りビューをコールバックへ渡すため、非 `Copy` 型（`string` など）のリストにもそのまま使用できます。所有値引数を取る名前付き関数（利用者の `def`・ジェネリック `def`・組み込み関数）をそのまま渡した場合も、捕捉環境のない直接呼び出しアダプタへ変換されるためクロージャ確保は 0 回となり、`@no_alloc` 関数内でも使用できます。
+- **既定の読み取りビュー**: `map`・`mapi`・`iter`・`iteri`・`fold`・`fold_back` は要素の読み取りビューをコールバックへ渡すため、非 `Copy` 型（`string` など）のリストにもそのまま使用できます。所有値引数を取る名前付き関数（利用者の `def`・ジェネリック `def`・組み込み関数）をそのまま渡した場合も、捕捉環境のない直接呼び出しアダプタへ変換されるためクロージャ確保は 0 回となり、`@no_alloc` 関数内でも使用できます。型を書かずに `let` で束縛したラムダも渡せます。本体の数値リテラルや演算子の制約を参照の型では満たせないラムダ（`let scale = \v -> v * 3 + 1` の `List.map scale xs`）は、直接書いた形と同じく要素の値を読みます（ヒープを所有する `Copy` の要素を除く。[ラムダ式とクロージャ](../../expressions/lambdas.md#型注釈と双方向型推論)を参照）。このときはラムダを捕捉するアダプタを通るので、`pure def` では `E1029`、`@no_alloc` 関数では `E1031` です。制約のないラムダ（`let keep = \acc _v -> acc` の `List.fold keep 7 xs`）は要素の参照をそのまま受け取るので、アダプタを通らず、`pure def`・`@no_alloc` 関数でも使えます。
 - **明示参照の `r` 形**: `mapr`・`mapir`・`iterr`・`iterir`・`foldr`・`foldr_back`・`existsr`・`forallr`・`findr`・`try_findr`・`minr`・`maxr`・`containsr`・`to_seqr` は常に共有参照 `ref 'a` を扱います。
 - **所有値コールバック `_owned` 形**: `map_owned`・`mapi_owned`・`iter_owned`・`iteri_owned`・`fold_owned`・`fold_back_owned`、および要素を複製する `filter`・`append`・`rev` 等は `Copy<'a>` を要求します。なお `map`・`mapi`・`choose`・`init`・`unfold`・`of_seq` の**出力要素型** `'b` には `Copy` 制約はありません。
 
