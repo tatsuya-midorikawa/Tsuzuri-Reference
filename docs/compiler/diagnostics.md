@@ -47,7 +47,7 @@ Tsuzuri コンパイラは、1 回の実行で独立した複数のエラーを�
 
 - **`note:` と `--> パス:行:列`**: 原因となった宣言や先行ムーブ・先行借用の位置（1 診断あたり最大 16 件。別モジュールの位置も正確なファイルパスで表示）。
 - **`help:`**: 問題を解消するための具体的な書き換え方針。他言語の慣習による頻出の誤記（`pair.0`、`=>` のマッチアーム、`println!`、`Option`、`float`、`str`、`True` 等 40 パターン）には、前後の字句に応じた専用ヒントが表示されます。
-- **標準ライブラリの関数の中で見つかった所有権エラー**: lending イテレータに `Iter.last` を使った場合のように、std の総称関数を特定の型で具体化した本体の中で所有権検査が見つけたエラーは、その関数を使う利用者の呼び出しの式の位置に報告されます（std の関数どうしの呼び出しは 16 段までさかのぼって探されます）。std の中の位置は `note: reported inside '<関数>', which this call uses as '<具体的なシグネチャ>'`（JSON の `role` は `note`）として残り、`help` は `the standard library function cannot be used with these types here; call it with other types or write the loop at this call` に置き換えられます。利用者の総称関数の具体化の中のエラーは位置が変わらず、その具体化を使う呼び出しが `note: used with these types by this call`（JSON の `role` は `via_call`）として足されます。どちらも、コード・`kind`・主のメッセージは変わりません。
+- **標準ライブラリの関数の中で見つかった所有権エラー**: lending イテレータに `Iter.last` を使った場合のように、std の総称関数を特定の型で具体化した本体の中で所有権検査が見つけたエラーは、その関数を使う利用者の呼び出しの式の位置に報告されます。パイプライン（`lend |> Iter.last`）で使うときは、パイプラインの式全体の位置です（std の関数どうしの呼び出しは 16 段までさかのぼって探されます）。std の中の位置は `note: reported inside '<関数>', which this call uses as '<具体的なシグネチャ>'`（JSON の `role` は `note`）として残り、`help` は `the standard library function cannot be used with these types here; call it with other types or write the loop at this call` に置き換えられます。利用者の総称関数の具体化の中のエラーは位置が変わらず、その具体化を使う呼び出しが `note: used with these types by this call`（JSON の `role` は `via_call`）として足されます。どちらも、コード・`kind`・主のメッセージは変わりません。
 - **`fix (<certain|likely|maybe>): <説明>`**: `tsuzuri fix` やエディタのクイックフィックスで適用できる機械的修正案（最大 8 件）。`certain` は意味を変えない確実な書き換え、`likely` は高い確度で妥当な書き換え、`maybe` は人間の確認を前提とする骨格提案（`E1021` で不足アームに `unreachable ()` を補う提案や、編集距離に基づく未知識別子の候補置換など）を表します。
 
 ## JSON Lines 出力（`--json`）
