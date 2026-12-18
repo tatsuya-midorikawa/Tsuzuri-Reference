@@ -101,6 +101,8 @@ total + out[0] + out[1]
 | `ref mut T`（または `mut T`） | `r: ref mut T` | `ref mut r`（排他再借用） |
 | 値型 `T`（`Copy` 型のみ） | `r: ref T` または `ref mut T` | `deref r`（自動参照外し） |
 
+型がまだ決まっていない演算の結果を `ref 'a` の仮引数へ渡すと、結果は `'a` の値として貸されます（型を書かない `let show = \a b -> Debug.print (a + b)` の `a + b`。`show 1 2` は `3` を出力します）。
+
 ```tsuzuri run=30
 def twice_len :: ref string -> i64 = \s -> s.length * 2
 
