@@ -208,9 +208,9 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 ## 環境変数リファレンス
 
-### `tsuzuri --help` が定義する 21 の環境変数
+### `tsuzuri --help` が定義する 23 の環境変数
 
-コンパイラが直接参照するツールチェーン・並列度・知識グラフ・パッケージ取得・内部コード生成の環境変数は次の 21 個です。
+コンパイラが直接参照するツールチェーン・並列度・知識グラフ・パッケージ取得・内部コード生成の環境変数は次の 23 個です。
 
 | 環境変数 | 既定値 | 役割と解決規則 |
 | --- | --- | --- |
@@ -235,6 +235,8 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 | `TSUZURI_CURL` | Windows は `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかは `PATH` の `curl` | `tsuzuri fetch` が `https://` の `.tzlib`（URL 依存と `.tzlib` として公開された registry の版）をダウンロードするプログラム。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --max-filesize 67108864 -o <一時ファイル> <URL>`。ほかのコマンドは curl を起動しない（[パッケージ管理](../modules/packages.md#tsuzuri-fetch-と-tsuzurilock-によるオフライン再現性)） |
 | `TSUZURI_RANGE_FLAGS` | `proven` | 整数の範囲証明に基づくコード生成フラグ（`proven`・`off`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
 | `TSUZURI_DROP_PLAN` | `static` | ムーブ済みの値の解放とゼロ書き込みを出力するかを選ぶコード生成フラグ（`static`・`off`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
+| `TSUZURI_TAG_FACTS` | `proven` | 列挙型タグの範囲証明に基づくコード生成フラグ（`proven`・`off`・`audit`）。不正値はエラー |
+| `TSUZURI_SIMPLIFY` | `on` | コード生成前の型付き AST 簡約パス（`on`・`off`）。`-O1`〜`-O3`（`-g`・`--coverage`・`--overflow-report` を除く）で動作し、ビルドキャッシュキーに含まれる（下記参照） |
 
 ### キャッシュ・計測・デバッグ・実行時向けの補助環境変数
 
@@ -277,6 +279,17 @@ Tsuzuri の通常の整数演算（`+`・`-`・`*`）は常に型のビット幅
 | `audit` | `off` と同じく両方を出力したうえで、`static` が省く解放が必要だったとき、または `static` が残す解放が 2 回目だったときにトラップする検査を加える | 解放計画の健全性を調べるテスト用 |
 
 値を解放する回数・順序・時点、計算結果、診断、終了コードは、どの値でも変わりません。上記以外の文字列を指定すると、IR を出力するコマンドで `E2000` になります（`check` と `lsp` はこの変数を読みません）。設定値はビルドキャッシュのキーに含まれます。
+
+### 型付き AST 簡約フラグ（`TSUZURI_SIMPLIFY`）
+
+`TSUZURI_SIMPLIFY` は、コード生成前の汎用的な型付き AST 簡約パス（既知関数値の伝播、ラムダ式／高階呼び出しのインライン展開、捕捉埋め込み、不要束縛の除去、既知コンストラクタ `match` の除去、`match` の押し込み）を制御します。
+
+| 設定値 | 挙動 | 用途 |
+| --- | --- | --- |
+| `on`（既定・空文字列も同一） | `-O1`〜`-O3` ビルド（ヘッダー・カーネル出力、`-g`、`--coverage`、`--overflow-report` を除く）で簡約を実行 | 通常の最適化ビルド |
+| `off` | 型付き AST 簡約を省略 | 簡約なしの基準 IR・性能比較用 |
+
+`-O0`・`-Os`・`-Oz` では設定にかかわらず簡約を実行しません。評価順序・トラップの種類と順序・解放の回数と順序・診断・終了コードは不変です。`--trap-info` 指定時は呼び出し元のトラップ位置を継承する std 関数等をインライン展開せず、`@inline(never)` が付与された関数も展開しません。上記以外の文字列を指定すると IR 生成コマンド（および `check --report specialization`）で `E2000` になります。値はビルドキャッシュキーに含まれます。
 
 ## 関連項目
 

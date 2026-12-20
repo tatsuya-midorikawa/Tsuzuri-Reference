@@ -192,7 +192,7 @@ Maybe.or 0 (Channel.recv ch)
 | `Arena.get_mut` | `own Arena.Handle<'a> -> ref mut Arena<'a> -> Maybe<ref mut 'a>` | $O(1)$ | 有効ハンドルなら排他借用を `Some` で返し、無効・予約中なら `None` |
 | `Arena.at` | `own Arena.Handle<'a> -> ref Arena<'a> -> ref 'a` | $O(1)$ | 要素の共有借用を返す（無効・予約中はトラップ。`ref g[h]`・`ref h@[g]` と等価） |
 | `Arena.at_mut` | `own Arena.Handle<'a> -> ref mut Arena<'a> -> ref mut 'a` | $O(1)$ | 要素の排他借用を返す（無効・予約中はトラップ。`ref mut g[h]`・`ref mut h@[g]` と等価） |
-| `Arena.iter` | `ref Arena<'a> -> Seq<(Arena.Handle<'a> * ref 'a)>` | 全体 $O(n)$ | 密な格納順で `(ハンドル, 要素の共有借用)` を遅延列挙する |
+| `Arena.iter` | `ref { r } Arena<'a> -> Arena.Iter<'a> { r }` | 全体 $O(n)$ | 密な格納順で `(ハンドル, 要素の共有借用)` を列挙する `Iterator` レコードを返す |
 
 ### 挿入・削除・更新・先行予約
 

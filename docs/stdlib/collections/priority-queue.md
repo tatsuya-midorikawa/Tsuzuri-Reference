@@ -55,7 +55,7 @@ $"peek={peek_text} first={first} mut_order={Vec.to_array drained}"
 
 既存の `(element, priority)` の配列や `Seq` から初期化するときは `PriorityQueue.of_array` または `PriorityQueue.of_seq` を使用します。最後の内部ノード `(count - 2) >>> 2` から逆順に `sift_down` する Floyd のボトムアップ構築法により、要素数 $n$ に対して線形時間 $O(n)$ でヒープを構築します。
 
-`PriorityQueue` を `for x in queue` に直接渡すことはできないため（`E1005`）、全要素を走査したい場合は `PriorityQueue.iter queue` で `Seq<(ref 'element * ref 'priority)>` を取得します。`iter` が列挙する順序は内部ヒープ配列の格納順であり、優先度昇順ではありません。
+`PriorityQueue` を `for x in queue` に直接渡すことはできないため（`E1005`）、全要素を走査したい場合は `PriorityQueue.iter queue` で `PriorityQueue.Iter<'element, 'priority> { r }`（`Iterator`）を取得します（`Seq` が必要な場合は `Seq.of_iter`）。`iter` が列挙する順序は内部ヒープ配列の格納順であり、優先度昇順ではありません。
 
 ```tsuzuri run=sum%3D60%20min_seq%3D10
 let q = PriorityQueue.of_array [("a", 30), ("b", 10), ("c", 20)]
@@ -172,7 +172,7 @@ $"cleared_cap={cleared_cap} trimmed={trimmed} nan_first={nan_first}"
 | `PriorityQueue.cap` | `ref PriorityQueue<'element, 'priority> -> i64` | 再確保なしで格納できる内部バッファ容量を返す |
 | `PriorityQueue.is_empty` | `ref PriorityQueue<'element, 'priority> -> bool` | 要素数が `0` であれば `true` を返す |
 | `PriorityQueue.peek` | `ref PriorityQueue<'element, 'priority> -> Maybe<(ref 'element * ref 'priority)>` | 最小優先度の `(ref 'element * ref 'priority)` を削除せず借用して返す（空なら `None`） |
-| `PriorityQueue.iter` | `ref PriorityQueue<'element, 'priority> -> Seq<(ref 'element * ref 'priority)>` | 内部ヒープ配列順（未整列）に全要素の共有参照を列挙する遅延 `Seq` を返す |
+| `PriorityQueue.iter` | `ref { r } PriorityQueue<'element, 'priority> -> PriorityQueue.Iter<'element, 'priority> { r }` | 内部ヒープ配列順（未整列）に全要素の共有参照を列挙する `Iterator` レコードを返す |
 
 ### 投入・取り出し・複合操作
 

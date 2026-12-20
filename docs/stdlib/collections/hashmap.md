@@ -199,7 +199,7 @@ $"{ seeded["y"] } {HashMap.longest_probe seeded >= 0}"
 | `HashMap.keys` | `Copy<'key> => ref HashMap<'key, 'value> -> ['key]` | エントリ配列順のキー配列を返す |
 | `HashMap.values` | `Copy<'value> => ref HashMap<'key, 'value> -> ['value]` | エントリ配列順の値配列を返す |
 | `HashMap.fold` | `own ('state -> ref 'key -> ref 'value -> 'state) -> own 'state -> ref HashMap<'key, 'value> -> 'state` | エントリ配列順にキーと値を共有借用して左畳み込みを行う |
-| `HashMap.iter` | `ref HashMap<'key, 'value> -> Seq<(ref 'key * ref 'value)>` | エントリ配列順に `(ref 'key * ref 'value)` を列挙する遅延 `Seq` を返す |
+| `HashMap.iter` | `ref { r } HashMap<'key, 'value> -> HashMap.Iter<'key, 'value> { r }` | エントリ配列順に `(ref 'key * ref 'value)` を列挙する `Iterator` レコードを返す |
 
 ## 計算量
 

@@ -57,7 +57,7 @@ $"len={Set.len s} has1={Set.contains 1 s} has2={Set.contains 2 s}"
 
 ## 昇順走査
 
-`Set` に対して直接 `for x in set` と書くことはできないため（`E1005`）、`Set.iter set` で `Seq<ref 'key>` を取得するか `Set.fold` を用いて昇順に走査します。
+`Set` に対して直接 `for x in set` と書くことはできないため（`E1005`）、`Set.iter set` で `Set.Iter<'key> { r }`（`Iterator`、ヒープ確保なし）を取得するか `Set.fold` を用いて昇順に走査します（`Seq` が必要な場合は `Seq.of_iter`）。
 
 ```tsuzuri run=abc%2060
 let words = Set.empty() |> Set.insert "b" |> Set.insert "c" |> Set.insert "a"
@@ -98,7 +98,7 @@ $"{joined} {total}"
 | --- | --- | --- |
 | `Set.to_array` | `Copy<'key> => ref Set<'key> -> ['key]` | 全要素を昇順に格納した所有配列を返す |
 | `Set.fold` | `own ('state -> ref 'key -> 'state) -> own 'state -> ref Set<'key> -> 'state` | 要素を共有借用しながら昇順に左畳み込みを行う |
-| `Set.iter` | `ref Set<'key> -> Seq<ref 'key>` | 要素への共有参照を昇順に列挙する遅延 `Seq` を返す |
+| `Set.iter` | `ref { r } Set<'key> -> Set.Iter<'key> { r }` | 要素への共有参照を昇順に列挙する `Iterator` レコードを返す |
 | `Set.chunk_count` | `ref Set<'key> -> i64` | 内部チャンク数を返す（空集合は `0`、テスト・診断用） |
 | `Set.invariants_hold` | `Ord<'key> => ref Set<'key> -> bool` | 単層上限（1,024）・多チャンク時のサイズ上限（512）・隣接和下限（> 256）・キー厳密昇順の不変条件を検証する（テスト用） |
 

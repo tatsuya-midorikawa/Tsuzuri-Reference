@@ -149,7 +149,7 @@ HashSet.len seeded
 | `HashSet.remove_mut` | `(Hash<'key>, Eq<'key>) => ref 'key -> ref mut HashSet<'key> -> bool` | 要素を共有借用してインプレースで swap-remove し、削除成否を `bool` で返す |
 | `HashSet.to_array` | `Copy<'key> => ref HashSet<'key> -> ['key]` | 内部エントリ順の要素配列を返す |
 | `HashSet.fold` | `own ('state -> ref 'key -> 'state) -> own 'state -> ref HashSet<'key> -> 'state` | 内部エントリ順に要素を共有借用して左畳み込みを行う |
-| `HashSet.iter` | `ref HashSet<'key> -> Seq<ref 'key>` | 内部エントリ順に要素の共有参照を列挙する遅延 `Seq` を返す |
+| `HashSet.iter` | `ref { r } HashSet<'key> -> HashSet.Iter<'key> { r }` | 内部エントリ順に要素の共有参照を列挙する `Iterator` レコードを返す |
 
 ## 計算量
 
