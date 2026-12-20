@@ -63,7 +63,7 @@ $"tea={tea} cake={cake} has_tea={Map.has "tea" prices}"
 
 ## 昇順走査とイテレータ
 
-`Map` 自体は `for ... in` に直接渡せないため（`E1005`）、`Map.iter map` で `Seq<(ref 'key * ref 'value)>` を取得して走査するか、`Map.fold` を使用します。どちらも非 `Copy` のキーや値を複製せずにキー昇順で処理できます。
+`Map` 自体は `for ... in` に直接渡せないため（`E1005`）、`Map.iter map` で `Map.Iter<'key, 'value> { r }`（`Iterator`、ヒープ確保なし）を取得して走査するか、`Map.fold` を使用します。どちらも非 `Copy` のキーや値を複製せずにキー昇順で処理できます（`Seq` が必要な場合は `Seq.of_iter`）。
 
 ```tsuzuri run=a%3D10%3Bb%3D20%3Bc%3D30%3B
 let table =
@@ -108,7 +108,7 @@ out
 | `Map.keys` | `Copy<'key> => ref Map<'key, 'value> -> ['key]` | 昇順に並んだキーの配列を返す |
 | `Map.values` | `Copy<'value> => ref Map<'key, 'value> -> ['value]` | キー昇順に対応する値の配列を返す |
 | `Map.fold` | `own ('state -> ref 'key -> ref 'value -> 'state) -> own 'state -> ref Map<'key, 'value> -> 'state` | キーと値を共有借用しながらキー昇順に左畳み込みを行う |
-| `Map.iter` | `ref Map<'key, 'value> -> Seq<(ref 'key * ref 'value)>` | キー昇順に `(ref 'key * ref 'value)` を列挙する遅延 `Seq` を返す |
+| `Map.iter` | `ref { r } Map<'key, 'value> -> Map.Iter<'key, 'value> { r }` | キー昇順に `(ref 'key * ref 'value)` を列挙する `Iterator` レコードを返す |
 | `Map.chunk_count` | `ref Map<'key, 'value> -> i64` | 内部チャンク数を返す（空マップは `0`、テスト・診断用） |
 | `Map.invariants_hold` | `Ord<'key> => ref Map<'key, 'value> -> bool` | 単層上限（1,024）・多チャンク時のチャンクサイズ上限（512）・隣接チャンク和下限（> 256）・キー昇順性の不変条件を検証する（テスト用） |
 

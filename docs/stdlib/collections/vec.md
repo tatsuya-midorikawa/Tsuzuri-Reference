@@ -244,7 +244,7 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.is_empty` | `ref Vec<'a> -> bool` | 要素数が `0` であれば `true` を返す（組み込み） |
 | `Vec.at` | `i64 -> ref Vec<'a> -> ref 'a` | 指定位置の要素への共有参照を返す（範囲外はトラップ、組み込み） |
 | `Vec.get` | `Copy<'a> => i64 -> ref Vec<'a> -> Maybe<'a>` | 指定位置の要素を `Some` で返す（範囲外は `None`、組み込み） |
-| `Vec.iter` | `ref Vec<'a> -> Seq<ref 'a>` | 要素への共有参照を昇順に列挙する `Seq` を返す |
+| `Vec.iter` | `ref { r } Vec<'a> -> Vec.Iter<'a> { r }` | 要素への共有参照を昇順に列挙する `Iterator` レコードを返す |
 | `Vec.as_slice` | `ref Vec<'a> -> ref ['a]` | 初期化済みの要素を共有スライスとして複製なしで借用する |
 | `Vec.as_mut_slice` | `ref mut Vec<'a> -> ref mut ['a..]` | 初期化済みの要素を排他スライスとして複製なしで借用する（長さ・容量は不変） |
 | `Vec.at_mut` | `own i64 -> ref mut Vec<'a> -> ref mut 'a` | 指定位置の要素への排他参照を返す（範囲外はトラップ） |
@@ -447,7 +447,7 @@ $"has_long={has_long} pos={pos} len={len}"
 
 ## 反復走査
 
-`Vec` は `for x in v do ...` で直接走査でき、ループ変数は読み取り専用の要素ビューとなります（非 `Copy` 要素もコピーせずにフィールド等を参照可能）。`Seq` パイプラインへ渡す場合は `Vec.iter v` で `Seq<ref 'a>` を取得します。
+`Vec` は `for x in v do ...` で直接走査でき、ループ変数は読み取り専用の要素ビューとなります（非 `Copy` 要素もコピーせずにフィールド等を参照可能）。`Seq` パイプラインへ渡す場合は `Seq.of_iter (Vec.iter v)` で `Seq<ref 'a>` を取得します。
 
 ```tsuzuri run=letters%3D6%20via_iter%3D6
 let mut words: Vec<string> = Vec.empty()

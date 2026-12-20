@@ -12,7 +12,7 @@
 - 定数長さパラメータ `const N: i64` は固定長配列と同じ `0 <= N <= 65,536` の範囲をとります（65,536 超過または具体化後の型サイズが 64 KiB のインラインレイアウト上限を超える場合は `E1010`）。`N = 0` も有効であり、空時はインラインのまま初回追加で即座にヒープへ移行します。
 - 純粋な標準ライブラリ実装として内部に固定長配列 `['a; N]` を保持するため、要素型 `'a` は `Copy<'a>` を対象とします。`empty`・`of_slice`・`of_array`・`Default` はインラインスロット初期化のため `Default<'a>` も要求しますが、`Default` を持たない `Copy` 型では任意の初期値を渡す `SmallVec.with_fill` を使用できます。
 - 要素数が `N` 以下の間はヒープ確保 **0 回**で動作し、`N` を超過すると容量 `max(必要要素数, if N < 2 then 4 else N * 2)` の `Vec<'a>` へ 1 回でスピルします。スピル後は `pop` や `clear` を行ってもヒープ容量を維持して再利用します。
-- `as_slice` は `ref ['a]`、`at` は `ref 'a`、`iter` は `Seq<ref 'a>` をコピー・確保なしで返します。
+- `as_slice` は `ref ['a]`、`at` は `ref 'a`、`iter` は `SmallVec.Iter<'a, N> { r }`（`Iterator`）をコピー・確保なしで返します。
 - `Eq`・`Ord`・`Hash`・`Display`・`Default` インスタンスを提供し、比較・ハッシュ・表示はすべて `as_slice` 経由で定義されるため、インライン状態とスピル後で同一要素列であれば常に結果が一致します。
 
 ## 基本的な使い方
@@ -76,7 +76,7 @@ SmallVec.to_array v
 
 ## 参照・反復・標準型クラスインスタンス
 
-`SmallVec` を `for x in v` へ直接渡すことはできないため（`E1005`）、`for x in SmallVec.iter v` で `Seq<ref 'a>` を走査するか、`SmallVec.as_slice v` で共有スライスを取得します。
+`SmallVec` を `for x in v` へ直接渡すことはできないため（`E1005`）、`for x in SmallVec.iter v` で `SmallVec.Iter<'a, N> { r }`（`Iterator`）を走査するか、`SmallVec.as_slice v` で共有スライスを取得します。
 
 `SmallVec<'a, N>` は要素型の制約に応じて以下の 5 つの標準インスタンスを提供します。
 
@@ -128,7 +128,7 @@ $"eq={eq} hash_eq={hash_eq} iter_sum={iter_sum} cleared={SmallVec.is_empty (ref 
 | `SmallVec.as_slice` | `ref SmallVec<'a, N> -> ref ['a]` | 保持中の要素をコピー・確保なしで連続スライスとして借用する |
 | `SmallVec.get` | `Copy<'a> => own i64 -> ref SmallVec<'a, N> -> Maybe<'a>` | `index` 位置の要素のコピーを `Some` で返す（範囲外は `None`） |
 | `SmallVec.at` | `own i64 -> ref SmallVec<'a, N> -> ref 'a` | `index` 位置の要素への共有参照を返す（範囲外はトラップ） |
-| `SmallVec.iter` | `ref SmallVec<'a, N> -> Seq<ref 'a>` | 添字順に要素の共有参照を列挙する遅延 `Seq` を返す |
+| `SmallVec.iter` | `ref { r } SmallVec<'a, N> -> SmallVec.Iter<'a, N> { r }` | 添字順に要素の共有参照を列挙する `Iterator` レコードを返す |
 | `SmallVec.clone` | `Copy<'a> => ref SmallVec<'a, N> -> SmallVec<'a, N>` | 複製を返す（インライン時はヒープ確保 0 回） |
 | `SmallVec.to_array` | `Copy<'a> => own SmallVec<'a, N> -> ['a]` | 所有配列へ変換する（スピル済みならコピーなしでバッファを移送） |
 

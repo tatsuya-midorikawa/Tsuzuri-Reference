@@ -10,7 +10,7 @@
 - .NET の `IEnumerable<T>` とは異なり、同じ `Seq` を複数回走査することはできません。`for ... in` ループ、`Seq.next`、`Seq.to_array` で一度消費すると所有権が移動し、再利用は `E1012` としてコンパイル時に防止されます。
 - `Seq.map` と `Seq.filter` は計算を即座に実行せず、終端操作（`for ... in`、`Seq.next`、`Seq.to_array`）が呼ばれた時点で1要素ずつ評価を進めます。
 - `for ... in` ループの途中で `break` して脱出した場合でも、未消費の先頭要素およびクロージャ環境が保持するリソースはデストラクタによって安全に解放されます。
-- `Map`・`Set`・`HashMap`・`HashSet`・`Vec` の `iter`、および `Array.to_seqr`・`List.to_seqr` はすべて要素への共有参照を列挙する `Seq` を返します。
+- `Array.to_seqr` と `List.to_seqr` は要素への共有参照を列挙する `Seq` を返します（`Array.to_seq`・`List.to_seq` も同様）。`Vec`・`Map`・`Set`・`HashMap`・`HashSet`・`SmallVec`・`Arena`・`PriorityQueue` の `iter` は各モジュールの具体 `Iterator` レコードを返し、`Seq` が必要な場合は `Seq.of_iter` で変換します。
 - ゼロアロケーションかつインプレース状態更新で高速に走査・変換したいホットパスや文字列・バイト列分割には、スタック値イテレータの [`Iter`](./iter.md) が適しています。
 
 ## 基本的な使い方
@@ -20,7 +20,8 @@
 - **`Seq.empty()`**: 要素を持たない空シーケンスを生成します（0引数関数のため括弧を密着させます）。
 - **`Seq.once value`**: 所有値1つだけを生成するシーケンスを作ります。
 - **`Seq.defer step`**: 初回読み取り時まで `step ()`（戻り値 `(Seq<'a> * Maybe<'a>)`）の実行を遅延させます。
-- **`Seq.unfold generator state`**: 状態遷移関数 `'state -> Maybe<('a * 'state)>` が `None` を返すまで要素と次状態を順次生成します（`'state` にはクロージャ捕捉可能な型を表す `Capture<'state>` 制約が課されます）。
+- **`Seq.unfold generator state`**: 状態遷移関数 `'state -> Maybe<('a * 'state)>` が `None` を返すまで要素と次状態を順次生成します（`'state` にはクロージャ捕捉可能な型を表す `Capture<'state>` 制約が課されます）。内部状態ボックスをその場で再利用するため、要素ごとのヒープ確保は行いません。
+- **`Seq.of_iter iterator`**: 任意の値型 `Iterator<'it, 'a>` を遅延 `Seq<'a>` へ変換します（PR71 Phase 4）。
 
 ```tsuzuri run=single%3D42%20powers%3D%5B1%2C%202%2C%204%2C%208%2C%2016%5D
 let one = Seq.once 42
@@ -41,7 +42,7 @@ $"single={first} powers={powers}"
 
 ## 引数の順序
 
-[引数の順序](../conventions.md)の原則に従い、`Seq` を受け取る操作関数（`Seq.next`・`Seq.map`・`Seq.filter`・`Seq.to_array`）はすべて対象の `Seq<'a>` を**最後の引数**にとります。生成関数の `Seq.unfold` は状態遷移コールバックを第1引数、初期状態を第2引数にとります（`Seq.empty()` は0引数、`Seq.once`・`Seq.defer` は1引数関数です）。
+[引数の順序](../conventions.md)の原則に従い、`Seq` を受け取る操作関数（`Seq.next`・`Seq.map`・`Seq.filter`・`Seq.to_array`）はすべて対象の `Seq<'a>` を**最後の引数**にとります。生成関数の `Seq.unfold` は状態遷移コールバックを第1引数、初期状態を第2引数にとり、`Seq.of_iter` は変換元の反復子を引数にとります（`Seq.empty()` は0引数、`Seq.once`・`Seq.defer` は1引数関数です）。
 
 ```tsuzuri run=result%3D%5B0%2C%206%2C%2012%2C%2018%5D%20sum%3D36
 let result =
@@ -74,17 +75,20 @@ $"acc={acc}"
 
 ### 標準コレクションのイテレータ関数との対応
 
-`Array`・`Vec`・`List`・文字列・整数範囲・`Seq` は `for ... in` に直接渡して走査できます。一方、`Map`・`Set`・`HashMap`・`HashSet` は直接 `for` に渡せないため（`E1005`）、以下の関数で `Seq` を取得して走査します。
+`Array`・`Vec`・`List`・文字列・整数範囲・`Seq` は `for ... in` に直接渡して走査できます。一方、`Map`・`Set`・`HashMap`・`HashSet`・`SmallVec`・`Arena`・`PriorityQueue` は直接 `for` に渡せないため（`E1005`）、以下の関数でイテレータまたは `Seq` を取得して走査します（各 `*.iter` は具体 `Iterator` レコードを返し、`Seq` が必要な場合は `Seq.of_iter` を使用します）。
 
-| コレクション | 共有参照列の取得 | 返却される `Seq` 型 | 備考 |
+| コレクション | 反復子の取得 | 戻り値の型 | 備考 |
 | --- | --- | --- | --- |
 | **[Array](./array.md)** | `Array.to_seqr xs` | `Seq<ref 'a>` | インデックス昇順（`Copy` 値列は `Array.to_seq`） |
-| **[Vec](./vec.md)** | `Vec.iter v` | `Seq<ref 'a>` | インデックス昇順 |
+| **[Vec](./vec.md)** | `Vec.iter v` | `Vec.Iter<'a> { r }` | インデックス昇順（`Iterator`、ヒープ確保なし） |
 | **[List](./list.md)** | `List.to_seqr xs` | `Seq<ref 'a>` | 初回に $O(n)$ で参照テーブルを構築（単純走査には直接 `for` を推奨） |
-| **[Map](./map.md)** | `Map.iter m` | `Seq<(ref 'k * ref 'v)>` | キーの `Ord` 昇順 |
-| **[Set](./set.md)** | `Set.iter s` | `Seq<ref 'k>` | 要素の `Ord` 昇順 |
-| **[HashMap](./hashmap.md)** | `HashMap.iter m` | `Seq<(ref 'k * ref 'v)>` | 内部エントリ配列順 |
-| **[HashSet](./hashset.md)** | `HashSet.iter s` | `Seq<ref 'k>` | 内部エントリ配列順 |
+| **[Map](./map.md)** | `Map.iter m` | `Map.Iter<'k, 'v> { r }` | キーの `Ord` 昇順（`Iterator`、ヒープ確保なし） |
+| **[Set](./set.md)** | `Set.iter s` | `Set.Iter<'k> { r }` | 要素の `Ord` 昇順（`Iterator`、ヒープ確保なし） |
+| **[HashMap](./hashmap.md)** | `HashMap.iter m` | `HashMap.Iter<'k, 'v> { r }` | 内部エントリ配列順（`Iterator`、ヒープ確保なし） |
+| **[HashSet](./hashset.md)** | `HashSet.iter s` | `HashSet.Iter<'k> { r }` | 内部エントリ配列順（`Iterator`、ヒープ確保なし） |
+| **[SmallVec](./small-vec.md)** | `SmallVec.iter v` | `SmallVec.Iter<'a, N> { r }` | 添字順（`Iterator`、ヒープ確保なし） |
+| **[Arena](../memory/arena.md)** | `Arena.iter a` | `Arena.Iter<'a> { r }` | 密な格納順（`Iterator`、ヒープ確保なし） |
+| **[PriorityQueue](./priority-queue.md)** | `PriorityQueue.iter q` | `PriorityQueue.Iter<'e, 'p> { r }` | 内部ヒープ配列順（`Iterator`、ヒープ確保なし） |
 
 借用イテレータ `Seq<ref ...>` が生存している間、借用元のコレクションに対するムーブや更新・排他借用はコンパイル時に禁止されます（`E1014`）。
 
@@ -102,7 +106,7 @@ Tsuzuri にはクロージャベースの `Seq<'a>` と、スタック値プロ�
 
 | 観点 | `Iterator<Self, Item>` / [`Iter`](./iter.md) | `Seq<'a>` |
 | --- | --- | --- |
-| 状態の配置とアロケーション | スタック上の具体レコード（**ヒープアロケーション 0 回**、`@no_alloc` 対応） | `Seq.defer` による遅延クロージャ環境をステップごとにヒープ確保 |
+| 状態の配置とアロケーション | スタック上の具体レコード（**ヒープアロケーション 0 回**、`@no_alloc` 対応） | `Seq.unfold`・`map`・`filter`・`of_iter`・`to_seq` は構築時に環境ボックスを 1 回確保し再利用（**要素ごとの確保なし**）。`Seq.defer` のみステップごとに確保 |
 | 進行プロトコルとディスパッチ | `Iterator.next :: ref mut Self -> Maybe<Item>` をインプレース更新し、具体型へ単相化（間接呼び出しなし） | `Seq.next :: own Seq<'a> -> (Seq<'a> * Maybe<'a>)` で所有権を移動し、クロージャを間接呼び出し |
 | 型の統一（型消去） | アダプタごとに具体型（`Take`・`MapIter`・`Filter` 等）が異なり、`dyn Iterator` は不可（`E1028`） | 生産者の種類やアダプタ段数にかかわらず単一の型 `Seq<'a>` に統一される |
 | 部分消費後の再開 | `for x in ref mut iter` で `break` 後も元の変数から残りを読み進められる | `for x in seq` は所有権を消費（ステップ単位の保持には手動の `Seq.next` ループを使用） |
