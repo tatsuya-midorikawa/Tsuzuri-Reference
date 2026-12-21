@@ -143,7 +143,7 @@ flowchart TD
     S6 -->|いいえ| E2["未定義エラー E1002 / E1004"]
 ```
 
-`Tsuzuri.toml` を持つパッケージでは、どの段でも、候補になるのはそのパッケージ自身のモジュール、`[dependencies]` に直接書いたパッケージのモジュール、`std` のモジュールだけです。間接依存のパッケージのモジュールは候補にならず、名前で書くと未定義と同じ診断になります（[パッケージの境界と直接依存](imports-and-visibility.md#パッケージの境界と直接依存)）。
+`Tsuzuri.toml` を持つパッケージでは、どの段でも、候補になるのはそのパッケージ自身のモジュール、`[dependencies]` に直接書いたパッケージのモジュール、`std` のモジュールだけです。間接依存のパッケージのモジュールは候補にならず、名前で書くと `E1002`・`E1004`（`using` は `E1011`）になり、範囲外の名前は候補・修正案から除かれ、解決できるパッケージを `[dependencies]` に足す案内が表示されます（[パッケージの境界と直接依存](imports-and-visibility.md#パッケージの境界と直接依存)）。
 
 式の中で `name.member` と書いた場合、スコープ内に `name` というローカル変数や仮引数が存在すると、モジュール参照よりも**ローカル変数のフィールドアクセスが優先**されます（シャドーイング）。その状態で同名のモジュールを参照したい場合は、完全修飾名 `App::Box.make` を用いるかローカル変数名を変更します。
 
@@ -180,7 +180,7 @@ Utf8String      Vec             WaitGroup       ZString         ZUtf8String
 
 ## エントリーポイント（`Main.tz`）
 
-`tsuzuri run` および実行ファイル出力（`tsuzuri build` の既定 `--emit exe`）では、**選択したプロジェクトルート直下の `Main.tz`** だけがエントリーポイントになります（サブディレクトリ内の `Sub/Main.tz` は通常モジュールとして扱われます）。ライブラリ出力や `tsuzuri check`・`tsuzuri test`・`tsuzuri doc` では `Main.tz` は必須ではありません。
+`tsuzuri run` および実行ファイル出力（`tsuzuri build` の既定 `--emit exe`）では、**選択したプロジェクトルート直下の `Main.tz`** だけがエントリーポイントになります（サブディレクトリ内の `Sub/Main.tz` は通常モジュールとして扱われます）。ライブラリ出力や `tsuzuri check`・`tsuzuri audit`・`tsuzuri fix`・`tsuzuri watch check`・`tsuzuri test`・`tsuzuri doc` では `Main.tz` は必須ではありません（`Tsuzuri.toml` があるディレクトリ）。
 
 `Main.tz` のエントリーポイントは、次の **2形式のうちいずれか一方のみ** で記述します。両方を同じ `Main.tz` に混在させた場合や、`Main.tz` 以外のモジュールにトップレベル式を記述した場合は `E2004` となります。
 

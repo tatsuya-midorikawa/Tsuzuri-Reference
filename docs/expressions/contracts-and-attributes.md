@@ -226,7 +226,7 @@ $"{runtime_kind ()}:{String.len (separator ())}"
 
 - `all`・`any`・`not` の中の最後の条件の後には `,` を書けます。
 - 1 つの宣言に `@cfg` を 2 つ以上付けると、すべての条件が成り立つときだけ宣言が入ります（`all` と同じです）。
-- ターゲットは `--target` で決まります。`--target` のない実行と `--target native` はコンパイラを動かしているマシンをターゲットにし、`doc`・`api-diff`・言語サーバーも同じです。開発機と違う OS の宣言は `tsuzuri check --target <TRIPLE>` で検査できます（[対応プラットフォームとクロスコンパイル](../compiler/platforms.md#開発機と違うターゲットの検査)）。
+- ターゲットは `--target` で決まります。`--target` のない実行と `--target native` はコンパイラを動かしているマシンをターゲットにし（`doc` も同じ）、`api-diff` は `--target` 省略時に全 7 プロファイルを比較し（`--target` で 1 つに絞り込み可能）、言語サーバーはこのマシンをターゲットにします。開発機と違う OS の宣言は `tsuzuri check --target <TRIPLE>` で検査できます（[対応プラットフォームとクロスコンパイル](../compiler/platforms.md#開発機と違うターゲットの検査)）。
 - 条件の入れ子の深さ（`os = "..."` が 1、`all`・`any`・`not` はその中の条件の深さに 1 を足した値）の上限は 16、1 つの `all`・`any` の条件の数の上限は 64 です。超えると `E1017`（`cfg_predicate_limit`）です。
 - 未知のキー（`target_os = "windows"` など）と書き方の誤り（`not()`、`os = macos` など）は `E0002`（`cfg_attribute_syntax`）、未知の値（`os = "win32"`・`os = "darwin"`、`{...}` を含む補間文字列など）は `E0002`（`unknown_cfg_target_value`）です。条件が成り立たない宣言でも構文解析のときに報告されるので、書き間違いで宣言が気づかれないまま消えることはありません。
 - `cfg`・`os`・`arch`・`family`・`all`・`any`・`not` は予約語ではなく、`@cfg(...)` の外では普通の識別子として使えます（`let cfg = 1`）。
@@ -244,13 +244,13 @@ $"{runtime_kind ()}:{String.len (separator ())}"
 
 すべての宣言は、どのターゲットの実行でも構文解析されます。条件が成り立たない宣言は、名前解決と型検査の前に、その宣言に付いた属性（`@link`・`@weak`・`@trusted`・`@count`・`@last_error`・`@returns_retained`・`@c_layout`・`@cpu`・`@inline`・`@cold`・効果の属性）と一緒にプログラムから除かれます。
 
-- `check`・`build`・`run`・`test`（`--doc` の例を含む）・`bench`・`doc`・`api-diff`・`prove`・`kg`・言語サーバーは、ターゲットに残った宣言だけを見ます（`kg diagram transitions` は、知識グラフを作るホストのターゲットの宣言を読みます）。除いた宣言の名前は参照できず、型検査もコード生成もされません。除いた宣言の名前を書くと、存在しない名前と同じ `E1002` などになり、ほかのターゲットの `@cfg` の宣言にあることは示されません。除いた `extern` の `@link` のライブラリやフレームワークはリンクされません。
-- 同じ名前の宣言を、条件を変えて並べられます（OS ごとの `def`・`record`・`type`・`extern`・`using`）。名前の重複はターゲットに残った宣言の間でだけ調べ、2 つが同じターゲットに残ると `E1001`（`duplicate_name`）です。アクティブパターンは `(|Even|Odd|)` のように、書いた名前で示されます。同じ名前のアクティブパターンを条件を変えて並べたとき、診断はターゲットに残った宣言を指します。
+- `check`・`build`・`run`・`test`（`--doc` の例を含む）・`bench`・`doc`・`api-diff`（各ターゲットのプロファイル）・`prove`・`kg`・言語サーバーは、ターゲットに残った宣言だけを見ます（`kg diagram transitions` は、知識グラフを作るホストのターゲットの宣言を読みます）。構文の誤りと非正準表記（`E0004`）は、`@cfg` の条件にかかわらずどのターゲットでも報告されます。除いた宣言の名前は参照できず、型検査もコード生成もされません。除いた宣言の名前（同じモジュール、または他モジュールの公開宣言）を参照して `E1002`・`E1004` になるときは、どの条件のもとで宣言されているかを `help` と関連位置（`declared_here`）で示し、修正案（`fixes`）は出しません。除いた `extern` の `@link` のライブラリやフレームワークはリンクされません。`@cfg` を付けた `def` は、生成 IR でもソースの宣言順に並びます。
+- 同じ名前の宣言を、条件を変えて並べられます（OS ごとの `def`・`record`・`type`・`extern`・`using`）。名前の重複はターゲットに残った宣言の間でだけ調べ、2 つが同じターゲットに残ると `E1001`（`duplicate_name`）になり、最初の宣言の位置（`first_defined_here`）と、両方に `@cfg` があるときはどちらの条件もこのターゲットで真である注記が付きます。アクティブパターンは `(|Even|Odd|)` のように、書いた名前で示されます。同じ名前のアクティブパターンを条件を変えて並べたとき、診断はターゲットに残った宣言を指します。
 - ターゲットに残った宣言は、`@cfg` のない宣言と同じに検査されます（純粋性、所有権、効果の属性、`@trusted` と権限）。
 - `tsuzuri fmt` は、条件にかかわらずすべての宣言を整形します（`os = "macos"`、`all(a, b)` の形）。
-- `tsuzuri audit` は、ターゲットで除いた `extern` の宣言も、`[sources]` のほかのターゲットのディレクトリの宣言と同じに報告します。宣言は権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は `W1010`（`extern function 'f' is left out by '@cfg' on this target and not marked '@trusted'; review its contract and add '@trusted' above its declaration`）です。報告の `extern` の行には `other target`（JSON は `"inactive":true`）が付きます。除いた `extern category` が拡張するクラスのクラスオブジェクトは、型検査と同じに解決したクラス（修飾して書いたほかのモジュールのクラスを含む）の実行時の名前で示されます（`extern "NSWindow" class Window` なら `OBJC_CLASS_$_NSWindow`。[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。
+- `tsuzuri audit` は、ターゲットで除いた `extern` の宣言も、`[sources]` のほかのターゲットのディレクトリの宣言と同じに報告します。宣言は権限 `ffi` の使用の地点になり（許可がなければ `E1036`）、`@trusted` のない宣言は `W1010`（`extern function 'f' is left out by '@cfg' on this target and not marked '@trusted'; review its contract and add '@trusted' above its declaration`）です。報告の `extern` の行には `other target`（JSON は `"inactive":true`）が付きます。除いた `extern category` が拡張するクラスのクラスオブジェクトは、正規順のターゲットプロファイル（`macos-aarch64`・`linux-aarch64`・`linux-x86_64`・`windows-aarch64`・`windows-x86_64`・`wasm32`・`wasm64`）のうち `[sources]` がそのソースを選び、かつカテゴリーと参照先クラスの `@cfg` 条件が成り立つ最初のプロファイルの `using` で解決した実行時の名前で示されます（`extern "NSWindow" class Window` なら `OBJC_CLASS_$_NSWindow`。[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。
 - `tsuzuri build --emit tzlib` は、`@cfg` を含むソースを書いたとおりに収録します。
-- ソースのどれかの本文に語の `cfg`（直前と直後が英字・数字・`_` でない `cfg`）があるプロジェクトでは、`[sources]` のターゲットのキーを持つプロジェクトと同じく、解析のキャッシュがターゲットごとに分かれます（構文解析のキャッシュは共有します）。`load_cfg` のような識別子の一部だけでは分かれません。このようなプロジェクトでは、ホストと違うターゲットの `check` は知識グラフを書かず、知識グラフは書いたときのターゲットを記録します（[`check` と `audit` の `--target`](../modules/packages.md#check-と-audit-の---target)）。
+- ソースのどれかの本文に語の `cfg`（直前と直後が英字・数字・`_` でない `cfg`）があるプロジェクトでは、`[sources]` のターゲットのキーを持つプロジェクトと同じく、解析のキャッシュがターゲットごとに分かれます（構文解析のキャッシュは共有します）。`load_cfg` のような識別子の一部だけでは分かれません。このようなプロジェクトでは、ホストと違うターゲットの `check`・`build`・`run`・`test` は既定で知識グラフを書かず、知識グラフの `manifest.json` は `"target"` を記録します（[`check` と `audit` の `--target`](../modules/packages.md#check-と-audit-の---target)）。
 
 ---
 

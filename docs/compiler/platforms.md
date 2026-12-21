@@ -118,8 +118,8 @@ tsuzuri audit app --target x86_64-pc-windows-msvc
 ```
 
 - `check` が行うのは型検査までです。コード生成の段階で出る診断（そのターゲットにない API の `E2002`、Apple 以外のターゲットに到達した Objective-C の `E1008` `abi_apple_only` など）は、そのターゲットの `build` が出します。
-- `build`・`run`・`test`・`bench` の `--target` も、同じ規則でソースのディレクトリと宣言を選びます。`--target` のない実行と `--target native`、および `--target` を持たない `doc`・`api-diff`・言語サーバーは、コンパイラを動かしているマシンをターゲットにします。
-- `[sources]` にターゲットのキーを持つパッケージがあるプロジェクトと、ソースに語の `cfg` があるプロジェクトでは、解析のキャッシュがターゲットごとに分かれます。そのようなプロジェクトでは、ホストと違うターゲットの `check` は知識グラフを書きません（`--kg` か `TSUZURI_KG=1` を付けたときは書きます）。知識グラフは書いたときのターゲットを記録するので、ほかのターゲットで書いたグラフは、このマシンの `tsuzuri kg` のコマンドが作り直します。
+- `build`・`run`・`test`・`bench`・`doc` の `--target` も、同じ規則でソースのディレクトリと宣言を選びます。`api-diff` は `--target` 省略時に、ターゲット依存プロジェクトでは全 7 プロファイルを比較し（`--target` で 1 つに絞り込み可能）、`--target` のない実行と `--target native`、および言語サーバーはコンパイラを動かしているマシンをターゲットにします。
+- `[sources]` にターゲットのキーを持つパッケージがあるプロジェクトと、ソースに語の `cfg` があるプロジェクトでは、解析のキャッシュがターゲットごとに分かれます。そのようなプロジェクトでは、ホストと違うターゲットの `check`・`build`・`run`・`test` は既定で知識グラフを書きません（`--kg` か `TSUZURI_KG=1` を付けたときは書きます）。知識グラフの `manifest.json` には `"target"` が記録され、ターゲットの違うグラフどうしの `test --affected`・`kg impact` 比較は `E2000` で拒否され、ほかのターゲットで書いたグラフは `tsuzuri kg` が作り直します（`--no-refresh` 時は `E2009`）。
 - `tsuzuri audit` は、ほかのターゲットのディレクトリと `@cfg` が除いた宣言の `extern` も報告します（[`@trusted` と `tsuzuri audit` による監査](../modules/packages.md#trusted-と-tsuzuri-audit-による監査)）。
 
 ## macOS の実行ファイルのセキュリティ機能
