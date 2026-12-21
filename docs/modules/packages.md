@@ -133,7 +133,7 @@ tsuzuri api-diff ../shapes-1.0.0 shapes
 tsuzuri publish shapes --git https://example.org/shapes.git --rev 0123456789abcdef0123456789abcdef01234567
 ```
 
-`tsuzuri publish` はローカルファイルと指定コミットのツリー内容が完全一致することを検証したうえで、インデックスへ追記すべき JSON エントリを標準出力へ出力します。項目の `dependencies` には、依存のキーではなく依存先のパッケージ名（[`package`](#依存の項目の-package-と-namespace) を書いた項目ではその値）が入ります。index の項目は 1 つのパッケージ名に 1 つの版しか持てないので、同じパッケージの 2 つの版を要求するパッケージは公開できません（`E1011` `incompatible_dependency_versions`）。
+`tsuzuri publish` はローカルファイルと指定コミットのツリー内容が完全一致することを検証したうえで、インデックスへ追記すべき JSON エントリを標準出力へ出力します。項目の `dependencies` には、依存のキーではなく依存先のパッケージ名（[`package`](#依存の項目の-package-と-namespace) を書いた項目ではその値）が入ります。同じパッケージの異なる互換範囲を要求する 2 つ以上の項目は昇順の配列にまとまります（例: `"common": ["1.2.0", "2.0.0"]`。配列形式の項目を含む `index/<name>.json` は古いコンパイラではファイル全体を読み込めません）。同じ互換範囲の版を 2 回要求するパッケージは公開できません（`E1011` `incompatible_dependency_versions`）。
 
 #### `.tzlib` として公開する（`--tzlib-url`）
 
@@ -210,7 +210,7 @@ flowchart LR
 
 - **安全なツリー展開**: `fetch` は作業ツリーを作らず一時 bare リポジトリに対して `ls-tree` / `cat-file` のみを実行するため、Git フック・フィルタ・サブモジュール・シンボリックリンクは一切実行されません。大文字小文字のみが異なる衝突パスや不正文字を含むパスも `E2007` で拒否されます。`[sources]` の `excludes` などパッケージに含まれないパスは、ストアへ置かれず内容のハッシュにも入りません。
 - **`.tzlib` の取得**: パッケージストアに同じ `sha256` の内容がすでにあれば、何も取得しません。なければ、`file:///` の URL はそのパスの通常ファイルを読み（`%XX` はデコードします。シンボリックリンクとディレクトリは不可。Windows では `file:///C:/dist/name.tzlib` のように、デコードした後のパスがドライブで始まる URL だけを受け付けます）、`https://` の URL は curl で一時ファイルへダウンロードします。読んだファイルを [`.tzlib` の読み込み時の検証](#ファイル形式と読み込み時の検証) と同じ手順で検証し、`content_sha256` が項目の `sha256`（registry の版では index の `sha256`）と一致したときだけ `packages/tzlib/<sha256>/` に展開します。検証を通らなかったファイルはストアに残りません。
-- **curl の起動**: curl は環境変数 `TSUZURI_CURL` のプログラムです。未設定のときは、Windows では `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかのホストでは `PATH` の `curl` を使います。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --max-filesize 67108864 -o <一時ファイル> <URL>` です。URL の `[`・`]`・`{`・`}` は curl のパターンとして展開されず、`https` 以外へのリダイレクトには従いません。読み込むのは取得したファイルの先頭から 64 MiB と 1 バイトまでです（超えていれば `E1017`）。curl 8.4.0 より前の版は、`Content-Length` のない応答に `--max-filesize` を適用しないので、一時ファイルが 64 MiB を超えることがあります（一時ファイルはコマンドの終わりに消されます）。
+- **curl の起動**: curl は環境変数 `TSUZURI_CURL` のプログラムです。未設定のときは、Windows では `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかのホストでは `PATH` の `curl` を使います。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --connect-timeout 30 --speed-limit 1 --speed-time 60 --max-filesize 67108864 -o - <URL>` です。URL の `[`・`]`・`{`・`}` は curl のパターンとして展開されず、`https` 以外へのリダイレクトには従いません。接続が 30 秒を超えたとき、または 60 秒間 1 B/s 未満で停滞したときは中断して `E2007`（`tzlib_download_failed`）になります（`git` にも `-c http.lowSpeedLimit=1 -c http.lowSpeedTime=60` を渡します）。標準出力から最大 64 MiB と 1 バイトまで一時ファイルへ書き込み、超えた時点で curl を終了して一時ファイルを削除し、`E1017`（`tzlib_too_large`）を返します（curl の版や `Content-Length` の有無に依存しません）。
 - **取得の失敗**: 取得できない（ファイルがない、通常ファイルでない、読む権限がない、curl が起動しない、curl が失敗した）ときは `E2007`（`tzlib_download_failed`）、`.tzlib` として読めないときは `E2007`（`tzlib_invalid`・`tzlib_checksum_mismatch`）か `E1017`（`tzlib_too_large`）、内容のハッシュが項目の `sha256` と違うときは `E2007`（`tzlib_checksum_mismatch`。registry の版では `registry_checksum_mismatch`）です。`https://` から取得したパッケージと index は、`file:///` の依存を持てません（`E2007` `file_url_after_https`）。
 - **`Tsuzuri.lock` の管理**: 展開された全ソースと `Tsuzuri.toml` から計算された SHA-256 ダイジェストが `Tsuzuri.lock` に正規形で記録されます。形式は、Git 依存だけなら `format: 1`、レジストリ依存を含む場合は `version` 付きの `format: 2`、`.tzlib` の項目が 1 件でもあるか 1 つのパッケージ名に複数の版がある場合は `format: 3` です。`.tzlib` の項目は `git`・`rev` の代わりに `tzlib`（URL）を持ち、registry の版として取得したものは `name` の次に `version` を持ちます。`format: 3` を使わないプロジェクトの lockfile は以前と 1 バイトも変わらず、コンパイラは 3 つの形式をすべて読みます。`Tsuzuri.lock` は必ず Git 等のバージョン管理に含めます。
 
@@ -261,14 +261,14 @@ geometry-core = { path = "vendor/geometry-core-0.2.0.tzlib", capabilities = [] }
 - キャッシュの保存先がないとき（`TSUZURI_CACHE_DIR=""`）、保存先に書けないとき、`build`・`run`（`watch build` を含む）に `--no-cache` を付けたときは展開されず、メモリ上で読み込まれます。ビルドは成功し、生成される IR も同じです。このときソースのパスは `vendor/geometry-core-0.2.0.tzlib/Shapes/Area.tz` のように `.tzlib` のパスの下の名前になり、実ファイルはありません。
 - 内容が同じ `.tzlib` は、置き場所やファイル名が違っても 1 つのパッケージです。展開されるかどうかで、プロジェクトが読み込めるかどうかは変わりません。ただし、その `.tzlib` の path 依存が、ファイルごとのディレクトリから違うパッケージ（同じファイルでも、内容が同じファイルでもないもの）を指すときは、1 つのパッケージにできないので `E1011`（`conflicting_dependency_source`）です。メッセージは 2 つのファイルと、その依存のキーを示します。path 依存はどちらのファイルについても依存の走査と同じ規則で解決されるので、シンボリックリンクを通る path は、2 つ目のファイルでも `E1011`（`symlink_not_followed`）です。
 - `.tzlib` を依存にしたプロジェクトの出力（`-o`）は、読み込みが読んだ `.tzlib` を置き換えられません（`E2003`）。内容が同じ `.tzlib` を複数の場所で名指ししたときは、そのどのファイルも、それぞれのファイルの path 依存の `.tzlib`（上の比較で読んだものを含む）も置き換えられません。`tsuzuri doc` の出力先のディレクトリが、入力または依存の `.tzlib` を含むときも `E2003`（`doc_output_contains_sources`）です。`tsuzuri kg build`・`tsuzuri kg clean` の知識グラフのディレクトリが依存の `.tzlib` を含むときは `E2009`（`kg_not_ours`）、`--emit app` が置き換える `.app` が依存の `.tzlib` を含むときは `E2003`（`output_overwrites_input`）です。
-- path 依存の `.tzlib` は `Tsuzuri.lock` に記録されず、コマンドのたびに読み込まれて検証されます。`tsuzuri watch` は `.tzlib` の差し替えを監視しません。
+- path 依存の `.tzlib` は `Tsuzuri.lock` に記録されず、コマンドのたびに読み込まれて検証されます。`tsuzuri watch` は `.tzlib` の内容を SHA-256 で監視して差し替えを検知します。
 
 ### 入力としての `.tzlib`
 
 `tsuzuri check <pkg.tzlib>`、`tsuzuri doc <pkg.tzlib> -o <outdir>`、`tsuzuri audit <pkg.tzlib>`、`tsuzuri api-diff <old> <new>`（ディレクトリと混ぜられます）は、`.tzlib` をルートのパッケージとして読みます。
 
 - 入力の `.tzlib` は展開されず、`.tzlib` の隣にも何も書かれません（`check` は知識グラフを書きません）。`.tzlib` が持つ `.tzlib` の path 依存は、[依存としての `.tzlib`](#依存としての-tzlib) の規則で読み込まれ、展開されます。
-- 版の要求か URL 依存を持つ `.tzlib` を入力にしたとき、依存を読むコマンド（`check`、`doc`、`audit`、`api-diff --effective`、`publish`）は、その `.tzlib` と同じディレクトリの `Tsuzuri.lock` を使います。`--emit tzlib` の既定の出力先はパッケージのディレクトリなので、そこにはパッケージの `tsuzuri fetch` が書いた lockfile があります。同じディレクトリに `Tsuzuri.lock` がなければ `E2007`（`lockfile_missing`）です。
+- 版の要求か URL 依存を持つ `.tzlib` を入力にしたとき、依存を読むコマンド（`check`、`doc`、`audit`、`api-diff --effective`、`publish`）は、その `.tzlib` と同じディレクトリの `Tsuzuri.lock` を使います。`--emit tzlib` の既定の出力先はパッケージのディレクトリなので、そこにはパッケージの `tsuzuri fetch` が書いた lockfile があります。単体の `.tzlib` には `tsuzuri fetch <pkg.tzlib>` で同じディレクトリに `Tsuzuri.lock` を書けます（同じディレクトリに `Tsuzuri.toml` があるとき、またはほかの `.tzlib` がありそのどれかが lockfile を要するときは `E2000` で拒否し、何も書きません）。同じディレクトリに `Tsuzuri.lock` がなければ `E2007`（`lockfile_missing`）です。
 - `build`・`run`・`test`・`bench` に `.tzlib` を渡すと `E2000`（`input_extension_invalid`）、`.tzlib` へのシンボリックリンクを渡すと `E1011`（`symlink_not_followed`）です。`.tzlib` を使ってビルドするときは、`[dependencies]` に `{ path = "..." }` で書きます。
 
 ### ファイル形式と読み込み時の検証
@@ -328,7 +328,7 @@ lib-b = { path = "vendor/lib-b.tzlib" }
 - 2 つの型は別の型で、相互に変換されません。片方の値をもう片方の型の位置に渡すと `E1003` で、型名のあとにパッケージ名と版が付きます（`expected Acme::Common::Token (package common 2.0.0), found Acme::Common::Token (package common 1.2.0)`）。
 - パッケージ名と版が付くのは、名前空間を別のパッケージと共有しているパッケージの型と型クラス（`no instance for Acme.Common.Shape.Shape<i32> (package common 1.2.0)` など）と、`tsuzuri doc` のそのモジュールのページの題です。無修飾の名前が 2 つの版の宣言に当たって曖昧になったときの案内は、参照したパッケージが書ける名前、つまり `namespace` で置き換えた名前を示します（`qualify it as Acme::CommonV1::Value.Token or Acme::CommonV2::Value.Token`）。
 - 型・関数・型クラスのインスタンスはパッケージごとに別のシンボルになり、リンクで衝突しません。名前空間を共有するパッケージがないプロジェクトでは、シンボル名も生成される LLVM IR も以前と同じです。
-- 名前空間が同じでパッケージ名と互換の範囲も同じ 2 つのパッケージと、どちらかの `version` が `MAJOR.MINOR.PATCH` の形でない 2 つのパッケージは、区別できないので `E1011`（`ambiguous_package_root`）です。
+- 名前空間が同じ、またはマニフェストの名前空間が異なっていてもソースの `namespace` 宣言やディレクトリ配置から作られるモジュールのフルパス（入れ子の名前空間パスを含む）が衝突する 2 つのパッケージは、パッケージ名か互換範囲が違えば依存パッケージ側にインスタンスセグメントを付けて隔離されます（`[sources]` による除外にかかわらず全ターゲットのソースヘッダーで判定するため、ターゲットによってセグメントは変わりません）。パッケージ名と互換範囲も同じ 2 つのパッケージ、およびどちらかの `version` が `MAJOR.MINOR.PATCH` の形でない 2 つのパッケージは、区別できないので `E1011`（`ambiguous_package_root`）です。
 - 1 つのパッケージが同じパッケージの 2 つの版を直接使うときは、[`package` と `namespace`](#依存の項目の-package-と-namespace) でキーと名前空間を分けます。
 - `tsuzuri api-diff --effective` は、依存パッケージの型を、そのパッケージと版の互換の範囲で区別して比べます。公開関数の引数を `ref C1::Value.Token`（`common` 1.2.0）から `ref C2::Value.Token`（`common` 2.0.0）に変えると breaking です。使わない 2 つ目の版を `[dependencies]` に足すことや、同じ互換の範囲の新しい版（1.2.0 から 1.3.0）への更新は変更になりません。公開した型の依存パッケージを互換の範囲が違う版に変えると、型の名前が同じでもルートの利用者には別の型になるので、breaking として報告されます。報告には宣言がソースの形のまま出ます。
 
@@ -343,7 +343,7 @@ lib-b = { path = "vendor/lib-b.tzlib" }
 名前空間のパス、`using`、モジュール名を付けない型名・union のケース名・型クラス名・アクティブパターン名・ビルダーの別名のすべてに、この範囲が適用されます。マニフェストのないプログラム（単一のフォルダー）は、これまでどおりすべてのモジュールを参照できます。
 
 - 値は、名指しできないパッケージの型でも受け渡せます。`lib-a` の関数が `common` の型の値を返すとき、`common` を `[dependencies]` に書いていないアプリケーションも、その値を変数に束縛して `lib-a` の別の関数に渡せます。型注釈に `common` の型名を書くときだけ、`common` を `[dependencies]` に足します。
-- 名指しできない名前を書いたときの診断は、存在しない名前と同じです（`E1002`・`E1004`、`using` では `E1011`）。
+- 名指しできない名前を書いたときの診断は、`E1002`・`E1004`（`using` では `E1011`）になり、範囲外の名前は候補と修正案から除かれます。範囲外のパッケージで解決できるときは、`help` にそのパッケージ名と `[dependencies]` への追加案内が表示されます。
 
 ### 以前との違い
 
@@ -351,7 +351,7 @@ lib-b = { path = "vendor/lib-b.tzlib" }
 
 1. **間接依存と、自分に依存しているパッケージは名指しできない**: 依存パッケージがさらに依存しているパッケージ（間接依存）と、自分に依存しているパッケージ（ルートパッケージなど）のモジュールは、名前で参照できなくなりました。間接依存の名前を書くパッケージは、そのパッケージを自分の `[dependencies]` に足します。自分に依存しているパッケージは、`[dependencies]` に足すと依存が循環する（`E1011`）ので、名指しする方法がありません。依存パッケージからそのパッケージのコードを呼ぶには、依存パッケージが型クラスを宣言し、依存しているパッケージがそのインスタンスを書きます。
 2. **依存パッケージの `export def` はホストのシンボルにならない**: ホストへ公開される C／WebAssembly のシンボル `tz_<name>` になるのは、ルートパッケージの `export def` だけです。依存パッケージの `export def` は、そのパッケージの公開関数として呼べますが、シンボルは出力されず、ヘッダーとバインディングにも現れません。同じ名前の `export def` を持つ 2 つの依存パッケージ（同じパッケージの 2 つの版を含む）を、同じビルドに入れられます。ホストへ公開する関数は、ルートパッケージに `export def` として書きます。
-3. **依存パッケージのインスタンスはパッケージ単位のオーファン規則に従う**: 依存パッケージが宣言する `instance` は、型クラスの種類によらず、そのパッケージが型クラスを宣言しているか、ディスパッチ位置（型引数が 1 つの型クラスではその型）の頭の型を宣言している必要があります。どちらでもないインスタンス（標準ライブラリの型クラスを、標準ライブラリの型やほかのパッケージの型に対して実装するものなど）は `E1016`（`orphan_instance`）です。ルートパッケージの規則は以前と同じなので、ライブラリをルートとして検査するコマンド（`tsuzuri check`・`--emit tzlib` など）では違反が報告されず、そのライブラリを依存として読み込んだパッケージの検査で初めて `E1016` になります（[型クラスのオーファン規則](../types/type-classes.md#オーファン規則e1016-orphan_instance)）。
+3. **依存パッケージのインスタンスはパッケージ単位のオーファン規則に従う**: 依存パッケージが宣言する `instance` は、型クラスの種類によらず、そのパッケージが型クラスを宣言しているか、ディスパッチ位置（型引数が 1 つの型クラスではその型）の頭の型を宣言している必要があります。どちらでもないインスタンス（標準ライブラリの型クラスを、標準ライブラリの型やほかのパッケージの型に対して実装するものなど）は `E1016`（`orphan_instance`）です。`build --emit tzlib`・`publish`（`--git` と `--tzlib-url` の両方）、および `.tzlib` を入力とする `check`・`audit` でもルートパッケージに対して同じ規則を適用します（違反時は `--emit tzlib` もファイルを書き出しません）。一方、ディレクトリ入力の `check`・`test`・`doc`・`build`・`run` とマニフェストのないプログラムは以前と同じ規則です（[型クラスのオーファン規則](../types/type-classes.md#オーファン規則e1016-orphan_instance)）。
 
 ## ターゲット別のソース（`[sources]`）
 
@@ -375,7 +375,7 @@ windows = ["Windows"]
 | `wasm` | `wasm32` と `wasm64` をターゲットにするときだけ読むディレクトリ |
 
 - パッケージのルート直下の `.tz`・`.tt`・`.tc` は、どのターゲットでも読まれます。
-- ターゲットは `--target` で決まります。`--target` のない実行と `--target native` のターゲットは、コンパイラを動かしているマシンです。`build`・`run`・`test`・`bench`・`check`・`audit` は、ルートのパッケージとすべての依存パッケージ（path・git・registry・`.tzlib`）の `[sources]` を、同じターゲットで評価します。同じパッケージの 2 つの版が共存するときは、版ごとに、その版の `Tsuzuri.toml` の `[sources]` が使われます。`doc`・`api-diff`・言語サーバーなど、`--target` を持たないコマンドのターゲットも、コンパイラを動かしているマシンです。
+- ターゲットは `--target` で決まります。`--target` のない実行と `--target native` のターゲットは、コンパイラを動かしているマシンです。`build`・`run`・`test`・`bench`・`check`・`audit`・`doc` は、ルートのパッケージとすべての依存パッケージ（path・git・registry・`.tzlib`）の `[sources]` を、同じターゲットで評価します。同じパッケージの 2 つの版が共存するときは、版ごとに、その版の `Tsuzuri.toml` の `[sources]` が使われます。`api-diff` は `--target` 省略時に全 7 ターゲットプロファイルを比較し（`--target` で 1 つに絞り込み可能）、言語サーバーなど `--target` を持たないコマンドのターゲットはコンパイラを動かしているマシンです。
 - ターゲットに合わないディレクトリのソースは、プログラムに入りません。そのモジュールの名前は参照できず、型検査もされません。OS ごとのディレクトリのファイルが同じ `namespace` を宣言すると、同じ名前のモジュールを OS ごとに用意できます。
 - `excludes` のディレクトリは読まれません。中にシンボリックリンクや深いディレクトリがあっても診断は出ず、ディレクトリがなくてもエラーになりません。`common` にディレクトリを並べたときは、どのキーにも書いていないディレクトリも読まれません。
 - `[sources]` のないパッケージの動作は変わりません。
@@ -404,7 +404,7 @@ windows = ["Windows"]
 
 - **パッケージの内容のハッシュ**（`Tsuzuri.lock` と registry の `sha256`）、`tsuzuri fetch` がパッケージストアへ置くファイル、`tsuzuri publish` の照合。`excludes` のファイルは、commit にあってもストアへ置かれず、ハッシュにも入りません。ソースの改行が LF なら、ローカルのディレクトリ、git の commit、`.tzlib` の 3 つで、同じパッケージのハッシュは一致します。`.tzlib` は CRLF を LF にしてソースを収めるので、CRLF のソースを持つパッケージは、`.tzlib` にすると別のハッシュになります（照合はそれぞれの形の中で行われるので、この違いで照合が失敗することはありません）。`tsuzuri fetch` は、git の commit の木で `[sources]` の各項目を部分ごとに検査し、パッケージのディレクトリと同じ誤りを `E1011` で止めます。大文字・小文字だけが違う名前は `source_filename_case_mismatch`（`[sources] macos of git dependency 'kit' lists 'MacOS', but the directory in its commit is 'macOS'; the package must write it exactly as it is, including case`。違うのがファイルの名前なら `but the entry in its commit is '…'`）、ディレクトリの場所にあるファイルは `invalid_source_path`（`… lists 'MacOS', which is not a directory; [sources] lists directories`）、シンボリックリンクは `symlink_not_followed`（`… which is or passes through a symbolic link; module discovery does not follow symbolic links`。`excludes` のシンボリックリンクは除きます）です。commit にディレクトリがないことはエラーにしません。
 - **`tsuzuri build --emit tzlib` と `tsuzuri publish`**（`--git` と `--tzlib-url` のどちらも）。ほかのターゲットのディレクトリのソースも `.tzlib` とパッケージに入ります。それらは型検査されませんが、構文エラーがあると、そのファイルの位置の `E0002` で止まります。`[sources]` が除くディレクトリのファイルを含む `.tzlib`、`[sources]` の書き方と大文字・小文字だけが違うディレクトリを含む `.tzlib`（項目のどの部分でも同じです）、項目の部分がファイルである `.tzlib` は、読み込みで `E2007`（`tzlib_invalid`）です。`--emit tzlib` が書き出すときは、同じ誤りを `the package cannot be a .tzlib: …` で報告して書き出しません。ソースがすべてほかのターゲットのディレクトリにあるパッケージ（`windows = ["Win"]` のソースしかないパッケージなど）も、どのマシンでも `.tzlib` にでき、公開でき、その `.tzlib` を `check`・`audit`・`doc`・`api-diff`・`publish` に渡せます。このマシンのターゲットのモジュールはないので、`doc` はモジュールのない目次だけを書き、`test --doc` の例は 0 件です（標準ライブラリの例を扱うこともありません）。
-- **`tsuzuri fmt <directory>`**。`Tsuzuri.toml` に `[sources]` があるディレクトリを渡すと、直下のファイルだけでなく、そのパッケージのすべてのターゲットのソースが整形されます（`--check` も同じです）。`[dependencies]` に path で書いた依存パッケージのディレクトリは、そのパッケージの中にあっても整形されません（path の `.` と `..` は、依存を読み込むときと同じに解決するので、`vendor/../vendor/dep` も `vendor/dep` と同じに除かれます）。`[sources]` のないディレクトリは、これまでどおり直下のファイルだけです。
+- **`tsuzuri fmt <directory>`**。`Tsuzuri.toml` に `[sources]` があるディレクトリを渡すと、直下のファイルだけでなく、そのパッケージのすべてのターゲットのソースが整形されます（`--check` も同じです）。`[dependencies]` から path でたどれる直接・間接の依存パッケージのディレクトリ（`.tzlib` を除く）は、そのパッケージの中にあっても整形されません（path の `.` と `..` は宣言したパッケージのディレクトリからの相対パスとして解決し、循環は止めます）。依存でない下位のディレクトリは、`Tsuzuri.toml` を持っていてもこのパッケージの一部として整形されます。`[sources]` のないディレクトリは、これまでどおり直下のファイルだけです。
 - **`tsuzuri audit` の `extern` の報告**（[`@trusted` と `tsuzuri audit` による監査](#trusted-と-tsuzuri-audit-による監査)）。
 - **出力の保護**。出力が置き換えたり消したりしてはいけないファイルには、ほかのターゲットのソースも入ります。ほかのターゲットのソース（そのハードリンクを含む）を `build -o` で置き換える場合と、`doc -o` の出力先のディレクトリがほかのターゲットのソースを含む場合は `E2003` です。
 
@@ -420,7 +420,7 @@ tsuzuri audit app --target wasm32
 
 - `check` が行うのは型検査までです。コード生成の段階で出る診断（そのターゲットにない API の `E2002` など）は、そのターゲットの `build` が出します。
 - パッケージのどれかが `[sources]` にターゲットのキーを持つプロジェクトと、ソースのどれかの本文に語の `cfg`（直前と直後が英字・数字・`_` でない `cfg`。`load_cfg` のような識別子の一部は当たりません）があるプロジェクトでは、解析のキャッシュがターゲットごとに分かれ、`--target` を変えた実行が互いの結果を使うことはありません（構文解析のキャッシュは共有します）。
-- そのようなプロジェクトでは、ホストと違うターゲットの `check` は知識グラフ（`target/tz/kg`）を書きません（`--kg` か `TSUZURI_KG=1` を付けたときは書きます）。知識グラフは、ホストのターゲットのソースを表したまま残ります。また、知識グラフは書いたときのターゲットを記録するので、ほかのターゲットで書いたグラフ（ホストと違うターゲットの `-O0` の `build` が既定で書くものなど）は、このマシンの `tsuzuri kg` のコマンドが作り直します。`--no-refresh` を付けたときは、古いグラフとして `E2009`（`kg_stale`）で止まります。
+- そのようなプロジェクトでは、ホストと違うターゲットの `check`・`build`・`run`・`test` は既定で知識グラフ（`target/tz/kg`）を書きません（`--kg` か `TSUZURI_KG=1` を付けたときは書きます）。知識グラフは、ホストのターゲットのソースを表したまま残ります。また、`manifest.json` には `"target"`（ホストを含む `TargetProfile::cache_key`）が記録され、`--no-refresh` でターゲットの違うグラフを読むと `E2009`（`kg_stale`、`written for target …, not …`）になり、`test --affected`・`kg impact --from`・`--to` はターゲットの違うグラフどうしの比較を `E2000` で拒否します。
 - `tsuzuri audit [PATH] --target <target>` は、指定したターゲットのソースを `check` と同じに検査し、ほかのターゲットのソースの `extern` も報告します（次の節）。
 
 ## パッケージ権限（`capabilities`）とサプライチェーン監査

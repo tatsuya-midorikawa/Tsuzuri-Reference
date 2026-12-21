@@ -108,6 +108,8 @@
 | `publish` | `--tzlib-url URL` | `git`・`rev` の代わりに、`.tzlib` を置く URL（`https://` か `file:///`、最後の要素が `.tzlib` で終わる名前）を持つ index の項目を出力（URL の誤りは `E2000` `invalid_publish_tzlib_url`、`--git`・`--rev` との併用は `E2000`）。入力はパッケージのディレクトリかその `.tzlib` で、URL のファイルは取得しない（[`.tzlib` として公開する](../modules/packages.md#tzlib-として公開する--tzlib-url)） |
 | `publish` | `--tzlib FILE` | `--tzlib-url` と併用し、`FILE` の `.tzlib` の内容のハッシュが入力のディレクトリと一致することを確認（不一致は `E2007` `published_package_mismatch`） |
 | `notarize` | `--keychain-profile NAME` | 必須（1 回だけ）。`xcrun notarytool store-credentials` で作ったキーチェーンのプロファイル名。`notarytool` に名前だけを渡し、秘密は受け取らない（[公証](./macos-app-bundle.md#公証tsuzuri-notarize)） |
+| `doc` | `--target TARGET` | 指定したターゲット（`native`・`wasm32`・`wasm64`・トリプル）のソースと宣言のみを出力（省略時はホスト） |
+| `api-diff` | `--target TARGET` | 指定したターゲットだけを比較（省略時はターゲット依存プロジェクトで全 7 プロファイルを比較） |
 | `api-diff` | `--effective` | 依存解決・型検査を行いエイリアス展開後・引数規約補完後の実効 API を比較 |
 | `find` / `kg find` | `--project DIR` | 標準ライブラリに加えて `DIR` のプロジェクト宣言も検索（`find` 専用） |
 | `find` / `kg find` | `--module NAME`, `--limit N` | 対象モジュール名の絞り込みと表示上限（1〜100、既定 `20`） |
@@ -232,7 +234,7 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 | `TSUZURI_KG` | 未設定（`check` と `-O0` のプロジェクト実行で有効） | `0` で知識グラフの自動出力を抑止、`1` で最適化ビルドや単一ファイル入力時、ホストと違うターゲットの `check` でも強制出力（`--kg` / `--no-kg` フラグが優先。それ以外の値は `E2000`） |
 | `TSUZURI_KG_DIR` | `<ルート>/target/tz/kg` | 知識グラフの出力・照会先ディレクトリ（`--kg-dir` が優先。`tsuzuri mcp` は参照しない） |
 | `TSUZURI_SMT` | `z3`、なければ `cvc5` | `tsuzuri prove` および `--contracts prove` が起動する SMT ソルバーのコマンドまたはパス |
-| `TSUZURI_CURL` | Windows は `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかは `PATH` の `curl` | `tsuzuri fetch` が `https://` の `.tzlib`（URL 依存と `.tzlib` として公開された registry の版）をダウンロードするプログラム。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --max-filesize 67108864 -o <一時ファイル> <URL>`。ほかのコマンドは curl を起動しない（[パッケージ管理](../modules/packages.md#tsuzuri-fetch-と-tsuzurilock-によるオフライン再現性)） |
+| `TSUZURI_CURL` | Windows は `%SystemRoot%\System32\curl.exe`（なければ `PATH` の `curl`）、ほかは `PATH` の `curl` | `tsuzuri fetch` が `https://` の `.tzlib`（URL 依存と `.tzlib` として公開された registry の版）をダウンロードするプログラム。引数は `--globoff --proto =https --fail --silent --show-error --location --max-redirs 5 --connect-timeout 30 --speed-limit 1 --speed-time 60 --max-filesize 67108864 -o - <URL>`。標準出力から 64 MiB + 1 バイトまで一時ファイルへ書き込み、超過時は即中断して `E1017`（`git` にも `http.lowSpeedLimit=1`・`http.lowSpeedTime=60` を渡す）。ほかのコマンドは curl を起動しない（[パッケージ管理](../modules/packages.md#tsuzuri-fetch-と-tsuzurilock-によるオフライン再現性)） |
 | `TSUZURI_RANGE_FLAGS` | `proven` | 整数の範囲証明に基づくコード生成フラグ（`proven`・`off`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
 | `TSUZURI_DROP_PLAN` | `static` | ムーブ済みの値の解放とゼロ書き込みを出力するかを選ぶコード生成フラグ（`static`・`off`・`audit`）。ビルドキャッシュキーに含まれる（下記参照） |
 | `TSUZURI_TAG_FACTS` | `proven` | 列挙型タグの範囲証明に基づくコード生成フラグ（`proven`・`off`・`audit`）。不正値はエラー |
