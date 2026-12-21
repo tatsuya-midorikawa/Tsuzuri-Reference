@@ -79,10 +79,14 @@ found
 
 - **単相化による直接呼び出し**: イテレータ型 `Self` が要素型 `Item` を一意に決定し（重複する `Self` インスタンスや配列・文字列など組み込み反復対象型の上書きは `E1016`）、関数や条件付きインスタンスでは `Iterator<'it, 'a> => ...`（または `@'it : Iterator<'a>`）で制約できます。`dyn Iterator` による動的ディスパッチは行わず（`E1028`）、すべてコンパイル時に具体型の `next` 関数への直接呼び出しへ単相化されます。
 - **値消費（`for x in iter`）と部分消費（`for x in ref mut iter`）**: 値渡し `for x in iter do ...` は非 Copy イテレータを消費し、完走時・`break` 脱出時のいずれでも終了時にデストラクタ（`Drop`）を 1 回だけ実行します。一方、`for x in ref mut iter do ...` は呼び出し元のイテレータ状態をその場で進めるため、`break` で抜けた直後に `Iterator.next (ref mut iter)` や別の `for` ループで残りの要素を引き続き読み進められます（共有参照 `ref iter` は状態を進められないため `E1005` で拒否されます）。
-- **効果と借用寿命**: 利用者定義の `Iterator` は無限列も表現できるため `while` と同じく `diverge` 効果を持ちます（`@terminates` の対象外）が、`next` とループ本体がヒープ確保を行わなければ **`@no_alloc` をそのまま満たします**。共有借用フィールドを持つイテレータ（標準モジュール `Iter` の `Iter.lines_bytes`・`Iter.split_byte` や `Regex.find_iter`・`Regex.find_bytes_iter` など）では、各反復の `ref mut` 借用と元バッファの共有借用領域が分離されるため、取り出したスライスを集約しつつ元バッファの生存中の書き換え（`E1014`）やスコープ外漏出（`E1013`）が静的に防止されます。この分離は `Iter` のアダプタ（`Iter.take`・`Iter.filter` など）を重ねたイテレータでも成り立ちます。要素は元バッファの借用だけを持つので、イテレータの型が型変数を含まなければ（総称関数の本文でも）、`for line in Iter.lines_bytes (ref hay) do kept = line` のように要素を外の `let mut` の変数へ持ち越す形と、局所変数のイテレータから `Iterator.next (ref mut it)` で取り出した 2 つの要素を同時に使う形も受理されます。次の形は `E1014` です。
+- **効果と借用寿命**: 利用者定義の `Iterator` は無限列も表現できるため `while` と同じく `diverge` 効果を持ちます（`@terminates` の対象外）が、`next` とループ本体がヒープ確保を行わなければ **`@no_alloc` をそのまま満たします**。共有借用フィールドを持つイテレータ（標準モジュール `Iter` の `Iter.lines_bytes`・`Iter.split_byte` や `Regex.find_iter`・`Regex.find_bytes_iter` など）では、各反復の `ref mut` 借用と元バッファの共有借用リージョンが分離されるため、取り出したスライスを集約しつつ元バッファの生存中の書き換え（`E1014`）やスコープ外漏出（`E1013`）が静的に防止されます。この分離は `Iter` のアダプタ（`Iter.take`・`Iter.filter` など）を重ねたイテレータでも成り立ちます。要素は元バッファの借用だけを持つので、イテレータの型が具体型か、または重複のない一意な総称 `Iterator` インスタンスへ解決される場合（制約付き総称インスタンスを含む）は、次の形も受理されます。
+  - `for line in Iter.lines_bytes (ref hay) do kept = line` のように要素を外の `let mut` 変数へ持ち越す形（`for v in ref mut it` も同じ）
+  - 局所変数のイテレータから `Iterator.next (ref mut it)`・`Iter.next (ref mut it)`・パイプライン `ref mut it |> Iterator.next` で取り出した 2 つの要素を同時に使う形
+  - 関数がパラメータとして受け取った `ref mut` イテレータをそのまま `Iterator.next it`（または `Vec.pop_mut v`）で 2 回呼び、2 つの要素を同時に使う形（暗黙・明示の再借用をたどってルート借用へ到達するため。lending イテレータや生存中の局所再借用とのエイリアス競合は引き続き `E1014`）
+
+  次の形は `E1014` です。
   - イテレータ自身の記憶域を貸し出す lending イテレータの要素を、次の `next` の後に使う形（アダプタを挟んでも同じです）
-  - イテレータの型が型変数を含む形（総称関数の本文で、`xs: ref ['t]` から作った `Iter.slice xs` に `Iterator.next (ref mut it)` を 2 回呼ぶ形や、`for v in Iter.slice xs do kept = v`）と、パイプラインの形 `ref mut it |> Iterator.next`。これらの要素はイテレータの排他借用を持つものとして扱われます。`Iter.next (ref mut it)` と書くと受理されます
-  - 関数が仮引数として受け取った `ref mut` のイテレータをそのまま `Iterator.next it` で 2 回渡し、2 つの要素を同時に使う形（イテレータの種類によりません）。イテレータを局所変数に持つ関数か、イテレータをレコードのフィールドとして受け取る関数に書くと受理されます
+  - 型変数そのものをレシーバとする呼び出しなど、一意なインスタンスへ解決されないメソッド呼び出しの要素を 2 つ同時に使う形や外の変数へ持ち越す形。`Iter.next (ref mut it)` と書くと受理されます
 
 ```tsuzuri run=sum%3D6%20next%3D4
 record Counter { current: i64, finish: i64 }
