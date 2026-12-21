@@ -83,7 +83,7 @@ xs |> Array.map scale |> Array.sum
 次の場合は、直接書いた形と結果が違います。
 
 - 制約のない `let same = \v -> v` は要素の参照を受け取るので、`Array.map same xs` は `[ref i64]` です（直接書いた `Array.map (\v -> v) xs` は `[i64]`）。
-- 要素がヒープを所有する `Copy` の型（`[i64]` のような配列や、配列のフィールドを持つレコード）のときは、要素ごとの複製を避けるため、引数は参照のままです。`record Bag { items: [i64], tag: i64 } deriving (Eq)` の配列へ `let same = \b -> b == b` を渡すと `E1005`（`no instance for Eq<ref Main.Bag>`）です。
+- 要素がヒープを所有する `Copy` の型（`[i64]` のような配列や、配列のフィールドを持つレコード）のときは、要素ごとの複製を避けるため、引数は参照のままです。`record Bag { items: [i64], tag: i64 } deriving (Eq)` の配列へ `let same = \b -> b == b` を渡すと `E1005`（`no instance for Eq<ref Main.Bag>`）です。コールバックを検査する時点で要素型が未確定な場合（部分適用 `let m = Array.map same` の後の `m bags` や、配列より先に検査される `Array.mapr same bags`）も、同一関数内で要素型が後から `Bag` に確定すると同様に `E1005` などになります。
 - 要素が `string` のような `Copy` でない型で、引数が本体から値の型に決まるとき（`let is_a = \t -> t == "a"`）は `E1012` です。
 
 2 つ目と 3 つ目の場合は、ラムダを引数の位置に直接書くか、`\(b: ref Bag) -> b == b` のように仮引数に参照の型を書くと受理されます。
