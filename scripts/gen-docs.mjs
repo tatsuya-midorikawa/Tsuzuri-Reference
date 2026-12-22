@@ -1,4 +1,4 @@
-// Generated blocks in Tsuzuri-Reference (`<!-- generated:NAME -->` … `<!-- /generated:NAME -->`).
+// Generated blocks in tsuzuri-docs (`<!-- generated:NAME -->` … `<!-- /generated:NAME -->`).
 // Generates `diagnostic-kinds` and standard collection `complexity:*` tables directly from the
 // Tsuzuri compiler (`explain --catalog --json` and `doc <std>`).
 //
@@ -16,7 +16,11 @@ export function defaultTsuzuriRepo() {
     if (process.env.TSUZURI_REPO) return resolve(process.env.TSUZURI_REPO);
     const localCopy = resolve(root, '.tsuzuri-src');
     if (existsSync(join(localCopy, 'std'))) return localCopy;
-    return resolve(root, '../Tsuzuri');
+    const sibling = resolve(root, '../tsuzuri-lang');
+    if (existsSync(join(sibling, 'std'))) return sibling;
+    const legacySibling = resolve(root, '../Tsuzuri');
+    if (existsSync(join(legacySibling, 'std'))) return legacySibling;
+    return sibling;
 }
 
 export function defaultCompiler(tsuzuriRepo = defaultTsuzuriRepo()) {

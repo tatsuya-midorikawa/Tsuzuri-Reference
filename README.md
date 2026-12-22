@@ -1,11 +1,11 @@
 # Tsuzuri 言語リファレンス
 
-本リポジトリ（`Tsuzuri-Reference`）は、静的型付け・所有権モデル・関数型構文・LLVM バックエンドを備えたプログラミング言語 **Tsuzuri** の公式日本語リファレンスマニュアルです。
+本リポジトリ（`tsuzuri-docs`）は、静的型付け・所有権モデル・関数型構文・LLVM バックエンドを備えたプログラミング言語 **Tsuzuri** の公式日本語リファレンスマニュアルです。
 
-- **対象コンパイラバージョン**: Tsuzuri 2026.12.14+stable.1（単一言語仕様・ビルド日バージョン `YYYY.MM.DD+stable.N` 管理）
+- **対象コンパイラバージョン**: Tsuzuri 2026.12.22+stable.1（単一言語仕様・ビルド日バージョン `YYYY.MM.DD+stable.N` 管理）
 - **対応プラットフォーム**: Windows x64 / Arm64、Linux x64 / Arm64、macOS Arm64（Apple Silicon のみ）の 5 環境、および WebAssembly（`wasm32` / `wasm64`）
 - **総合目次**: **[docs/index.md](./docs/index.md)**（全 9 部・全章のナビゲーションと学習ガイド）
-- **コンパイラ本体リポジトリ**: <https://github.com/tatsuya-midorikawa/Tsuzuri>
+- **コンパイラ本体リポジトリ**: <https://github.com/tatsuya-midorikawa/tsuzuri-lang>
 
 ## Tsuzuri のコード例
 
@@ -40,12 +40,12 @@ sum_even_squares (ref items[1 ..< ^0])
 
 ## 本体リポジトリとの関係
 
-- **コンパイラ・標準ライブラリ・言語仕様の実装元**: [`tatsuya-midorikawa/Tsuzuri`](https://github.com/tatsuya-midorikawa/Tsuzuri)
+- **コンパイラ・標準ライブラリ・言語仕様の実装元**: [`tatsuya-midorikawa/tsuzuri-lang`](https://github.com/tatsuya-midorikawa/tsuzuri-lang)
 - 本リポジトリはユーザー向けの体系的な言語リファレンス・標準ライブラリ API リファレンス・ツールチェーンガイドを提供します。診断カタログ（`diagnostic-kinds`）、コレクション計算量テーブル（`complexity:*`）、CLI フラグ・環境変数・公開標準関数の網羅性は、本体リポジトリのコンパイラバイナリと標準ライブラリソースから機械的に照合・検証されます。
 
 ## ドキュメントの自動生成と検証方法
 
-ドキュメントを編集した際は、Node.js（20 以降）および Tsuzuri コンパイラバイナリを用いて以下の 3 つの検証スクリプトを実行します（環境変数 `TSUZURI_BIN` と `TSUZURI_REPO` を省略した場合は、`../Tsuzuri` または `.tsuzuri-src` 配下が自動参照されます）。
+ドキュメントを編集した際は、Node.js（20 以降）および Tsuzuri コンパイラバイナリを用いて以下の 3 つの検証スクリプトを実行します（環境変数 `TSUZURI_BIN` と `TSUZURI_REPO` を省略した場合は、`.tsuzuri-src` または `../tsuzuri-lang` 配下が自動参照されます）。
 
 ### 1. 自動生成ブロックの更新・整合確認（`scripts/gen-docs.mjs`）
 
@@ -53,8 +53,8 @@ sum_even_squares (ref items[1 ..< ^0])
 
 ```sh
 # すべての自動生成ブロックを最新化する
-TSUZURI_BIN=../Tsuzuri/target/debug/tsuzuri \
-TSUZURI_REPO=../Tsuzuri \
+TSUZURI_BIN=../tsuzuri-lang/target/debug/tsuzuri \
+TSUZURI_REPO=../tsuzuri-lang \
 node scripts/gen-docs.mjs
 
 # 差分（古い生成ブロック）がないか検査のみ行う（CI 用）
@@ -66,8 +66,8 @@ node scripts/gen-docs.mjs --check
 `tsuzuri --help` の全サブコマンド・フラグ・環境変数、`tsuzuri explain --catalog --json` の全診断コード、`tsuzuri --version` のバージョン表記、および `std/` の全公開関数がリファレンス内に漏れなく記載されているかを検査します。
 
 ```sh
-TSUZURI_BIN=../Tsuzuri/target/debug/tsuzuri \
-TSUZURI_REPO=../Tsuzuri \
+TSUZURI_BIN=../tsuzuri-lang/target/debug/tsuzuri \
+TSUZURI_REPO=../tsuzuri-lang \
 node scripts/check-cli-docs.mjs
 ```
 
@@ -79,8 +79,8 @@ node scripts/check-cli-docs.mjs
 
 ```sh
 # リポジトリ全体を検証する
-TSUZURI_BIN=../Tsuzuri/target/debug/tsuzuri \
-TSUZURI_REPO=../Tsuzuri \
+TSUZURI_BIN=../tsuzuri-lang/target/debug/tsuzuri \
+TSUZURI_REPO=../tsuzuri-lang \
 node scripts/check-docs.mjs
 
 # 編集した特定のページのみを高速に検証する

@@ -1,4 +1,4 @@
-// Validates Tsuzuri-Reference Markdown pages:
+// Validates tsuzuri-docs Markdown pages:
 // 1. Final newline and column-0 ```tsuzuri code fences
 // 2. Relative file links and `#heading` fragment anchors across `README.md` and `docs/**/*.md`
 // 3. `tsuzuri check` on every `tsuzuri` code fence, `tsuzuri run` at `-O0` and `-O3` on `run=` fences,

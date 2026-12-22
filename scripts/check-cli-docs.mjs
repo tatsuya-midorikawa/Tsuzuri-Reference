@@ -1,4 +1,4 @@
-// Drift checks between the Tsuzuri compiler and Tsuzuri-Reference:
+// Drift checks between the Tsuzuri compiler and tsuzuri-docs:
 // - `cli`: flags & env vars of `--help` against `docs/compiler/options.md`, and commands against `docs/compiler/cli.md`
 // - `codes`: diagnostic codes of `explain --catalog --json` against `docs/compiler/diagnostics.md`
 // - `version`: version mentions `Tsuzuri X.Y.Z` against `tsuzuri --version`
