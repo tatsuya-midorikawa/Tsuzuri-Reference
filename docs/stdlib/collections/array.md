@@ -127,7 +127,7 @@ $"lookup={lookup 1000 table} twice={histogram.counts[7]} seen={histogram.seen}"
 
 データで決まる量だけ位置が進むループでは、`pos >= 0 && pos <= xs.length - k` が成り立つスラックウィンドウ内で、`pos` が次に変わるまで、添字 `xs[pos + d]`（`0 <= d < k`）とスライス `ref xs[pos + d1 ..< pos + d2]`（`0 <= d1 <= d2 <= k`。`..=` の終端は 1 足して数えます）も証明されます。`pos` は可変で借用されない `i64` のローカル変数で、`let mut pos` でも構いません。
 
-- 条件は `pos <= xs.length - k`（スラック `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその左右反転形で、`if` の `then` ブランチ・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。条件の中で `pos` を代入する条件（`... && { pos = pos + 1; true }` など）は、`pos` について何も証明しません（各項は評価した時点の `pos` を比べるためです）。
+- 条件は `pos <= xs.length - k`（スラック `k`）、`pos < xs.length - k`（`k + 1`）、`xs.length - pos >= k`（`k`）とその左右反転形で、`if` の `then` ブランチ・`while` の本体・前にある `assert` から得ます。`pos >= 0` は同じ条件に書くか、外側の条件が示します（`while pos >= 0 && pos < xs.length do` の中の `if pos <= xs.length - 4 then`）。条件の中で `pos` を代入する条件（`... && { pos = pos + 1; true }` など）は、`pos` について何も証明しません（各項は評価した時点の `pos` を比べるためです）。式の中で可変ローカル変数を代入する式では、各ローカルの読み取りについて、その変数を読んだ時点の事実だけを使います。
 - `pos = pos + c`（`pos += c`。`c` は `0` 以上のリテラル）はスラックを `c` 減らし、ほかの代入・`ref mut pos` の排他借用（ミュータブルボロー）・ループの始まり（内側のループを含みます）で事実は終わります。`if` の各ブランチと `match` の各アームは条件評価時点のスラックから始まるので、タグで分岐してブランチごとに違う量だけ進むループでも、各ブランチの読み出しが証明されます。
 - `let mut i = 0` から `i = i + c` だけで進むカウンターは、どの `i = i + c` も `c` 以上のスラックを示す条件の中にあれば `i >= 0` を書かなくてよく、`while i < xs.length do ... xs[i] ...; i = i + 1` の `xs[i]` も証明されます。
 - `pos >= 0` のない `pos <= xs.length - k` は、負の `pos` を許すので何も証明しません。整数の `+` は折り返すので、`pos + k <= xs.length` の形からも証明しません（`pos <= xs.length - k` と書きます）。
