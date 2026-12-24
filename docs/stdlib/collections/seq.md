@@ -21,7 +21,7 @@
 - **`Seq.once value`**: 所有値1つだけを生成するシーケンスを作ります。
 - **`Seq.defer step`**: 初回読み取り時まで `step ()`（戻り値 `(Seq<'a> * Maybe<'a>)`）の実行を遅延させます。
 - **`Seq.unfold generator state`**: 状態遷移関数 `'state -> Maybe<('a * 'state)>` が `None` を返すまで要素と次状態を順次生成します（`'state` にはクロージャ捕捉可能な型を表す `Capture<'state>` 制約が課されます）。内部状態ボックスをその場で再利用するため、要素ごとのヒープ確保は行いません。
-- **`Seq.of_iter iterator`**: 任意の値型 `Iterator<'it, 'a>` を遅延 `Seq<'a>` へ変換します（PR71 Phase 4）。
+- **`Seq.of_iter iterator`**: 任意の値型 `Iterator<'it, 'a>` を遅延 `Seq<'a>` へ変換します（PR71 Phase 4）。`'it` には `Capture<'it>` 制約が要求され、`Rc`・利用者定義 `Drop` 型・スレッド非安全な状態を持つイテレータを渡すと `E1005` になります（直接 `for x in iterator` で走査すれば利用できます）。
 
 ```tsuzuri run=single%3D42%20powers%3D%5B1%2C%202%2C%204%2C%208%2C%2016%5D
 let one = Seq.once 42
