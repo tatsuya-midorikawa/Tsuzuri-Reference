@@ -92,8 +92,8 @@ $"nested_read={nested_read} reentrant_update={reentrant_update} wrong_type={wron
 
 ### コンパイル時の借用検査と `tzroutine` 内でのスレッド固定
 
-- **借用の持ち出し禁止**: `Anchor.read` のコールバックが受け取る `ref 'a` はその呼び出しの間だけ有効です。コールバックの戻り値にその借用を含めると `E1013` になります。
-- **格納値の所有要件**: `Anchor.create` および `Anchor.update` に渡す状態 `'a` は、外部変数の借用を保持していてはなりません（`E1013`）。
+- **借用の持ち出し禁止**: `Anchor.read` のコールバックが受け取る `ref 'a` はその呼び出しの間だけ有効です。コールバックの戻り値にその借用を含めると `E1013` になります。また、分岐合流・ループ・可変借用・パイプラインなどでコールバック戻り値の非借用証明が保てない場合も保守的に `E1013` で拒否されます（GD69）。
+- **格納値の所有要件**: `Anchor.create` および `Anchor.update`（ならびに `Anchor.create_shared`）に渡す状態 `'a` は、外部変数の借用を保持していてはなりません（`E1013`）。一時値へのリファレンス（`ref <expr>` や暗黙借用）を直接渡す呼び出しも `E1013` で拒否されます（GA97）。
 - **`tzroutine` の自動スレッド固定**: `tzroutine` の内部で `Anchor.create` を呼び出すと、ランタイムはその `Anchor<'a>` が `Drop` されるまでの間、実行中の `tzroutine` を現在の OS スレッドに自動的に固定します。そのため事前に `Routine.with_locked_thread` で囲まなくてもスレッド移動による不整合は起きません。
 
 ## スレッド間共有アンカー（`Anchor.create_shared` / `Anchor.read_shared`）
