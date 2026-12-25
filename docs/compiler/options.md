@@ -56,7 +56,7 @@
 | `--report parallel` | オフ | `check` 専用。`Parallel` への置換提案とコールバック純粋性判定を標準出力へ報告（`--contracts prove` とは併用不可） |
 | `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | `@requires`・`@ensures` 契約の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可） |
 | `--prove-timeout SECONDS` | `10` | `prove` および `--contracts prove` における 1 検証あたりのソルバー制限時間（1〜3,600 秒） |
-| `--function NAME` | 全関数 | `prove` および `--contracts prove` で証明対象を `Module.name` に限定（複数回指定可） |
+| `--function NAME` | 全関数 | `prove` および `--contracts prove` で証明対象を `Module.name` に限定（複数回指定可。ジェネリック関数名を指定すると全単相化インスタンスが対象になり、未インスタンス化の宣言は依存パッケージ内でも `unsupported` / `E1034` として報告される） |
 | `-g`, `--debug-info` | オフ | `build`・`run`・`test`（単一 `--index` と `-o` 併用時）でソースレベル DWARF デバッグ情報を生成（Windows MSVC リンカー使用時は CodeView と `.pdb` / natvis も出力） |
 | `--debug-output` | オフ | `build`・`run` で WebAssembly モジュールの `Debug.print` / `Debug.trace` 用ホスト import を有効化（ネイティブは常時出力） |
 | `--trap-info` | `run` はオン、`build` はオフ | トラップ発生箇所のソース位置保持と `<output>.trap.json` の出力を有効化 |
