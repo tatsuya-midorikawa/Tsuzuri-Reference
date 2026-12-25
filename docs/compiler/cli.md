@@ -286,7 +286,7 @@ tsuzuri bench benches/ --allocs --json
 tsuzuri prove . --function Main.clamp --prove-timeout 30
 ```
 
-関数ごとに `proved`・`counterexample`・`unsupported`・`unknown`・`error` のいずれかを標準出力へ出し、反例が見つかった場合や証明不能な場合は `E1034` を標準エラーへ出力します。対象関数がすべて `proved` であれば終了コード `0`、それ以外は `1` です。`@cfg` でターゲットから除かれる宣言は、証明の対象になりません（詳細は [契約と属性](../expressions/contracts-and-attributes.md) を参照）。
+関数（単相化されたジェネリック関数 `Module.name::<T, ...>` および契約付きアクティブパターンを含む）ごとに `proved`・`counterexample`・`unsupported`・`unknown`・`error` のいずれかを標準出力へ出し、反例が見つかった場合や証明不能な場合（インスタンス化されていないルートパッケージ内、または `--function` 指定のジェネリック宣言を含む）は `E1034` を標準エラーへ出力します。対象関数がすべて `proved` であれば終了コード `0`、それ以外は `1` です。`@cfg` でターゲットから除かれる宣言は、証明の対象になりません（詳細は [契約と属性](../expressions/contracts-and-attributes.md) を参照）。
 
 ## 整形・自動修正・ドキュメント生成
 
