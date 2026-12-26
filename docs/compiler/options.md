@@ -54,7 +54,7 @@
 | `--warn untrusted-extern` | オフ | ルートパッケージで宣言・使用されている `@trusted` 未付与の `extern` 関数に警告 `W1010` を報告 |
 | `--warn unwrap` | オフ | ルートパッケージ内の `Maybe.get`・`Result.get`・`Result.err` の使用箇所に警告 `W1011` を報告 |
 | `--report parallel` | オフ | `check` 専用。`Parallel` への置換提案とコールバック純粋性判定を標準出力へ報告（`--contracts prove` とは併用不可） |
-| `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | `@requires`・`@ensures` 契約の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可） |
+| `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | 動的契約 `@requires`・`@ensures` の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可）。静的リファインメント契約 `@refines`・`@returns` はすべてのモードでコンパイル時のみ検証され実行時コードを生成しない |
 | `--prove-timeout SECONDS` | `10` | `prove` および `--contracts prove` における 1 検証あたりのソルバー制限時間（1〜3,600 秒） |
 | `--function NAME` | 全関数 | `prove` および `--contracts prove` で証明対象を `Module.name` に限定（複数回指定可。ジェネリック関数名を指定すると全単相化インスタンスが対象になり、未インスタンス化の宣言は依存パッケージ内でも `unsupported` / `E1034` として報告される） |
 | `-g`, `--debug-info` | オフ | `build`・`run`・`test`（単一 `--index` と `-o` 併用時）でソースレベル DWARF デバッグ情報を生成（Windows MSVC リンカー使用時は CodeView と `.pdb` / natvis も出力） |
@@ -260,13 +260,13 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 
 ### 整数範囲証明フラグ（`TSUZURI_RANGE_FLAGS`）
 
-Tsuzuri の通常の整数演算（`+`・`-`・`*`）は常に型のビット幅でモジュロ折り返しを行いますが、コンパイラの区間解析が「オーバーフローしない」と静的に証明できた命令に対しては、既定で LLVM IR の `nsw` / `nuw` フラグを付与します。
+Tsuzuri の通常の整数演算（`+`・`-`・`*`）は常に型のビット幅でモジュロ折り返しを行いますが、コンパイラの区間解析および[静的リファインメント（`{ v: T | P }`・`@newtype`・`@refines`・`@returns`）](../types/refinement-types.md#no_trapトラップ除去と-tsuzuri_range_flags)が「オーバーフローしない」「範囲内である」「非ゼロかつ非 `MIN / -1` である」と静的に証明できた箇所では、既定で LLVM IR の `nsw` / `nuw` フラグ付与および境界・除算・`@checked` トラップ分岐の除去が行われます。
 
 | 設定値 | 生成される LLVM IR | 用途 |
 | --- | --- | --- |
-| `proven`（既定・空文字列も同一） | 区間解析で非オーバーフローが証明された `+`・`-`・`*` および `for` ループ増分にのみ `nsw` / `nuw` を付与 | 通常のビルド（LLVM のループ最適化やアドレス計算最適化を有効化） |
-| `off` | `nsw` / `nuw` フラグを付与しない | フラグなしの基準 IR 比較用 |
-| `audit` | `nsw` / `nuw` は付与せず、`proven` が証明対象とした演算が万一オーバーフローした際に即座にトラップする検証命令を挿入 | コンパイラの範囲証明器の健全性監査テスト用 |
+| `proven`（既定・空文字列も同一） | 区間解析・静的リファインメントで証明された `+`・`-`・`*`・`for` ループ増分への `nsw` / `nuw` 付与、および証明済みの境界・除算・`@checked` トラップ分岐の除去を有効化 | 通常のビルド（LLVM のループ最適化やアドレス計算最適化を有効化） |
+| `off` | `nsw` / `nuw` フラグを付与せず、静的リファインメント由来のトラップ分岐除去も行わない | フラグなしの基準 IR 比較用 |
+| `audit` | `nsw` / `nuw` は付与せず、`proven` が証明対象とした演算・前提事実・省略分岐が万一違反した際に即座にトラップする検証命令を挿入 | コンパイラの範囲証明器とリファインメントソルバーの健全性監査テスト用 |
 
 計算結果・診断・終了コードはどの値でも変化しません。上記以外の文字列を指定するとコード生成コマンドで `E2000` になります。
 

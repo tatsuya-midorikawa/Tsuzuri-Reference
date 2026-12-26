@@ -227,6 +227,7 @@ tree_sum sample
 | `Maybe<string>` / `Maybe<[i64]>` | **16 B**（タグなし） | ディスクリプタ内の長さが `-1` の状態を `None` として表現 |
 | `Maybe<i64 -> i64>` | **16 B**（wasm32 は 8 B） | 関数ディスクリプタポインタが null の状態を `None` として表現 |
 | `Maybe<ref i64>` / `Maybe<ref mut i64>` / `Maybe<ExternHandle>` | **8 B**（WASM ではタグ付き） | ポインタが null の状態を `None` として表現（名前付きリージョン付き 2 ケース共用体も同様） |
+| `Maybe<Port>`（整数区間付き `@newtype`） | **4 B**（基底 `i32` と同幅） | 除外された整数値（非ゼロのセンチネル値を優先。例: `1..=65535` では `65536`）を `None` として表現（[リファインメント型と `@newtype`](refinement-types.md#ゼロコスト表現と整数区間ニッチ最適化)） |
 | `Result<i64, string>` | 24 B | 1 B タグ + 7 B パディング + 16 B 共有ペイロード領域 |
 
 なお、判別共用体は `export def` / `extern def` の C ABI シグネチャには直接指定できません（`E1008`。ネイティブ `extern` における外部ハンドルの `Maybe<Handle>` のみ例外的に null ポインタ対応として許可されます）。
@@ -259,6 +260,7 @@ $"{String.from_utf8 (ref raw1)} {String.from_utf8 (ref raw2)} {init_state < back
 - [型システムの概要](overview.md)
 - [レコード](records.md)
 - [匿名共用体](anonymous-unions.md)
+- [リファインメント型（篩型）と `@newtype`](refinement-types.md)
 - [タプル](tuples.md)
 - [パターンマッチング](../expressions/pattern-matching.md)
 - [メモリレイアウト](../ownership/memory-layout.md)

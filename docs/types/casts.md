@@ -8,7 +8,7 @@ Tsuzuri は異なる数値型間での暗黙の型変換を行いません。ビ
 - **整数間はビット拡張・切り詰め**: 拡大変換は符号付きなら符号拡張、符号なしならゼロ拡張を行い、縮小変換は上位ビットを切り捨てて下位ビットを保持します（飽和はしません）。
 - **浮動小数点→整数は切り捨て・飽和・`NaN → 0`**: 小数部はゼロ方向へ切り捨てられ、表現範囲外の値や `±inf` は目的の整数型の最小値・最大値へ飽和し、`NaN` は常に **`0`** へ変換されます。
 - **2進浮動小数点と10進浮動小数点の直接変換**: `f16`〜`f128` と `d32`〜`d128` の間も `as` で直接相互変換でき、中間型を経由する二重丸めを起こしません。
-- **非数値型の変換は専用 API を使用**: `char`・`utf8char`・`BigInt`・`bool`・`string` には `as` を適用できず（`E1005`）、`Char.to_u16`、`BigInt.to_i64`、`str`、`Parse.parse` を使用します。例外として、[`@packed(U)` ビットパックレコード](records.md#整数基底ビットパックレコードpacked)とその基底符号なし整数型 `U` の間では `entry as U`（ゼロ命令）および `raw as Entry`（未使用上位ビットのゼロマスク）による双方向 `as` キャストが可能です。
+- **非数値型の変換は専用 API を使用**: `char`・`utf8char`・`BigInt`・`bool`・`string` には `as` を適用できず（`E1005`）、`Char.to_u16`、`BigInt.to_i64`、`str`、`Parse.parse` を使用します。例外として、[`@packed(U)` ビットパックレコード](records.md#整数基底ビットパックレコードpacked)とその基底符号なし整数型 `U` の間では `entry as U`（ゼロ命令）および `raw as Entry`（未使用上位ビットのゼロマスク）による双方向 `as` キャストが可能です。また、[リファインメント型](refinement-types.md)（`{ v: T | P }`）を変換先に指定する直接キャスト（`0i32 as { v: i32 | v > 0 }` など）は `E1003` で拒否されます。基底型へキャストした後、`if` 分岐や `try_make` で値を検証します。
 
 ## `as` 演算子の構文と優先順位
 
@@ -164,6 +164,7 @@ $"{code as i64}:{invalid_surrogate}:{big_ok}:{Maybe.or 0 parsed}"
 ## 関連項目
 
 - [型システムの概要](overview.md)
+- [リファインメント型（篩型）と `@newtype`](refinement-types.md)
 - [プリミティブ型](primitive-types.md)
 - [型推論](type-inference.md)
 - [演算子](../expressions/operators.md)
