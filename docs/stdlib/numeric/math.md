@@ -88,7 +88,7 @@ $"fma={area as i64} r={r} re={re} neg0={Math.signbit (-0.0)}"
 | 関数 | シグネチャ | 説明 |
 | --- | --- | --- |
 | `Math.fmod` | `Elementary<'a> => 'a -> 'a -> 'a` | ゼロ方向切り捨て商に基づく浮動小数点剰余（被除数と同符号） |
-| `Math.floor_div` | `Elementary<'a> => 'a -> 'a -> 'a` | 床除算商 $\lfloor x / y \rfloor$ |
+| `Math.floor_div` | `Elementary<'a> => 'a -> 'a -> 'a` | 床除算商 $\lfloor x / y \rfloor$（$\lvert x / y \rvert \ge 2^{53}$ では丸め済み `x / y` を返し、商が `0` の場合は `x / y` の符号を保持） |
 | `Math.floor_mod` | `Elementary<'a> => 'a -> 'a -> 'a` | 床除算に基づく浮動小数点剰余（除数と同符号） |
 | `Math.ieee_remainder` | `Elementary<'a> => 'a -> 'a -> 'a` | 最近接偶数整数商に基づく IEEE 754 `remainder` |
 | `Math.modf` | `Elementary<'a> => 'a -> ('a * 'a)` | `(小数部, 整数部)` の組へ分解（双方とも元の符号を保持） |

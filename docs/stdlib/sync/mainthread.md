@@ -9,7 +9,7 @@
 - `MainThread.post f` は所有クロージャ `Owned.Function<unit, unit>` をメインスレッド上で 1 回実行するよう非同期に予約して即座に戻り、実行完了後にクロージャを破棄します。
 - `MainThread.after d f` は少なくとも `d` ナノ秒経過後にメインスレッド上で実行するよう予約します（`d <= 0` の場合は `post` と同等に即時予約されます）。
 - `MainThread.is_current ()` は、呼び出し元の OS スレッドがプロセスのメインスレッドであるかどうかを `bool` で返します。
-- 投入されたクロージャが実行されるのは、メインスレッドがメインディスパッチキュー（`[NSApp run]`・`CFRunLoopRun`・`dispatch_main`）を駆動している間に限られます。Tsuzuri ランタイムの待機操作（`Channel.recv`・`Time.sleep`・`WaitGroup.wait`・`main` 終了時のタスク待機）自体はキューを処理しません。
+- 投入されたクロージャが実行されるのは、メインスレッドがメインディスパッチキュー（`[NSApp run]`・`CFRunLoopRun`・`dispatch_main`）を駆動している間に限られます。Tsuzuri ランタイムの待機操作（`Channel.recv`・`Time.sleep`・`WaitGroup.wait`・`main` 終了時のタスク待機）自体はキューを処理しません。ただし `MainThread.post` / `after` で実行待ちのクロージャが残っている間、デッドロック検出器は待機を偽のデッドロックとは判定しません。
 - エントリーポイント（`main`・`test`・`bench`）の本体がリターンした時点で未実行のまま残っているクロージャは呼び出されずに順次破棄され、捕捉していた所有値の `Drop` も確実に 1 回実行されます。
 - 全公開関数は `task` 効果を持つため、`pure def` 内からは呼び出せません（`E1029`）。
 

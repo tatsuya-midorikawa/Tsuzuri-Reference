@@ -148,7 +148,7 @@ union Error = ReadFailed | WriteFailed | InvalidEncoding | Unavailable
 | `IO.InvalidEncoding` | 入力行が不正な UTF-8 であるか、出力文字列に孤立サロゲートが含まれる |
 | `IO.Unavailable` | 標準ストリーム自体が存在しない（ハンドルなしで起動された Windows GUI プロセスや閉じられたディスクリプタ 0/1/2） |
 
-`try_` が付かない `gets`・`print`・`puts`・`eprint`・`eputs` は、対応する `try_*` の結果を `Result.get` で取り出します。エラー発生時は回復不能なトラップとなるため（Windows GUI サブシステム等で標準エラー出力が存在しない場合、トラップ報告は `OutputDebugStringW` へ送られます）、パイプ切断や不正エンコーディングから回復したい処理では `try_*` 系を使用してください。
+`try_` が付かない `gets`・`print`・`puts`・`eprint`・`eputs` は、対応する `try_*` の結果を `Result.get` で取り出します。エラー発生時は回復不能なトラップとなります（Windows GUI サブシステム等で標準エラー出力が存在しない場合、トラップ報告は `OutputDebugStringW` へ送られます）。なお `IO.*` の書き込みは `try_*` 系を含めて `SIGPIPE` を抑止しないため、POSIX の既定設定下では切断されたパイプへの書き込みでプロセスが `SIGPIPE` により終了します。不正エンコーディングからの回復には `try_*` 系を、パイプ切断（`EPIPE`）から回復したい場合には [`File.write_slice (File.stdout ())`](file.md) を使用してください。
 
 ```tsuzuri run=encoding%0Aok%0Aaccepted%0Astdout
 def main :: unit -> i32 = \() ->

@@ -128,7 +128,7 @@ $"{received} {after}"
 ### 生存期間とトークン主導の解放（`detach_shared` / `release_shared`）
 
 - **ノンブロッキングな `Drop`**: `Anchor.Shared<'a>` が `Drop` されるとスロットは直ちに無効化され、以降の新たな `read_shared` は `Stale` になります。進行中の `read_shared` がなければ格納値はその場で破棄され、他スレッドで読み取りが進行中であれば最後の読み取りが完了した時点でそのスレッド側で破棄されます（`Drop` 側が読み取り完了をブロックして待つことはありません）。
-- **ワンショット完了ハンドラー向けの切り離し**: **`Anchor.detach_shared shared`** は所有ハンドル `Anchor.Shared<'a>` を消費して自動 `Drop` を切り離し、`i64` トークンを返します。登録した関数がリターンした後も値は生存し続け、コールバック側で **`Anchor.release_shared token`** を呼んだ時点で解放されます。`release_shared` は解放を実行した場合に `true` を返し、すでに解放済みのトークンや `detach_shared` されていないアンカーのトークンに対しては `false` を返して無操作となります。
+- **ワンショット完了ハンドラー向けの切り離し**: **`Anchor.detach_shared shared`** は所有ハンドル `Anchor.Shared<'a>` を消費して自動 `Drop` を切り離し、`i64` トークンを返します。登録した関数がリターンした後も値は生存し続け、コールバック側で **`Anchor.release_shared token`** を呼んだ時点で解放されます。`release_shared` は解放を実行した場合に `true` を返し、すでに解放済みのトークンや `detach_shared` されていないアンカーのトークンに対しては `false` を返して無操作となります。ホストスレッドが共有アンカーのコールバックを通じて待機中の `tzroutine` を起床させ得る間、デッドロック検出器は待機を偽のデッドロックとは判定しません。
 - **静的借用検査**: 格納値の所有要件（`E1013` `anchor_value_retains_borrow`）およびコールバック戻り値からの借用持ち出し禁止（`E1013` `anchor_result_retains_borrow`）は `Anchor.create` / `Anchor.read` と同一です。
 
 ## 引数の順序

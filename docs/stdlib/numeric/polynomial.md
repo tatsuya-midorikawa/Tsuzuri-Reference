@@ -83,7 +83,7 @@ match Polynomial.divmod [3.0, 2.0, 1.0] [1.0, 1.0] with
 | `Polynomial.from_roots_complex` | `ref [Complex<'a>] -> [Complex<'a>]` | 指定した複素根列を持つモニック複素多項式の係数を構築 |
 | `Polynomial.roots` | `ref ['a] -> Result<[Complex<'a>], Polynomial.Error>` | 全複素根を実部昇順・虚部昇順で返す |
 
-`roots` は最高次側の厳密な `0.0` 係数を除去したのち、コンパニオン行列の固有値分解により全根を求めます（定数および零多項式は空配列 `[]`、1 次式は直接除算で算出します）。単根はマシンイプシロン程度の精度で求まりますが、重複度 $m$ の重根は固有値の条件数により $\varepsilon^{1/m}$ 程度の精度となります。反復法が収束しなかった場合は `Solver Linalg.Error.DidNotConverge` を返します。
+`roots` は最高次側の厳密な `0.0` 係数を除去したのち、コンパニオン行列を平衡化してから固有値分解により全根を求めます（定数および零多項式は空配列 `[]`、1 次式は直接除算で算出します）。各根は係数への微小な相対摂動（後方安定性）に相当する条件数に応じた精度で求まり、重複度 $m$ の重根や悪条件な近接根では精度が低下します。反復法が収束しなかった場合は `Solver Linalg.Error.DidNotConverge` を返します。
 
 ```tsuzuri run=-2+0i%201+0i%203+0i
 match Polynomial.roots [6.0, -5.0, -2.0, 1.0] with

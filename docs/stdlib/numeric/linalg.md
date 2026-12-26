@@ -103,9 +103,9 @@ ok_solve && ok_det
 | `Linalg.trace` | `Numeric<'a> => i64 -> i64 -> i64 -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(\min(m, n))$ | `offset`, `axis1`, `axis2` で指定した 2 軸の対角和 |
 | `Linalg.tensordot` | `Numeric<'a> => ([i64] * [i64]) -> ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | 縮約寸法積に比例 | 指定した軸リスト対 `(axes_a, axes_b)` に沿う一般テンソル縮約 |
 | `Linalg.tensordot_complex` | `(Float<'a>, Neg<'a>) => ([i64] * [i64]) -> ref Tensor.View<Complex<'a>> -> ref Tensor.View<Complex<'a>> -> Result<Tensor<Complex<'a>>, Error>` | 縮約寸法積に比例 | 複素テンソルに対する軸指定縮約 |
-| `Linalg.einsum_path` | `ref string -> ref [[i64]] -> Result<[(i64 * i64)], Error>` | オペランド数に対して貪欲探索 | アインシュタイン縮約記法 `subscripts` と各オペランド形状列から中間テンソルの要素数を基準にした貪欲探索によりペアワイズ縮約順序を算出 |
-| `Linalg.einsum` | `Numeric<'a> => ref string -> ref [Tensor.View<'a>] -> Result<Tensor<'a>, Error>` | 縮約経路に依存 | アインシュタイン縮約記法（例: `"ij,jk->ik"`、`"ii->i"`、`"bij,bjk->bik"`、暗黙出力形式 `"ij,jk"`）の評価 |
-| `Linalg.einsum_complex` | `(Float<'a>, Neg<'a>) => ref string -> ref [Tensor.View<Complex<'a>>] -> Result<Tensor<Complex<'a>>, Error>` | 縮約経路に依存 | 複素テンソル列に対するアインシュタイン縮約評価 |
+| `Linalg.einsum_path` | `ref string -> ref [[i64]] -> Result<[(i64 * i64)], Error>` | オペランド数に対して貪欲探索 | アインシュタイン縮約記法 `subscripts` と各オペランド形状列から中間テンソルの要素数を基準にした貪欲探索によりペアワイズ縮約順序を算出（`...` はオペランドごとの軸数に合わせて右寄せでブロードキャスト） |
+| `Linalg.einsum` | `Numeric<'a> => ref string -> ref [Tensor.View<'a>] -> Result<Tensor<'a>, Error>` | 縮約経路に依存 | アインシュタイン縮約記法（例: `"ij,jk->ik"`、`"ii->i"`、`"bij,bjk->bik"`、`"...i,...i->..."`、暗黙出力形式 `"ij,jk"`）の評価。`...` はオペランドごとに右寄せで必要な個数だけバッチ軸として展開 |
+| `Linalg.einsum_complex` | `(Float<'a>, Neg<'a>) => ref string -> ref [Tensor.View<Complex<'a>>] -> Result<Tensor<Complex<'a>>, Error>` | 縮約経路に依存 | 複素テンソル列に対するアインシュタイン縮約評価（`...` はオペランドごとの軸数に合わせて右寄せ展開） |
 
 ### 2. 行列分解・線形方程式求解・逆行列・行列式・累乗（11 関数）
 
@@ -116,13 +116,13 @@ ok_solve && ok_det
 | `Linalg.lu` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a> * Tensor<'a> * Tensor<i64>), Error>` | $O(n^3)$ | 部分ピボット選択付き LU 分解 $(P, L, U, \text{pivots})$（$A = P L U$、すなわち $P^\top A = L U$） |
 | `Linalg.cholesky` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 実対称正定値行列のコレスキー分解 $L$（$A = L L^\top$、$B=32$ 左参照 2×2 レジスタブロック化により昇順内積を維持、非正定値は `NotPositiveDefinite`） |
 | `Linalg.qr` | `QrMode -> ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(m n^2)$ | ハウスホルダー反射による QR 分解 $(Q, R)$（`Reduced` または `Complete`） |
-| `Linalg.solve_triangular` | `Triangle -> bool -> ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 下三角/上三角行列 $T X = B$ の前進・後退代入求解（第 2 引数 `unit_diagonal` が `true` なら対角を 1 とみなす） |
-| `Linalg.lu_solve` | `ref Tensor.View<'a> -> ref Tensor.View<'a> -> ref Tensor.View<i64> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 分解済みの $(L, U, \text{pivots})$ を用いた右辺 `rhs` の高速求解 |
+| `Linalg.solve_triangular` | `Triangle -> bool -> ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 下三角/上三角行列 $T X = B$ の前進・後退代入求解（第 2 引数 `unit_diagonal` が `true` なら対角を 1 とみなす。参照した対角が厳密に `0` または参照範囲に `NaN` を含む場合のみ `SingularMatrix`） |
+| `Linalg.lu_solve` | `ref Tensor.View<'a> -> ref Tensor.View<'a> -> ref Tensor.View<i64> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | 分解済みの $(L, U, \text{pivots})$ を用いた右辺 `rhs` の高速求解（$\lvert U_{k,k} \rvert \le 4 n \varepsilon (\lvert L \rvert \lvert U \rvert)_{k,k}$ となるピボットは `SingularMatrix`） |
 | `Linalg.cholesky_solve` | `ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^2 k)$ | コレスキー因子 $L$ を用いた $L L^\top X = B$ の求解 |
-| `Linalg.solve` | `ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 一般正方連立一次方程式 $A X = B$ の求解（特異行列は `SingularMatrix`） |
+| `Linalg.solve` | `ref Tensor.View<'a> -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 一般正方連立一次方程式 $A X = B$ の求解（ピボット精度消失または厳密ゼロ・`NaN` は `SingularMatrix`） |
 | `Linalg.inv` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 正方行列の逆行列 $A^{-1}$ |
-| `Linalg.slogdet` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(n^3)$ | 行列式の符号と絶対値自然対数 $(\text{sign}, \ln \lvert \det A \rvert)$（アンダーフロー/オーバーフロー耐性あり） |
-| `Linalg.det` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 正方行列の行列式 $\det A$ |
+| `Linalg.slogdet` | `ref Tensor.View<'a> -> Result<(Tensor<'a> * Tensor<'a>), Error>` | $O(n^3)$ | 行列式の符号と絶対値自然対数 $(\text{sign}, \ln \lvert \det A \rvert)$（スケール非依存。厳密なゼロピボット時のみ符号 `0`・`-inf`） |
+| `Linalg.det` | `ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3)$ | 正方行列の行列式 $\det A$（スケール非依存。厳密なゼロピボット時のみ `0`） |
 | `Linalg.matrix_power` | `i64 -> ref Tensor.View<'a> -> Result<Tensor<'a>, Error>` | $O(n^3 \log \lvert p \rvert)$ | 繰り返し二乗法による正方行列の整数累乗 $A^p$（$p = 0$ は単位行列、$p < 0$ は $A^{-1}$ の累乗） |
 
 ### 3. ノルム・特異値分解（SVD）・擬似逆行列・階数・条件数・最小二乗法（9 関数）
