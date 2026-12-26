@@ -18,7 +18,7 @@ macOS は **Apple Silicon（Arm64）のネイティブ環境のみ**を対象と
 - 言語の意味論（整数の折り返し、浮動小数点の丸め・NaN・符号付きゼロ、評価順序、トラップ条件、所有権規則）はどのターゲットでも同一です。
 - 公式配布アーカイブに同梱されるツールチェーン（`tsuzuri-clang`）を使うと、追加の SDK 導入なしに MSVC 以外の 7 種のネイティブターゲット向け実行ファイルを単体でクロスリンクできます。
 - ビルド機で直接実行できないターゲットの `tsuzuri run` および `tsuzuri test` は、環境変数 `TSUZURI_RUNNER` にエミュレータ等（`qemu-aarch64` など）を明示したときのみ実行されます。
-- OS ごとに分けたソースは `Tsuzuri.toml` の `[sources]`（ディレクトリ単位）と `@cfg(...)` 属性（宣言単位）で選ばれ、`tsuzuri check --target` と `tsuzuri audit --target` は開発機と違うターゲットのソースをリンカーなしで検査します。
+- OS ごとに分けたソースは `Tsuzuri.toml` の `[sources]`（ディレクトリ単位）と `@cfg(...)` 属性（宣言単位）で選ばれ、`tsuzuri check --target` と `tsuzuri audit --target` は開発機と違うターゲットのソースをリンカなしで検査します。
 
 ## ターゲットの指定とトリプル一覧
 
@@ -67,7 +67,7 @@ Linux では C ライブラリの種類（`gnu` = glibc 動的リンク、`musl`
 
 ## クロスコンパイルとリンク手順
 
-ネイティブ実行ファイルをリンクするには、対象ターゲット用の C ヘッダー、C 標準ライブラリ、およびリンカーが必要です。公式配布アーカイブの同梱ツールチェーンを使う方法と、システムの Clang に `TSUZURI_SYSROOT` を渡す方法の 2 通りがあります。
+ネイティブ実行ファイルをリンクするには、対象ターゲット用の C ヘッダー、C 標準ライブラリ、およびリンカが必要です。公式配布アーカイブの同梱ツールチェーンを使う方法と、システムの Clang に `TSUZURI_SYSROOT` を渡す方法の 2 通りがあります。
 
 ### 1. 公式配布物の同梱ツールチェーンを使う場合
 
@@ -106,7 +106,7 @@ TSUZURI_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu" \
 
 ## 開発機と違うターゲットの検査
 
-OS ごとに実装を分けたコードは、`Tsuzuri.toml` の [`[sources]`](../modules/packages.md#ターゲット別のソースsources)（ディレクトリ単位）と [`@cfg(...)`](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択)（宣言単位）でターゲットごとに選ばれます。`tsuzuri check` と `tsuzuri audit` は `--target` を受け付け、開発機と違う OS やアーキテクチャのソースを、リンカーも SDK も使わずに検査します。
+OS ごとに実装を分けたコードは、`Tsuzuri.toml` の [`[sources]`](../modules/packages.md#ターゲット別のソースsources)（ディレクトリ単位）と [`@cfg(...)`](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択)（宣言単位）でターゲットごとに選ばれます。`tsuzuri check` と `tsuzuri audit` は `--target` を受け付け、開発機と違う OS やアーキテクチャのソースを、リンカも SDK も使わずに検査します。
 
 ```sh
 # macOS の開発機から、Windows と Linux 向けのディレクトリと宣言を型検査する
@@ -124,7 +124,7 @@ tsuzuri audit app --target x86_64-pc-windows-msvc
 
 ## macOS の実行ファイルのセキュリティ機能
 
-macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は、開発構成（システムの Apple Clang・Apple `ld`）と同梱ツールチェーン構成（VSIX 配布物: Clang + Zig C ランタイム + 同梱 LLD `-fixup_chains`）の双方で成り立ちます。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしはリンカー（Apple `ld` および同梱 LLD）の既定で成り立ちます。再配置が必要な定数の読み取り専用保護はコード生成が Mach-O 向けに `__DATA_CONST,__const` セクションを明示付与し、動的リンカーの fixup 後に `SG_READ_ONLY` で書き込み禁止になります。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C ソースとそれをコンパイルする Clang によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。開発構成は `tests/macos_hardening.mjs`（macOS 27.2.1、Apple clang 21、Apple `ld`、Apple M1 Max、CI は `macos-15`）、同梱構成は `scripts/toolchain/smoke.mjs` および `tests/size.mjs --bundle` で固定しています。
+macOS（Arm64）のネイティブ実行ファイル（`build --emit exe`・`run`・`--emit app` 内のバイナリ）のセキュリティ機能は、開発構成（システムの Apple Clang・Apple `ld`）と同梱ツールチェーン構成（VSIX 配布物: Clang + Zig C ランタイム + 同梱 LLD `-fixup_chains`）の双方で成り立ちます。由来は 3 つに分かれます。PIE・実行可能スタックなし・W+X セグメントなしはリンカ（Apple `ld` および同梱 LLD）の既定で成り立ちます。再配置が必要な定数の読み取り専用保護はコード生成が Mach-O 向けに `__DATA_CONST,__const` セクションを明示付与し、動的リンカの fixup 後に `SG_READ_ONLY` で書き込み禁止になります。JIT・実行可能メモリがないことと C ランタイムのスタック保護は、ランタイムの C ソースとそれをコンパイルする Clang によります。Hardened Runtime は既定では有効にならず、`[macos] hardened_runtime = true`（または `codesign --options runtime`）で署名したときだけ有効です（表の行は、そう署名しても同じに動くことを示します）。開発構成は `tests/macos_hardening.mjs`（macOS 27.2.1、Apple clang 21、Apple `ld`、Apple M1 Max、CI は `macos-15`）、同梱構成は `scripts/toolchain/smoke.mjs` および `tests/size.mjs --bundle` で固定しています。
 
 | 性質 | 確かめ方 | 結果 |
 | --- | --- | --- |

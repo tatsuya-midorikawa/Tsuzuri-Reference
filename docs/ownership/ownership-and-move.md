@@ -252,7 +252,7 @@ result[3]
 - [メモリレイアウトとアロケータ](memory-layout.md)
 - [Drop とリソース解放](drop.md)
 - [関数](../expressions/functions.md)
-- [契約と属性](../expressions/contracts-and-attributes.md)
+- [コントラクトと属性](../expressions/contracts-and-attributes.md)
 - [レコード](../types/records.md)
 - [Rc と Arc](../stdlib/memory/rc.md)
 - [Arena](../stdlib/memory/arena.md)

@@ -297,7 +297,7 @@ $"{state}:{total_chars}"
 - [演算子と式](./operators.md)
 - [束縛と値](./bindings-and-values.md)
 - [パターンマッチング](./pattern-matching.md)
-- [契約と属性](./contracts-and-attributes.md)
+- [コントラクトと属性](./contracts-and-attributes.md)
 - [所有権とムーブ](../ownership/ownership-and-move.md)
 - [借用と参照](../ownership/borrowing.md)
 - [Seq](../stdlib/collections/seq.md)

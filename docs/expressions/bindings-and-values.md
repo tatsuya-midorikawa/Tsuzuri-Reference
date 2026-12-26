@@ -211,7 +211,7 @@ ANSWER
 - **前方参照とモジュール間参照**: 同一ファイル内で後から宣言される定数を参照できます。既定で公開され、他モジュールからは `Module.NAME` で参照します（非公開にする場合は `private const`）。
 - **常時検査**: どこからも参照されない定数であっても、コンパイル時に型検査と定数評価が行われます。
 - **名前空間と配置可能ファイル**: 関数と同じ値の名前空間に属し、同名の関数や定数との重複は `E1001` です。`.tz` および `.tc` ファイルのトップレベルに配置でき、型クラス定義ファイル `.tt` に置くと `E1018` になります。
-- **`@literal` 形式**: `@literal def PI :: f64 = 3.141592653589793` のように `@literal` 属性を付けた `def` でも、`const` とまったく同じコンパイル時定数を宣言できます（[契約と属性](./contracts-and-attributes.md)を参照）。
+- **`@literal` 形式**: `@literal def PI :: f64 = 3.141592653589793` のように `@literal` 属性を付けた `def` でも、`const` とまったく同じコンパイル時定数を宣言できます（[コントラクトと属性](./contracts-and-attributes.md)を参照）。
 
 ```tsuzuri project=ConstConfig file=Config.tz
 const MAX_RETRIES: i64 = 3
@@ -391,7 +391,7 @@ def add_offset :: i64 -> i64 = \n -> n + ?delta
 
 - [演算子と式](./operators.md)
 - [関数](./functions.md)
-- [契約と属性](./contracts-and-attributes.md)
+- [コントラクトと属性](./contracts-and-attributes.md)
 - [パターンマッチング](./pattern-matching.md)
 - [型推論](../types/type-inference.md)
 - [所有権とムーブ](../ownership/ownership-and-move.md)

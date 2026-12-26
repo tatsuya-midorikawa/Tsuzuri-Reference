@@ -90,7 +90,7 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 | `LSApplicationCategoryType` | `[macos] category` | `category` 指定時のみ |
 | `LSUIElement` | `[macos] ui_element` | `ui_element` 指定時のみ |
 
-- **最小対応 OS バージョンの一貫性**: `LSMinimumSystemVersion` は生成された Mach-O 実行ファイルの `LC_BUILD_VERSION` ロードコマンドから直接読み取られます。`[macos] min_version` や環境変数 `MACOSX_DEPLOYMENT_TARGET` の指定はリンカー経由でここに反映されるため、バイナリと `Info.plist` の間でバージョン指定が食い違うことはありません。
+- **最小対応 OS バージョンの一貫性**: `LSMinimumSystemVersion` は生成された Mach-O 実行ファイルの `LC_BUILD_VERSION` ロードコマンドから直接読み取られます。`[macos] min_version` や環境変数 `MACOSX_DEPLOYMENT_TARGET` の指定はリンカ経由でここに反映されるため、バイナリと `Info.plist` の間でバージョン指定が食い違うことはありません。
 - **決定論的 XML 出力**: 生成される `Info.plist` は `plutil -convert xml1` とバイト単位で互換な XML 形式（キーの UTF-16 コード単位順ソート、タブインデント）であり、同一入力からはビルド環境によらず常に同一のバイト列が得られます。
 - **カスタムキーのマージ（`info_plist`）**: `NSHumanReadableCopyright`・`NSAppTransportSecurity`・`NSPrincipalClass` などの追加キーは、`info_plist` で指定した XML プロパティリストの最上位 `dict` からそのままマージされます。設定源の曖昧さを防ぐため、上表の 12 個の予約キーが `info_plist` 内に含まれている場合は（`[macos]` 側で省略していても）`E2000`（`macos_bundle_conflict`）で拒否されます。
 - **`info_plist` の受理仕様**: XML 形式の property list サブセット（`dict`・`array`・`string`・`integer`・`real`・`true`・`false`・`date`・`data`、XML 宣言、コメント、Apple 標準 DOCTYPE）を受け付けます。バイナリ plist（事前に `plutil -convert xml1` で変換可能）、CDATA、その他の処理命令・DOCTYPE、重複キー、深さ 128 段超の入れ子、1 MiB 超のファイル、最上位が `dict` でない入力は `E2001`（`macos_bundle_input_invalid`）になります。なお、`integer`・`real`・`date` は構文検証のうえ記述されたテキスト表現のまま出力されます。
@@ -124,7 +124,7 @@ Name.app.trap.json                --trap-info 指定時のみ隣に出力
 
 - **拡張属性の除去による署名保護**: ファイルのコピー時にはデータ本体と実行ビットの有無（`0o755` または `0o644`）のみを転写し、`com.apple.FinderInfo` や `com.apple.quarantine` などの拡張属性（xattr）・ACL・タイムスタンプは引き継ぎません。Finder が付与した拡張属性が混入して `codesign` が失敗する問題を防ぐためです。
 - **シンボリックリンクの扱い**: マニフェストに直接指定したパス自体がシンボリックリンクの場合はリンク先の実体をコピーします。ディレクトリ内部に含まれるシンボリックリンクについては、コピー対象ディレクトリの外部へ脱出しない相対リンクのみをリンクのまま複製し、絶対リンクや外部参照リンクは `E2001`（`macos_bundle_input_invalid`）で拒否します。
-- **`embed` のバイナリ検証と `@rpath`**: `Contents/Frameworks` に非コードファイルを配置すると macOS の署名検証が失敗するため、`embed` には Mach-O ファイル（`.dylib` 等）または `.framework` ディレクトリのみを指定できます（それ以外は `E2001` となり、`resources` への配置が案内されます）。なお、`--emit app` 自体はリンカー引数を変更しないため、埋め込んだ `@rpath/libfoo.dylib` を実行時に解決させるにはリンク時に `--rpath` を指定します。
+- **`embed` のバイナリ検証と `@rpath`**: `Contents/Frameworks` に非コードファイルを配置すると macOS の署名検証が失敗するため、`embed` には Mach-O ファイル（`.dylib` 等）または `.framework` ディレクトリのみを指定できます（それ以外は `E2001` となり、`resources` への配置が案内されます）。なお、`--emit app` 自体はリンカ引数を変更しないため、埋め込んだ `@rpath/libfoo.dylib` を実行時に解決させるにはリンク時に `--rpath` を指定します。
 
   ```sh
   tsuzuri build App --emit app --link vendor/libfoo.dylib --rpath @executable_path/../Frameworks -o out/App.app

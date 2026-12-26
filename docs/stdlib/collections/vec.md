@@ -271,7 +271,7 @@ $"has_long={has_long} pos={pos} len={len}"
 | `Vec.push` | `'a -> ref mut Vec<'a> -> unit` | 排他借用で末尾に要素を追加する（組み込み） |
 | `Vec.push_mut` | `'a -> ref mut Vec<'a> -> unit` | 排他借用により末尾へ要素を追加する（`Vec.push` と同義、組み込み） |
 | `Vec.push_owned` | `'a -> Vec<'a> -> Vec<'a>` | 所有 `Vec` を消費し末尾追加後の `Vec` を返す |
-| `Vec.add` | `own 'a -> own Vec<'a> -> Vec<'a>` | 末尾に1要素を追加した `Vec` を返す（`push_owned` と同一契約） |
+| `Vec.add` | `own 'a -> own Vec<'a> -> Vec<'a>` | 末尾に1要素を追加した `Vec` を返す（`push_owned` と同一コントラクト） |
 | `Vec.add_range` | `Copy<'a> => ref ['a] -> own Vec<'a> -> Vec<'a>` | 配列の全要素を一時配列なしで複製して末尾へ追加する |
 | `Vec.extend_slice` | `Copy<'a> => ref ['a] -> ref mut Vec<'a> -> unit` | スライスの全要素を排他借用した `Vec` の末尾へその場で複製する（フラット要素は `memcpy` 1 回） |
 | `Vec.extend_from_within` | `Copy<'a> => own i64 -> own i64 -> ref mut Vec<'a> -> unit` | 同じ `Vec` の `start` から `count` 個を末尾へその場で複製する（範囲外はトラップ、フラット要素は `memcpy` 1 回） |

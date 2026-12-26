@@ -38,13 +38,13 @@
 | `--wasm-opt` | オフ | `build --target wasm32 --emit wasm` 専用。リンク後の `.wasm` に Binaryen の `wasm-opt -Oz` を適用（`-g`・`threads`・`wasm64` とは併用不可） |
 | `--profile-generate DIR` | オフ | `build`（macOS / Linux / Windows MSVC のネイティブ `exe` / `object`、`wasm32` の `wasm`）および `run`（ネイティブ）で PGO 計装バイナリを生成し、正常終了時に `DIR` 配下へ `.profraw` を出力（`--lto full`・`--lto thin` の双方に対応） |
 | `--profile-use PATH` | オフ | `.profdata` ファイルまたは `.profraw` を格納したディレクトリ `PATH` を用いてプロファイル誘導最適化を適用（`--lto full`・`--lto thin`・`--bolt-use` と併用可） |
-| `--emit-relocs` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`、`*-unknown-linux-gnu`・`*-unknown-linux-musl`）専用。リンカーに `-Wl,--emit-relocs` を付与し、`perf2bolt` / `llvm-bolt` によるリンク後最適化に必要な再配置情報を保持する。非 Linux・WASM・非 `exe`・`--backend fast`・他コマンドでは `E2000` |
+| `--emit-relocs` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`、`*-unknown-linux-gnu`・`*-unknown-linux-musl`）専用。リンカに `-Wl,--emit-relocs` を付与し、`perf2bolt` / `llvm-bolt` によるリンク後最適化に必要な再配置情報を保持する。非 Linux・WASM・非 `exe`・`--backend fast`・他コマンドでは `E2000` |
 | `--bolt-use PATH` | オフ | `build`・`run` の Linux ELF ネイティブ実行ファイル（`--emit exe`）専用。`-Wl,--emit-relocs` 付きでリンクした後、`TSUZURI_LLVM_BOLT` または `llvm-bolt` に BOLT プロファイル `PATH`（`.fdata`）を渡してバイナリをアトミックに最適化する（`--profile-use`・`--lto thin`・`-g` と併用可）。非 Linux・WASM・非 `exe`・`--backend fast` は `E2000`、`llvm-bolt` 不在・失敗は `E2002` |
-| `--lto full\|thin` | `-O2`/`-O3` の大規模 IR（$\ge 192\text{ KiB}$）は自動 `thin`、ほかは `full`（同梱ツールチェーンの Clang では常に `full`） | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケット（モジュール自身の IR が $64\text{ KiB}$ 以上の支配的モジュールは専用ユニットへ決定論的に昇格）に分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする（未指定の `-O2`/`-O3` ビルドでは未到達ランタイム剪定後の IR が $192\text{ KiB}$ 以上かつシステムの LLVM Clang（同梱ツールチェーンの Clang を除く）と ThinLTO 対応リンカーの利用時に自動で `thin` を選択。`-g` 時は単一モジュール DWARF 保持のため `full` を維持。`--profile-generate`・`--profile-use`・`--bolt-use` とも併用可）。`-O0`・`--backend fast`・対象外の `--emit`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
-| `--cet-compat on\|off` | 対応する Windows x64 MSVC リンカーでは `on`（ほかは付けない） | Windows x64 MSVC の実行ファイル・共有ライブラリ（`build`・`run`・`test`・`bench`）のハードウェア CET シャドウスタック互換フラグ（`/CETCOMPAT`）。適用できないターゲット・出力形式で `on` を明示すると `E2000`（`windows_hardening_unavailable`）。独自のスタック切り替えを行う C のオブジェクトを `--link` するときは `off` |
+| `--lto full\|thin` | `-O2`/`-O3` の大規模 IR（$\ge 192\text{ KiB}$）は自動 `thin`、ほかは `full`（同梱ツールチェーンの Clang では常に `full`） | `build`・`run` のリリース最適化ビルド（`-O1`〜`-O3`・`-Os`・`-Oz`）のリンク時最適化モード。`full` は到達するコード全体を 1 つの LLVM IR モジュールとして最適化する。`thin` は native 実行ファイルと `wasm32` モジュールを最大 64 個の決定的なバケット（モジュール自身の IR が $64\text{ KiB}$ 以上の支配的モジュールは専用ユニットへ決定論的に昇格）に分けて並列にコンパイルし、並列 ThinLTO とそのキャッシュで大規模プロジェクトの初回ビルドと増分再ビルドを速くする（未指定の `-O2`/`-O3` ビルドでは未到達ランタイム剪定後の IR が $192\text{ KiB}$ 以上かつシステムの LLVM Clang（同梱ツールチェーンの Clang を除く）と ThinLTO 対応リンカの利用時に自動で `thin` を選択。`-g` 時は単一モジュール DWARF 保持のため `full` を維持。`--profile-generate`・`--profile-use`・`--bolt-use` とも併用可）。`-O0`・`--backend fast`・対象外の `--emit`・`--trap-mode return`・`--wasm-feature threads` との併用は `E2000` |
+| `--cet-compat on\|off` | 対応する Windows x64 MSVC リンカでは `on`（ほかは付けない） | Windows x64 MSVC の実行ファイル・共有ライブラリ（`build`・`run`・`test`・`bench`）のハードウェア CET シャドウスタック互換フラグ（`/CETCOMPAT`）。適用できないターゲット・出力形式で `on` を明示すると `E2000`（`windows_hardening_unavailable`）。独自のスタック切り替えを行う C のオブジェクトを `--link` するときは `off` |
 | `--cf-guard off\|tables\|checks` | Windows MSVC の実行ファイル・共有ライブラリ・オブジェクト・LLVM IR では `tables`（ほかは付けない） | Windows MSVC ターゲット（`build`・`run`・`test`・`bench`）の Control Flow Guard。`tables` はアドレスを取られた関数の表とリンク時の `/guard:cf` を付け、`checks` は生成コードの関数値・COM vtable の間接呼び出しの前にも検査を入れる。適用できないターゲット・出力形式で `tables`／`checks` を明示すると `E2000`（`windows_hardening_unavailable`） |
 
-### 診断・警告・デバッグ・契約検証
+### 診断・警告・デバッグ・コントラクト検証
 
 | フラグ | 既定値 | 対象コマンドと動作 |
 | --- | --- | --- |
@@ -57,7 +57,7 @@
 | `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | 動的コントラクト `@requires`・`@ensures` の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可）。静的リファインメントコントラクト `@refines`・`@returns` はすべてのモードでコンパイル時のみ検証され実行時コードを生成しない |
 | `--prove-timeout SECONDS` | `10` | `prove` および `--contracts prove` における 1 検証あたりのソルバー制限時間（1〜3,600 秒） |
 | `--function NAME` | 全関数 | `prove` および `--contracts prove` で証明対象を `Module.name` に限定（複数回指定可。ジェネリック関数名を指定すると全単相化インスタンスが対象になり、未インスタンス化の宣言は依存パッケージ内でも `unsupported` / `E1034` として報告される） |
-| `-g`, `--debug-info` | オフ | `build`・`run`・`test`（単一 `--index` と `-o` 併用時）でソースレベル DWARF デバッグ情報を生成（Windows MSVC リンカー使用時は CodeView と `.pdb` / natvis も出力） |
+| `-g`, `--debug-info` | オフ | `build`・`run`・`test`（単一 `--index` と `-o` 併用時）でソースレベル DWARF デバッグ情報を生成（Windows MSVC リンカ使用時は CodeView と `.pdb` / natvis も出力） |
 | `--debug-output` | オフ | `build`・`run` で WebAssembly モジュールの `Debug.print` / `Debug.trace` 用ホスト import を有効化（ネイティブは常時出力） |
 | `--trap-info` | `run` はオン、`build` はオフ | トラップ発生箇所のソース位置保持と `<output>.trap.json` の出力を有効化 |
 | `--trap-mode return` | オフ | ネイティブの `object`・`llvm`・`header`・`shared`・`bitcode` および `bindings-cs`・`bindings-py`・`bindings-cpp`・`bindings-swift` で、プロセス終了の代わりにトラップ状態を返す `tsuzuri_try_<name>` を追加 |
@@ -158,7 +158,7 @@ affine 4 9 6
 成果物サイズを小さくしたい場合は次のオプションを組み合わせます。
 
 1. **`-Os` / `-Oz`（`build`・`run`）**: Clang バックエンドにサイズ優先最適化を指示し、ネイティブのクロージャ呼び出しアダプターに付与される強制インライン属性（`alwaysinline`）を解除して LLVM のサイズ判断に委ねます。
-2. **`--strip`（ネイティブ `--emit exe` の `build`）**: リンカーに `-Wl,-x` を渡してローカルシンボルを除去します。グローバルシンボルや `--trap-info` の位置表、macOS のコード署名は維持されます（`-g` とは併用不可）。
+2. **`--strip`（ネイティブ `--emit exe` の `build`）**: リンカに `-Wl,-x` を渡してローカルシンボルを除去します。グローバルシンボルや `--trap-info` の位置表、macOS のコード署名は維持されます（`-g` とは併用不可）。
 3. **`--wasm-opt`（`--target wasm32 --emit wasm` の `build`）**: リンク済み `.wasm` に対して Binaryen の `wasm-opt -Oz` を実行します。Binaryen は同梱されないため、明示指定時に見つからない場合や失敗した場合は無言でスキップせず `E2002` で停止します。
 
 ### プロファイル誘導最適化（PGO）と Linux BOLT リンク後最適化
@@ -220,14 +220,14 @@ tsuzuri build app -o app --profile-use target/prof --bolt-use app.fdata
 | `TSUZURI_CLANG` | `clang`（配布物は `tsuzuri-clang`） | ネイティブコンパイル・リンク、WASM オブジェクト生成、`bindgen` のヘッダー解析に使用する Clang（LLVM 17 以降）。`bindgen --objc` は、未設定なら `xcrun --find clang`（SDK と組の Command Line Tools か Xcode の Clang）を使う |
 | `TSUZURI_WASM_LD` | `wasm-ld` | WebAssembly モジュールのリンクに使用する LLD |
 | `TSUZURI_LLVM_LINK` | `llvm-link` | macOS の C ランタイム込みデバッグオブジェクトおよび `--emit bitcode` の IR 結合に使用する `llvm-link`（`bitcode` では Clang と同一ディレクトリも探索） |
-| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカー（`--debug-map` が `.dwarf` を省略するビルドでは実行されない。macOS の `run -g -O0` ではトラップのバックトレースを解決するときだけ実行される） |
+| `TSUZURI_DSYMUTIL` | `dsymutil` | macOS の `-g` ビルドで `<output>.dwarf` を生成するデバッグシンボルリンカ（`--debug-map` が `.dwarf` を省略するビルドでは実行されない。macOS の `run -g -O0` ではトラップのバックトレースを解決するときだけ実行される） |
 | `TSUZURI_WASM_OPT` | `wasm-opt` | `--wasm-opt` 指定時に起動する Binaryen の実行ファイルパス（この変数を設定しただけでは実行されない） |
 | `TSUZURI_RC` | 同梱ツールチェーンの `zig rc`、Clang の隣か `PATH` の `llvm-rc`、`PATH` の `rc.exe` の順 | Windows ターゲットの `[windows]` の `.rc` リソースをコンパイルするリソースコンパイラ |
 | `TSUZURI_CODESIGN` | `codesign` | `--emit app` のバンドルの署名と、`tsuzuri notarize` の署名の検査に使う `codesign`（変数 → 配布物の `bin/` → `PATH`。ビルドキャッシュのキーには入らない） |
 | `TSUZURI_NOTARYTOOL` | `xcrun notarytool` | `tsuzuri notarize` が起動する `notarytool`（`PATH` に `notarytool` はない。空文字列も設定済み）。`stapler` は常に `xcrun stapler` |
 | `TSUZURI_LLVM_PROFDATA` | Clang の隣または同一ツールチェーン内（`PATH` 非探索） | `--profile-use` にディレクトリを渡した際に `.profraw` をマージする `llvm-profdata` |
 | `TSUZURI_LLVM_BOLT` | Clang の隣、同一ツールチェーン内、`PATH` の順 | `--bolt-use` 指定時に Linux ELF 実行ファイルを最適化する `llvm-bolt` のパス（この変数を設定しただけでは実行されない） |
-| `TSUZURI_LINKER` | 未設定 / `default` | ネイティブ実行ファイル・共有ライブラリの最終リンカー選択。`lld` を指定すると Clang に `-fuse-ld=lld` を渡す（Windows ターゲットおよび Mach-O の `-Os` / `-Oz` とは併用不可） |
+| `TSUZURI_LINKER` | 未設定 / `default` | ネイティブ実行ファイル・共有ライブラリの最終リンカ選択。`lld` を指定すると Clang に `-fuse-ld=lld` を渡す（Windows ターゲットおよび Mach-O の `-Os` / `-Oz` とは併用不可） |
 | `TSUZURI_SYSROOT` | 未設定 | `--target TRIPLE` でクロスビルドする際の C ヘッダー・ライブラリ sysroot ディレクトリ（Clang に `--sysroot`、Apple ターゲットでは `-isysroot` として渡される。`--target native`・WASM・MSVC・同梱ツールチェーンでは使用しない） |
 | `TSUZURI_RUNNER` | 未設定 | ホスト機で直接実行できない `--target TRIPLE` のバイナリを `run`・`test` で起動するエミュレータコマンド（例: `qemu-aarch64 -L /usr/aarch64-linux-gnu`。空白区切りで分割） |
 | `TSUZURI_SERVER_DIR` | OS 既定のユーザー専用ディレクトリ | `tsuzuri serve` の接続先を置く絶対パス（macOS・Linux は Unix ドメインソケットと権限 `0700` のディレクトリ、Windows はループバック TCP のポートと認証トークンを記録したファイルと、現在のユーザーと SYSTEM・Administrators だけに許可した ACL のディレクトリ）。空文字列を設定するとビルドサーバー利用を無効化 |

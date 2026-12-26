@@ -173,14 +173,14 @@ let crlf = Maybe.get (Utf8String.from_slice (Vec.as_slice (ref out)))
 $"fill={f1},{added},{after_consume} limit_err={is_limit} taken={taken} rest={rest} crlf={crlf}"
 ```
 
-## `BufWriter`：書き込みコアレッシング・部分書き込み・明示的フラッシュ契約
+## `BufWriter`：書き込みコアレッシング・部分書き込み・明示的フラッシュコントラクト
 
 ### コアレッシングと大チャンクの直接バイパス
 
 - **`BufIo.write_byte` / `BufIo.write_bytes`**: 内部バッファの空き容量（`wcap - filled`）に収まる書き込みは、システムコール **0 回**のメモリコピー（`Array.blit`）のみで内部バッファへ集約されます。空き容量を超える `data` が渡された場合は、まず既存の未送信バッファを下位シンクへフラッシュしたうえで、`data.length < wcap` なら空になった内部バッファへ格納し、**`data.length >= wcap` なら内部バッファへのコピーを完全にバイパスして下位シンクへ直接送信**します。
 - **`BufIo.write_some`**: 単一ステップのバッファ付き書き込みです。内部バッファに収まった場合は `Ok data.length` を返し、フラッシュ後に `data.length >= wcap` で直接バイパスした場合は下位 `ByteWrite.write_some` 1 回分の書き込みバイト数をそのまま返します。
 
-### 明示的フラッシュ契約（`Drop` 非実装）と回収関数
+### 明示的フラッシュコントラクト（`Drop` 非実装）と回収関数
 
 `BufWriter` はスコープ終了時に暗黙のフラッシュを行いません（`Drop` を実装しません）。これにより `IO { ... }` ブロック内の `let!` を跨いで `BufWriter` を保持でき、暗黙のデストラクタ内で発生した書き込みエラーやタイムアウトが静かに無視されるバグを防ぎます。
 

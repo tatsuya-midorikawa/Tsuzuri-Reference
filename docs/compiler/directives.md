@@ -30,7 +30,7 @@ Tsuzuri ではプラットフォーム差や実行環境の違いをソーステ
 
 ## ディレクティブを代替するソース上の宣言と属性
 
-属性および契約の詳細仕様は [契約と属性](../expressions/contracts-and-attributes.md) を参照してください。ここでは他言語のプリプロセッサ指令に相当する代表的な機能を示します。
+属性およびコントラクトの詳細仕様は [コントラクトと属性](../expressions/contracts-and-attributes.md) を参照してください。ここでは他言語のプリプロセッサ指令に相当する代表的な機能を示します。
 
 ### コンパイル時定数（`const` と `@literal`）
 
@@ -92,7 +92,7 @@ def config_dir :: unit -> string = \() -> ".config"
 if String.len (config_dir ()) > 0 then "ok" else "empty"
 ```
 
-`#ifdef` と違い、条件が成り立たない宣言も構文解析され、未知のキーや値（`os = "win32"` など）は `E0002` になります。条件が成り立たない宣言は、名前解決と型検査の前に、付いている `@link` などの属性と一緒に除かれます。ディレクトリやファイルの単位の切り替えは `Tsuzuri.toml` の `[sources]` で行い、`@cfg` はファイルの中のトップレベルの宣言だけに付けます（式・`namespace`・フィールドには付けられません）。`--target` を取らない `tsuzuri doc`・`tsuzuri api-diff` は、コンパイラを動かしているマシンのターゲットの宣言だけを見ます。規則の詳細は [契約と属性](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) を参照してください。
+`#ifdef` と違い、条件が成り立たない宣言も構文解析され、未知のキーや値（`os = "win32"` など）は `E0002` になります。条件が成り立たない宣言は、名前解決と型検査の前に、付いている `@link` などの属性と一緒に除かれます。ディレクトリやファイルの単位の切り替えは `Tsuzuri.toml` の `[sources]` で行い、`@cfg` はファイルの中のトップレベルの宣言だけに付けます（式・`namespace`・フィールドには付けられません）。`--target` を取らない `tsuzuri doc`・`tsuzuri api-diff` は、コンパイラを動かしているマシンのターゲットの宣言だけを見ます。規則の詳細は [コントラクトと属性](../expressions/contracts-and-attributes.md#cfgターゲットごとの宣言の選択) を参照してください。
 
 ### その他の主な属性
 
@@ -102,7 +102,7 @@ if String.len (config_dir ()) > 0 then "ok" else "empty"
 | `@refines` / `@returns` | 関数本体の先頭 | コンパイル時の内蔵ソルバーで証明する静的リファインメントコントラクト（実行時コスト 0、`@no_trap` とトラップ除去に連動） |
 | `@newtype` | `type` | 基底型と同一のゼロコスト物理レイアウトを持つノミナル不透明型・リファインメント型を定義 |
 | `@no_alloc` / `@no_copy` / `@no_trap` / `@terminates` | トップレベル `def` | 関数の効果上限の静的表明（違反時は `E1031`、コード生成自体は変化しない） |
-| `@trusted [pure no_alloc ...]` | `extern def` / `extern type` | 人間が契約を確認した外部宣言の記録と効果解析への性質付与 |
+| `@trusted [pure no_alloc ...]` | `extern def` / `extern type` | 人間がコントラクトを確認した外部宣言の記録と効果解析への性質付与 |
 | `@c_layout` / `@c_layout(pack = N)` | `record` | C 構造体とバイト単位で一致するフィールド配置・パディングを指定（`N` は `1`・`2`・`4`・`8`・`16`） |
 | `@count(pos, kind)` | `extern def` | `pos` 番目のスライス・文字列引数の長さ引数の整数幅（`i32`・`i32u`・`i64`・`i64u`）または省略（`none`）を指定 |
 | `@json "name"` | `record` フィールド / `union` ケース | `Encode` / `Decode` 自動導出時の JSON キー名・タグ名をカスタマイズ |
@@ -110,7 +110,7 @@ if String.len (config_dir ()) > 0 then "ok" else "empty"
 
 ## `Tsuzuri.toml` によるプロジェクト設定
 
-ビルド設定のプロジェクト既定値や依存関係は、ルートの `Tsuzuri.toml` に記述します。パーサーは先頭の必須セクション `[package]` に続き、任意の `[dependencies]`・`[sources]`・`[wasm]`・`[native]`・`[registry]`・`[capabilities]`・`[windows]`・`[macos]` をそれぞれ高々 1 回受け付けます。未知のセクション・キーや重複セクションは `E0002` になります（`#` は TOML の行コメントです）。
+ビルド設定のプロジェクト既定値や依存関係は、ルートの `Tsuzuri.toml` に記述します。パーサは先頭の必須セクション `[package]` に続き、任意の `[dependencies]`・`[sources]`・`[wasm]`・`[native]`・`[registry]`・`[capabilities]`・`[windows]`・`[macos]` をそれぞれ高々 1 回受け付けます。未知のセクション・キーや重複セクションは `E0002` になります（`#` は TOML の行コメントです）。
 
 ```toml
 [package]
@@ -187,7 +187,7 @@ Tsuzuri には特定の警告コードを行単位・ファイル単位で無効
 
 - [CLI とサブコマンド](./cli.md)
 - [コンパイラオプションと環境変数](./options.md)
-- [契約と属性](../expressions/contracts-and-attributes.md)
+- [コントラクトと属性](../expressions/contracts-and-attributes.md)
 - [診断メッセージとエラーコード](./diagnostics.md)
 - [パッケージ管理](../modules/packages.md)
 - [安定性と互換性ポリシー](./stability.md)

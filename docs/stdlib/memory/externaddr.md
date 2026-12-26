@@ -41,7 +41,7 @@ let to_zero = match ExternAddr.offset (-4096) base with | Maybe.Some _ -> 1 | Ma
 $"{plus16} {to_zero}"
 ```
 
-`ExternAddr` はアドレスが 0 でないことだけを保証し、指す先が有効なメモリであることは保証しません。指す先の読み書きは `extern view` の宣言とその `@trusted` の契約に従います。
+`ExternAddr` はアドレスが 0 でないことだけを保証し、指す先が有効なメモリであることは保証しません。指す先の読み書きは `extern view` の宣言とその `@trusted` のコントラクトに従います。
 
 ## 関連項目
 
