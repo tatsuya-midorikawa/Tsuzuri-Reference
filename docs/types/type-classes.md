@@ -166,7 +166,7 @@ $"{scaled.x}:{scaled.y}:{inverted.x}"
 
 ## 自動導出 `deriving`
 
-`record` および名前付き `union` の宣言末尾に `deriving (...)` を付与すると、同じモジュール内に構造的なインスタンスが自動生成されます。
+`record`、名前付き `union`、および [`@newtype`](refinement-types.md#deriving-の規則と制約) の宣言末尾に `deriving (...)` を付与すると、同じモジュール内に構造的なインスタンスが自動生成されます。`@newtype` では `Eq`・`Ord`・`Display`・`Hash`・`Encode` が基底型へ委譲され、`Default` は基底型の既定値が述語を満たすことをコンパイル時に検査し（違反は `E1025` `newtype_default_violates_refinement`）、`Decode` は `Name.try_make` で範囲外入力をエラーにし、`Arbitrary` は述語なし型または単一の連続 `i64` 区間が証明された整数型に対して生成器を作成します（非連続・非区間述語は `E1025`）。
 
 | 導出可能クラス | 生成される動作の概要 | 主な制約・エラー条件 |
 | --- | --- | --- |
@@ -288,6 +288,7 @@ $"Square={Shapes.Shape.area (ref first_copy)}, Rect={Shapes.Shape.area (ref item
 - [レコード](records.md)
 - [判別共用体](unions.md)
 - [匿名共用体](anonymous-unions.md)
+- [リファインメント型（篩型）と `@newtype`](refinement-types.md)
 - [演算子](../expressions/operators.md)
 - [関数](../expressions/functions.md)
 - [Drop とリソース解放](../ownership/drop.md)

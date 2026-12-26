@@ -1,13 +1,14 @@
 # 契約と属性
 
-Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**契約（`@requires`・`@ensures`）**と、定数化・オーバーフロー検査・インライン展開／コールド経路制御・CPU 命令セット振り分け・ターゲットごとの宣言の選択・静的効果検証・ビットパック／列指向コンテナ生成・FFI メモリ配置などをコンパイラに指示する **22 種類の組み込み属性**を提供します。契約と効果表明は、実行時検査・プロパティベーステスト・SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
+Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**動的契約（`@requires`・`@ensures`）**および**静的リファインメント契約（`@refines`・`@returns`）**と、定数化・ゼロコスト名目型・オーバーフロー検査・インライン展開／コールド経路制御・CPU 命令セット振り分け・ターゲットごとの宣言の選択・静的効果検証・ビットパック／列指向コンテナ生成・FFI メモリ配置などをコンパイラに指示する **23 種類の組み込み属性**を提供します。契約と効果表明は、コンパイル時の内蔵ソルバー証明、実行時検査、プロパティベーステスト、および外部 SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
 
 ## 要点
 
 - 関数の入口条件を `@requires 条件`、出口条件を `@ensures \r -> 条件`（入口時点のスナップショットは `@old (式)`）として関数本体の先頭に記述できます。`@ensures` は早期リターン（`return`）を含むすべての返却経路で検査されます。
-- 契約は `--contracts` オプションの 4 モード（`off`・`check`・`test`・`prove`）で切り替えられ、`tsuzuri prove` による SMT 証明や `tsuzuri test --contracts test` による反例縮小付き自動テストにそのまま利用できます。
-- 契約は最適化の安全前提（未定義動作の仮定）としては一切使われず、`off` モードの生成コードは契約を書かない場合とバイト単位で一致します。
-- 宣言や式に付与できる属性は `@checked`、`@literal`、`@inline`、`@cold`、`@cpu`、`@cfg`、`@no_alloc`、`@no_copy`、`@no_trap`、`@terminates`、`@trusted`、`@count`、`@c_layout`、`@packed`、`@bits`、`@soa`、`@link`、`@weak`、`@returns_retained`、`@returns_not_retained`、`@json`、`@alias` の 22 個に厳密に限定されており、未知の属性やユーザー定義属性は `E0002` になります。
+- 実行時オーバーヘッドなしで入口・出口条件をコンパイル時に証明したい場合は、静的リファインメント契約 **`@refines 条件`** と **`@returns \r -> 条件`** を使用します（未証明時は `E1003`、`@no_trap` とトラップ除去に直結）。
+- 動的契約は `--contracts` オプションの 4 モード（`off`・`check`・`test`・`prove`）で切り替えられ、`tsuzuri prove` による SMT 証明や `tsuzuri test --contracts test` による反例縮小付き自動テストにそのまま利用できます。
+- 動的契約は最適化の安全前提（未定義動作の仮定）としては一切使われず、`off` モードの生成コードは契約を書かない場合とバイト単位で一致します。
+- 宣言や式に付与できる属性は `@checked`、`@literal`、`@inline`、`@cold`、`@cpu`、`@cfg`、`@no_alloc`、`@no_copy`、`@no_trap`、`@terminates`、`@trusted`、`@count`、`@c_layout`、`@packed`、`@bits`、`@soa`、`@newtype`、`@link`、`@weak`、`@returns_retained`、`@returns_not_retained`、`@json`、`@alias` の 23 個に厳密に限定されており、未知の属性やユーザー定義属性は `E0002` になります。
 - `@cfg(os = "windows")` のようなターゲットの条件をトップレベルの宣言に付けると、その宣言は条件が成り立つターゲットのプログラムにだけ入ります。すべての分岐は常に構文解析され、未知の条件は条件が成り立たない宣言でも `E0002` になります。
 - 非推奨 API の告知には属性ではなくドキュメントコメントの `/// @deprecated` タグ（`W1005`）を用います。また型変数制約行 `@'a : Eq` は属性とは別の構文です。
 
@@ -49,13 +50,39 @@ clamp 0 8 20
   ```
   `@requires` の仮定のもとで「関数本体・`@requires`・利用者定義 `Drop.drop` がゼロ除算・オーバーフロー除算・`assert` 失敗などのトラップを起こさないこと（`trap_free`）」および「すべての `@ensures` が成立すること」をビットベクトル論理（SMT-LIB `QF_BV`）へ変換し、外部ソルバー（環境変数 `TSUZURI_SMT`、`z3`、`cvc5` の順で探索）で検証します。契約を持つジェネリック関数の単相化インスタンス（`Module.name::<T, ...>`）およびアクティブパターンも対象に含まれ、インスタンス化されていないルートパッケージ内のジェネリック宣言（または `--function` で明示指定した宣言）はソルバーを呼ばずに `unsupported`（`E1034`）として報告されます。反例が存在する場合は具体的な引数と失敗理由を `E1034` で出力します。整数・`bool`・タプル・通常レコード・ペイロードなし共用体・`if`・`match`・`let`・非再帰関数呼び出し（深さ 8 まで展開）・`Int.min` / `max` / `abs`・`assert` に対応し、ループ・再帰・浮動小数点・配列・文字列・`@packed` レコードを含む関数は `unsupported` として報告されます。
 
+### 静的リファインメント契約（`@refines`・`@returns`）
+
+トップレベル関数（`const def` を含む）の本体の先頭行には、動的契約 `@requires`・`@ensures` と並記して、コンパイル時の内蔵ソルバーで静的に証明される **`@refines <bool式>`**（静的入口条件）および **`@returns \<結果名> -> <bool式>`**（静的出口条件）を記述できます。
+
+```tsuzuri run=30
+@no_trap
+def at_safe :: i64 -> ref [i32] -> i32 = \i xs ->
+    @refines i >= 0 && i < xs.length
+    xs[i]
+
+@no_trap
+def clamp_index :: i64 -> ref [i32] -> i64 = \i xs ->
+    @refines xs.length > 0
+    @returns \r -> r >= 0 && r < xs.length
+    if i < 0 then 0
+    elif i >= xs.length then xs.length - 1
+    else i
+
+let data = [10, 20, 30]
+let idx = clamp_index 10 (ref data)
+at_safe idx (ref data)
+```
+
+- **コンパイル時証明とゼロコスト性**: `@refines` は呼び出し側で証明できなければ `E1003`（`refinement_precondition_unproven`）、`@returns` は早期 `return` を含むすべての終了経路で証明できなければ `E1003`（`refinement_postcondition_unproven`）となります。どの `--contracts` モードでも実行時検査命令を生成せず、自己末尾再帰のループ化と `own` 引数の無複製ムーブを維持します。
+- **部分適用の規則とツール連携**: 複数引数を参照する `@refines`、または引数と戻り値を参照する `@returns` を持つ関数は直接の飽和呼び出しまたは飽和パイプラインでのみ呼び出せ、部分適用や未適用関数値化は `E1005`（`dependent_refinement_partial_application`）となります。`tsuzuri api-diff` では `@refines` の追加と `@returns` の削除が `breaking` 変更として検出されます。述語断片の仕様や `@newtype` との組み合わせは[リファインメント型（篩型）と `@newtype`](../types/refinement-types.md#静的リファインメント契約-refines-と-returns)を参照してください。
+
 ---
 
 ## 属性リファレンス一覧
 
-Tsuzuri で使用可能な全 22 属性と、同じく `@` で始まる関連記法の一覧です。
+Tsuzuri で使用可能な全 23 属性と、同じく `@` で始まる関連記法の一覧です。
 
-### 組み込み属性（全 22 種）
+### 組み込み属性（全 23 種）
 
 | 属性 | 配置位置 | 役割と効果 | 主な関連診断 |
 | --- | --- | --- | --- |
@@ -78,6 +105,7 @@ Tsuzuri で使用可能な全 22 属性と、同じく `@` で始まる関連記
 | `@packed(U)` | `record` 宣言の前 | 符号なし基底整数 `U`（`i8u`..`i128u`）上に LSB 起点でビット幅フィールドを密配置（[レコード](../types/records.md#整数基底ビットパックレコードpacked)） | `E0002`, `E1003`, `E1010` |
 | `@bits(W)` | `@packed(U)` レコードのフィールド型注釈の後ろ | フィールドの論理ビット幅 `W` を明示指定 | `E0002`, `E1010` |
 | `@soa` | `record` 宣言の前 | 不透明な列指向（SoA）随伴コンテナ `<Name>Soa` と操作群を自動導出（[レコード](../types/records.md#列指向structure-of-arrays随伴コンテナsoa)） | `E0002`, `E1016`, `E1022` |
+| `@newtype` | `type` 宣言の前 | 基底型と同一のゼロコスト物理レイアウトを持つ名目的不透明型・リファインメント型を定義し、随伴関数 `make`・`try_make`・`get`・`get_ref` を自動生成（[リファインメント型と `@newtype`](../types/refinement-types.md#名目的リファインメント型-newtype)） | `E0002`, `E1008`, `E1016`, `E1022`, `E1025` |
 | `@json "name"` | `record` フィールド・`union` ケースの前 | `deriving (Encode, Decode)` が入出力する JSON キー名・タグ名を変更 | `E0002`, `E1025` |
 | `@alias name` | `.tc` ファイルのトップレベル独立行 | コンピュテーション式ビルダーに小文字始まりの別名（`name { ... }`）を追加 | `E0002`, `E1018` |
 
@@ -85,7 +113,8 @@ Tsuzuri で使用可能な全 22 属性と、同じく `@` で始まる関連記
 
 | 記法 | 分類 | 説明 |
 | --- | --- | --- |
-| `@requires` / `@ensures` / `@old` | 契約行 | トップレベル関数本体の先頭に置く契約指定（前節参照） |
+| `@requires` / `@ensures` / `@old` | 動的契約行 | トップレベル関数本体の先頭に置く実行時・SMT 契約指定（前節参照） |
+| `@refines` / `@returns` | 静的契約行 | トップレベル関数本体の先頭に置くコンパイル時証明専用の静的リファインメント契約（[リファインメント型と `@newtype`](../types/refinement-types.md#静的リファインメント契約-refines-と-returns)） |
 | `@'a : Eq` | 型クラス制約行 | `def` シグネチャの次行に深くインデントして書く型パラメータ制約（[型クラスと制約](../types/type-classes.md)） |
 | `/// @deprecated 理由` | ドキュメントタグ | 公開 `def`・`record`・`union` のドキュメントコメント内に記述。依存先パッケージからの参照時に非推奨警告 `W1005` を出力（`@deprecated def` のような属性構文は存在せず `E0002`） |
 | `@custom` 等 | 未定義の属性 | ユーザー定義属性や任意名のデコレータは存在せず、組み込み属性以外を記述すると `E0002` になる |
@@ -279,7 +308,7 @@ rolling_hash [1, 2, 3]
 | --- | --- | --- |
 | `@no_alloc` | `new`、`Array.init`、環境確保を伴うクロージャ生成・部分適用、文字列連結・補間、再帰共用体構築、64 KiB 超のリテラル、暗黙コピー、`tzroutine` 起動、無印 `extern` | 既存バッファへの書き込み、64 KiB 以下でその場読み取りのみのリテラル、スカラー演算 |
 | `@no_copy` | 配列 `[T]` やリスト `[\|T\|]` を含む値の要素数比例の暗黙ディープコピー（`W1006` 相当箇所） | `ref` による借用、`Array.copy` / `List.copy` による**明示的**コピー（ただし `alloc` には該当） |
-| `@no_trap` | 0 または `-1` でないリテラル以外の整数除算、未証明の添字・スライス、非リテラルステップの `for`、`@checked`、`assert`、`Array.get` 等のトラップしうる関数、無印 `extern` | `0 ..< xs.length` や明示的な `if 0 <= i && i < xs.length` 分岐内の配列添字、`if xs.length >= 16 then xs[h & 15]` のように長さの下限に収まるマスク・`ubyte` の添字（[配列](../stdlib/collections/array.md)の境界検査の除去と同じ証明）、`while i <= xs.length - 16` の中の `Simd.load xs i` のように範囲内と証明された [Simd](../stdlib/numeric/simd.md) の読み書き、`while pos >= 0 && pos <= xs.length - 8` の中の `Bytes.load_u64_le pos xs`・`ref xs[pos ..< pos + 8]` のように範囲内と証明された [Bytes](../stdlib/encoding/bytes.md) の読み書きとスライス、配列全体の排他スライスへの変換（`ref mut [T..]` を受け取る関数へ `ref mut xs` を渡す）、`Array.try_item`、`Array.prefetch_read`・`Array.prefetch_write`、網羅された `match` |
+| `@no_trap` | 0 または `-1` でないリテラル以外の整数除算、未証明の添字・スライス、非リテラルステップの `for`、`@checked`、`assert`、`Array.get` 等のトラップしうる関数、無印 `extern` | `0 ..< xs.length` や明示的な `if 0 <= i && i < xs.length` 分岐内の配列添字、`if xs.length >= 16 then xs[h & 15]` のように長さの下限に収まるマスク・`ubyte` の添字（[配列](../stdlib/collections/array.md)の境界検査の除去と同じ証明）、静的リファインメント（`{ v: T \| P }`・`@newtype`・`@refines`・`@returns`）から内蔵ソルバーが証明した範囲内添字・非ゼロかつ非 `MIN / -1` 除数・非負長さ・非オーバーフロー `@checked` 算術、`while i <= xs.length - 16` の中の `Simd.load xs i` のように範囲内と証明された [Simd](../stdlib/numeric/simd.md) の読み書き、`while pos >= 0 && pos <= xs.length - 8` の中の `Bytes.load_u64_le pos xs`・`ref xs[pos ..< pos + 8]` のように範囲内と証明された [Bytes](../stdlib/encoding/bytes.md) の読み書きとスライス、配列全体の排他スライスへの変換（`ref mut [T..]` を受け取る関数へ `ref mut xs` を渡す）、`Array.try_item`、`Array.prefetch_read`・`Array.prefetch_write`、網羅された `match` |
 | `@terminates` | `while` / `while let` ループ、利用者定義 `Iterator` の `for ... in`、直接・相互再帰、チャネル・ロック・ネットワーク `accept` 等の外部事象待機、無印 `extern` | 整数範囲 `for`、配列・リスト・`Vec`・文字列に対する有界な `for x in`、早期リターン `return`、`IO.puts` |
 
 なお、語彙的早期リターン `return` 自体は `alloc`・`copy`・`trap`・`diverge` のいずれの効果も追加せず、確保を行わない `Iterator.next` とループ本体による `for ... in` は `@no_alloc` を通過します。同様に、所有値引数を取る名前付き関数（利用者の `def`・ジェネリック `def`・組み込み関数）を `Array` / `List` の既定読み取りコールバックへ渡す際の引数適合アダプタも捕捉環境を持たない直接呼び出しとして生成されるため、`alloc` 効果を追加せず `@no_alloc` を通過します（関数本体が確保する場合や部分適用は `E1031`）。高階関数に効果属性を付けた場合、引数として受け取ったコールバック関数の効果は**呼び出し箇所**で検査されます。そのため、コールバック引数を呼ぶ効果属性付き関数を未適用の関数値としてレコードに格納したり返却したりすると、呼び出し側を追跡できなくなるため `E1031`（`effect_unknown_callee`）で拒否されます。また、一度も実体化されないジェネリック関数や `const def` に付けた場合は `W1008` で通知されます。
@@ -336,6 +365,7 @@ $"{String.from_utf8 (ref u_json)} {String.from_utf8 (ref s_json)}"
 - [エラー処理と例外](./error-handling.md)
 - [リソース管理とアサーション](./resources-and-assertions.md)
 - [型クラスと制約](../types/type-classes.md)
+- [リファインメント型（篩型）と `@newtype`](../types/refinement-types.md)
 - [ドキュメントコメント](../modules/doc-comments.md)
 - [Json](../stdlib/encoding/json.md)
 - [Gen](../stdlib/testing/gen.md)

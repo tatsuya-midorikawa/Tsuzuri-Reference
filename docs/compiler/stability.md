@@ -94,7 +94,7 @@ tsuzuri api-diff ../mylib-prev . --effective
 | 公開 `union` へのケース追加・削除・ペイロード変更・順序変更 | `breaking` | 網羅的 `match` が `E1021` になるため |
 | `extern class` の実行時クラス名・基底クラス・スレッド修飾子（`sync` / `main`）の変更、メンバーの削除やセレクタ・型・所有権属性の変更 | `breaking` | クラス階層・スレッド安全性・メッセージ送信の C ABI および参照カウント規約が変化するため（新規メンバーの追加は `non-breaking`） |
 | 既定実装を持たない `class` メソッドの追加、既存既定実装の削除 | `breaking` | 既存の外部 `instance` 実装がコンパイル不能になるため |
-| `deriving` や公開 `instance` の削除、`@requires` の追加、`@ensures` や効果属性（`@no_alloc` 等）の削除 | `breaking` | 満たしていた型クラス制約や事後条件・効果保証が失われるため |
+| `deriving` や公開 `instance` の削除、`@requires`・`@refines` の追加、`@ensures`・`@returns` や効果属性（`@no_alloc` 等）の削除 | `breaking` | 満たしていた型クラス制約や事前/事後条件・効果保証が失われるため |
 | 公開シグネチャに現れる型の依存パッケージを、互換の範囲が違う版に変える（`--effective`） | `breaking` | 型の名前が同じでも、利用者には別の型になるため |
 | 新規公開宣言の追加、`export` の追加、既定実装付き `class` メソッドの追加 | `non-breaking` | 既存の呼び出し・実装を壊さない純粋な拡張であるため |
 | `///` ドキュメントコメントや `@complexity` / `@since` / `@see` タグの変更、`@deprecated` の追加 | `non-breaking` | 型・ABI 契約は不変であるため |

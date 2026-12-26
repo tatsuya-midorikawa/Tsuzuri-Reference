@@ -5,7 +5,7 @@
 ## 要点
 
 - 共有借用 `ref x`（型 `ref T`）は読み取り専用で同時に複数作成でき、`Copy` として複製できる。
-- 排他借用 `ref mut x`（型 `ref mut T`）は `let mut` 変数または既存の排他参照から1つだけ作成でき、生存中は同じ対象への他の読み書きやムーブをすべて遮断する（競合は `E1014`）。
+- 排他借用 `ref mut x`（型 `ref mut T`）は `let mut` 変数または既存の排他参照から1つだけ作成でき、生存中は同じ対象への他の読み書きやムーブをすべて遮断する（競合は `E1014`）。[リファインメント型](../types/refinement-types.md)に対して `ref mut` は不変であり、`ref mut { v: T | P }` を無リファインメント `ref mut T` へ渡すことはできず、可変変数や可変 `Vec` への `ref mut` 借用・再代入が起きるとその変数の値と `.length` に関するフロー事実は直ちに無効化される。
 - 参照の正準構文はキーワード形式（`ref` / `ref mut` / `deref`）であり、旧記号形式（`&` / `&mut` / `*`）は `E0004` となる。
 - 借用の有効期間はブロック終端ではなく参照の**最終使用位置**（NLL: Non-Lexical Lifetimes 相当）で終了する。
 - 局所プレースでない値式に対する明示的共有借用 `ref expr` は包含する文の終端まで生存する一時スロットへ自動昇格し（文外への持ち出しは `E1013`）、直接の完全適用呼び出しでは先行する `ref mut` 実引数の**2段階借用**（予約期間中の後続引数による一時共有読み取り）が機能する。
@@ -326,6 +326,7 @@ sub[0, 0] + sub[1, 1] + corner
 - [メモリレイアウトとアロケータ](memory-layout.md)
 - [Drop とリソース解放](drop.md)
 - [型クラス](../types/type-classes.md)
+- [リファインメント型（篩型）と `@newtype`](../types/refinement-types.md)
 - [Array](../stdlib/collections/array.md)
 - [Slice](../stdlib/numeric/slice.md)
 - [Tensor](../stdlib/numeric/tensor.md)
