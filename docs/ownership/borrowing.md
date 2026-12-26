@@ -313,7 +313,7 @@ sub[0, 0] + sub[1, 1] + corner
 - **一時値のベース禁止（`E1013`）**: `ref (make_tensor ())[[Slice.range 0 2]]` のように一時値をベースとしてビューを切り出すことはできません（先に `let` で束縛します。ただし `ref t[1..=2, ..][0, ..]` のような既存ビューからの連鎖切り出しは元の所有者 `t` の借用を引き継ぐため有効です）。
 - **候補の曖昧さ（`E1043`）**: 型サフィックスのない数値リテラル等により複数の `Index` / `IndexMut` インスタンス候補が同時に適合する場合は、暗黙の優先選択を行わず `E1043` を報告します（`0i64` のように型を明示して解決します）。
 
-## 検証済み借用契約と最適化
+## 検証済み借用コントラクトと最適化
 
 コンパイラは借用チェッカーが証明した不変条件を内部関数の LLVM IR 属性へ反映します。独立性が証明された排他参照には `noalias`、内部可変性（`Atomic`・`Mutex`・オペーク標準レコード・参照カウント・捕捉環境など）に到達しない共有参照には `readonly`、スカラー参照やスカラースライスには型別 TBAA および scoped alias メタデータが付与されます。これらは境界検査・評価順序・トラップ条件を一切変えない純粋な最適化情報として機能します。
 
@@ -326,7 +326,7 @@ sub[0, 0] + sub[1, 1] + corner
 - [メモリレイアウトとアロケータ](memory-layout.md)
 - [Drop とリソース解放](drop.md)
 - [型クラス](../types/type-classes.md)
-- [リファインメント型（篩型）と `@newtype`](../types/refinement-types.md)
+- [リファインメント型と `@newtype`](../types/refinement-types.md)
 - [Array](../stdlib/collections/array.md)
 - [Slice](../stdlib/numeric/slice.md)
 - [Tensor](../stdlib/numeric/tensor.md)

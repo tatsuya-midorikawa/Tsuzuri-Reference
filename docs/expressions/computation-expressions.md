@@ -286,7 +286,7 @@ String.join "," texts
 - [リソース管理とアサーション](./resources-and-assertions.md)
 - [ラムダ式とクロージャ](./lambdas.md)
 - [パターンマッチング](./pattern-matching.md)
-- [契約と属性](./contracts-and-attributes.md)
+- [コントラクトと属性](./contracts-and-attributes.md)
 - [Maybe](../stdlib/core/maybe.md)
 - [Result](../stdlib/core/result.md)
 - [IO](../stdlib/sys/io.md)

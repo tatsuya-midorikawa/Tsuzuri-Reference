@@ -434,4 +434,4 @@ Decode<'a> {
 - [標準ライブラリの規約](../conventions.md)
 - [型クラス](../../types/type-classes.md)
 - [匿名共用体](../../types/anonymous-unions.md)
-- [契約と属性](../../expressions/contracts-and-attributes.md)
+- [コントラクトと属性](../../expressions/contracts-and-attributes.md)

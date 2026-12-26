@@ -16,7 +16,7 @@ Tsuzuri はあらゆる失敗を単一の例外機構に押し込めるのでは
 | --- | --- | --- | --- | --- |
 | **第 1 層: 値による失敗** | 値の不在、入力不正、パース失敗、ファイル・通信失敗、`Int.checked_*` | `Maybe<'a>`、`Result<'a, 'e>`、`match`、`let!` | 戻り値として明示的に伝播 | **保証される**（通常のスコープ退出） |
 | **第 2 層: 字句的構造化例外** | `@checked` を付与した整数算術のオーバーフロー | `@checked` + `try ... with ... finally`（評価型は `Result`） | **越えない**（同一関数内の最内 `try` へ直接ジャンプ） | **保証される**（`try` 本体の `Drop` → ハンドラ → `finally`） |
-| **第 3 層: 言語トラップ** | ゼロ除算、範囲外添字、`assert`・契約違反、`unreachable ()`、未捕捉の `@checked` | プロセス即時終了、または `Domain.run` による領域隔離 | 伝播せず即停止（`Domain.run` 内のみ `Result.Error` へ変換） | **実行されない**（`Domain.run` は領域アリーナを一括解放） |
+| **第 3 層: 言語トラップ** | ゼロ除算、範囲外添字、`assert`・コントラクト違反、`unreachable ()`、未捕捉の `@checked` | プロセス即時終了、または `Domain.run` による領域隔離 | 伝播せず即停止（`Domain.run` 内のみ `Result.Error` へ変換） | **実行されない**（`Domain.run` は領域アリーナを一括解放） |
 
 ```mermaid
 flowchart TD
@@ -33,7 +33,7 @@ flowchart TD
 
 ## 第 1 層：Maybe と Result による回復可能な失敗
 
-外部入力の検証、検索での未発見、システムコールやネットワークの失敗など、プログラムの契約違反ではない通常の失敗はすべて標準共用体 `Maybe<'a>`（`None | Some of 'a`）または `Result<'a, 'e>`（`Ok of 'a | Error of 'e`）で返します。
+外部入力の検証、検索での未発見、システムコールやネットワークの失敗など、プログラムのコントラクト違反ではない通常の失敗はすべて標準共用体 `Maybe<'a>`（`None | Some of 'a`）または `Result<'a, 'e>`（`Ok of 'a | Error of 'e`）で返します。
 
 ```tsuzuri run=360%20%2F%20invalid%20quantity
 def validate_qty :: i64 -> Result<i64, string> = \qty ->
@@ -132,7 +132,7 @@ def main :: unit -> i32 = \() ->
 
 ### 言語トラップの原因と報告
 
-プログラムの不変条件や事前契約を破った以下の操作は、`try` では捕捉できない**言語トラップ**となります。
+プログラムの不変条件や事前コントラクトを破った以下の操作は、`try` では捕捉できない**言語トラップ**となります。
 
 | トラップ要因 | 標準エラー出力される理由（代表例） |
 | --- | --- |
@@ -174,7 +174,7 @@ $"{describe_domain first} / {describe_domain second}"
 
 - [コンピュテーション式](./computation-expressions.md)
 - [リソース管理とアサーション](./resources-and-assertions.md)
-- [契約と属性](./contracts-and-attributes.md)
+- [コントラクトと属性](./contracts-and-attributes.md)
 - [演算子と式](./operators.md)
 - [Maybe](../stdlib/core/maybe.md)
 - [Result](../stdlib/core/result.md)

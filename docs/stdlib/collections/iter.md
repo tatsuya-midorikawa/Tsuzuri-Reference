@@ -114,7 +114,7 @@ $"custom={sum_counter 1 5} first_two={a},{b} rest={rest}"
 
 ## 生成子とゼロコピー文字列・バイト列走査
 
-### スタック値生成子（7 関数）
+### スタック値生成子の概要
 
 - **`Iter.empty()`**: 要素を 1 つも返さない空イテレータ `EmptyIter<'a>` を生成します（0 引数関数のため括弧を密着させます）。
 - **`Iter.once value`** / **`Iter.repeat_n count value`**: `Copy<'a>` 要素を 1 回または `count` 回（`count <= 0` のときは 0 回）生成します。

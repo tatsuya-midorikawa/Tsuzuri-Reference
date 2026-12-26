@@ -153,7 +153,7 @@ def main :: unit -> i32 = \() ->
     0
 ```
 
-### `read`・`write`・`flush`・`close` の契約
+### `read`・`write`・`flush`・`close` のコントラクト
 
 - `File.read handle count` は最大 `count` バイトを読み取ります。空配列 `[]` は EOF を表し、`count` 未満の非空配列は単発のシステムコールで得られた部分読み取り（EOF とは限らない）を表します。`count < 0` または `count > 2^30`（1 GiB 超）、および `Read` モード以外のハンドルは `InvalidInput` です。
 - `File.write handle data` は `data` の全バイトを書き切るまでシステムコールを繰り返します。ランタイム内にユーザー空間バッファを持たないため、`write` が `Ok ()` を返した時点でデータは OS カーネルへ渡っています。`Read` モードのハンドルへの書き込みは `InvalidInput` です。

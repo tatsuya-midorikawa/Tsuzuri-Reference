@@ -140,7 +140,7 @@ scores |> Array.map (\x -> int x) |> Array.sum
 
 ## `as` を使わない変換（文字・多倍長整数・文字列・真偽値）
 
-`Numeric` ではない型との変換は、失敗可能性やエンコーディング契約を型で明示する専用関数で行います。
+`Numeric` ではない型との変換は、失敗可能性やエンコーディングコントラクトを型で明示する専用関数で行います。
 
 | 変換対象 | 使用する関数・構文 | 型シグネチャと失敗時の挙動 |
 | --- | --- | --- |
@@ -164,7 +164,7 @@ $"{code as i64}:{invalid_surrogate}:{big_ok}:{Maybe.or 0 parsed}"
 ## 関連項目
 
 - [型システムの概要](overview.md)
-- [リファインメント型（篩型）と `@newtype`](refinement-types.md)
+- [リファインメント型と `@newtype`](refinement-types.md)
 - [プリミティブ型](primitive-types.md)
 - [型推論](type-inference.md)
 - [演算子](../expressions/operators.md)

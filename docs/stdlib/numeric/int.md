@@ -7,7 +7,7 @@
 ## 要点
 
 - 対象となる型クラス制約は `Integer<'a>`（8 / 16 / 32 / 64 / 128 ビットの符号付き・符号なし全 10 型）、`SignedInteger<'a>`（符号付き 5 型）、`UnsignedInteger<'a>`（符号なし 5 型）です。
-- オーバーフロー時の契約を目的に応じて **通常の演算子 / `Int.wrapping_*`**（2 の補数折り返し）、**`Int.checked_*`**（`Maybe.None` 返却）、**`Int.saturating_*`**（最小値・最大値への飽和）、**`@checked` 式**（`OverflowException` 送出）の 4 通りから明示的に選択できます。
+- オーバーフロー時のコントラクトを目的に応じて **通常の演算子 / `Int.wrapping_*`**（2 の補数折り返し）、**`Int.checked_*`**（`Maybe.None` 返却）、**`Int.saturating_*`**（最小値・最大値への飽和）、**`@checked` 式**（`OverflowException` 送出）の 4 通りから明示的に選択できます。
 - 固定幅整数はすべて `Copy` 値型であり、ヒープ確保を伴わず LLVM の対応命令・組込関数（intrinsic）へ直接展開されます。条件分岐なしの値選択には単一の `select` 命令（`csel` / `cmov` / WASM `select`）へローワリングされる `Int.select` を使用できます。
 - ビット計測結果、循環シフト量、および `wrapping_pow` / `checked_pow` の指数はオペランドの幅によらず `i64` 型で統一されています。
 

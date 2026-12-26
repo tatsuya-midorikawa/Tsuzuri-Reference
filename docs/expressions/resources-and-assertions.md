@@ -143,7 +143,7 @@ def unwrap_positive :: i64 -> i64 = \n ->
 unwrap_positive 2
 ```
 
-### 単体テストにおける Test.* および契約との使い分け
+### 単体テストにおける Test.* およびコントラクトとの使い分け
 
 ファイル内の `test "テスト名" = ...` 宣言の中では `assert` も使えますが、値の等値・非等値比較には標準ライブラリ [`Test`](../stdlib/testing/test.md) モジュールの関数を使う方が意図が明確になり、比較対象の所有権も消費しません。
 
@@ -154,7 +154,7 @@ unwrap_positive 2
 | `Test.is_true` | `bool -> unit` | `test` ブロック内での真偽条件の検証 |
 | `assert` | `bool -> unit` | アルゴリズム内部の途中ステップにおける不変条件の常時検査 |
 | `unreachable ()` | `unit -> 'a` | 事前検査により到達しえない `match` / `if` 分岐のプレースホルダ |
-| `@requires` / `@ensures` | 関数本体先頭の契約行 | 関数の入出力仕様の明示、`tsuzuri prove` による証明・自動テスト生成 |
+| `@requires` / `@ensures` | 関数本体先頭のコントラクト行 | 関数の入出力仕様の明示、`tsuzuri prove` による証明・自動テスト生成 |
 
 ```tsuzuri
 test "subtotal calculation preserves non-copy label" =
@@ -172,7 +172,7 @@ test "subtotal calculation preserves non-copy label" =
 
 - [エラー処理と例外](./error-handling.md)
 - [コンピュテーション式](./computation-expressions.md)
-- [契約と属性](./contracts-and-attributes.md)
+- [コントラクトと属性](./contracts-and-attributes.md)
 - [束縛と値](./bindings-and-values.md)
 - [Drop と自動リソース解放](../ownership/drop.md)
 - [Owned](../stdlib/memory/owned.md)

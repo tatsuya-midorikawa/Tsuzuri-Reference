@@ -73,7 +73,7 @@ IO.puts (Tensor.to_array (Result.get again))
 
 - **エンコード（`encode` / `encode_raw`）**: `.npy` バージョン 1.0（ヘッダー長が 65,535 バイトを超える場合のみ 2.0）、リトルエンディアン、行優先（C 順）で出力します。Python 辞書リテラルの直後に軸長追記用の余白と 64 バイト境界整列用の空白パディングおよび改行 `\n` を配置し、`np.save` と完全に同一のバイト列を生成します。非連続なストライドビュー（転置・スライス反転・間引き等）を渡した場合は自動的に行優先へ詰め直して出力します。
 - **ヘッダー検査（`inspect`）**: 要素データを走査せずにヘッダーのみを解析し、`Header { dtype, shape, fortran_order, big_endian, data_offset }` を返します。
-- **デコード（`decode` / `decode_raw`）**: ビッグエンディアン入力は要素単位（複素数は実部・虚部単位）でバイトスワップし、列優先（`fortran_order = true`）入力は行優先へ転置・再配置したうえで返します（データ領域末尾の余剰バイトは無視されます）。ヘッダー解析にはコード実行を伴わない専用パーサーを用い、`descr`・`fortran_order`・`shape` の 3 キーが各 1 回ずつ現れる辞書のみを受理します（`object` pickle・構造体 dtype・文字列・日時・128 ビット浮動小数点等は `UnsupportedDtype`）。
+- **デコード（`decode` / `decode_raw`）**: ビッグエンディアン入力は要素単位（複素数は実部・虚部単位）でバイトスワップし、列優先（`fortran_order = true`）入力は行優先へ転置・再配置したうえで返します（データ領域末尾の余剰バイトは無視されます）。ヘッダー解析にはコード実行を伴わない専用パーサを用い、`descr`・`fortran_order`・`shape` の 3 キーが各 1 回ずつ現れる辞書のみを受理します（`object` pickle・構造体 dtype・文字列・日時・128 ビット浮動小数点等は `UnsupportedDtype`）。
 
 ```tsuzuri run=float64%20[2,%203]%20128%0Aint16%20[2]
 let t = Tensor.init [2, 3] (\i -> flt i)

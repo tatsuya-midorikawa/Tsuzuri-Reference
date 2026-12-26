@@ -2,7 +2,7 @@
 
 macOS（Apple Silicon）ターゲットでは、Objective-C のクラスを Tsuzuri の静的型として宣言し、Foundation や AppKit をはじめとする Cocoa フレームワークのメソッドを直接呼び出すことができます。C ラッパー関数や `objc_msgSend` の手書き宣言は不要です。
 
-`extern class` の値は Objective-C オブジェクトへの強参照（strong reference）を 1 つ所有し、スコープを抜けて `Drop` される際に自動的に `objc_release` を呼び出します。Tsuzuri の設計原則どおり、生ポインタ型・ポインタ演算・`unsafe` ブロックは導入しておらず、安全性の前提は `extern def` と同じく「外部宣言がホスト側の実装契約と一致していること」（`@trusted` およびパッケージ権限 `ffi` による監査対象）に集約されています。
+`extern class` の値は Objective-C オブジェクトへの強参照（strong reference）を 1 つ所有し、スコープを抜けて `Drop` される際に自動的に `objc_release` を呼び出します。Tsuzuri の設計原則どおり、生ポインタ型・ポインタ演算・`unsafe` ブロックは導入しておらず、安全性の前提は `extern def` と同じく「外部宣言がホスト側の実装コントラクトと一致していること」（`@trusted` およびパッケージ権限 `ffi` による監査対象）に集約されています。
 
 このページの宣言は手で書くことも、`tsuzuri bindgen --objc` で手元の macOS SDK のヘッダーから生成することもできます（[Objective-C のヘッダーからの自動生成](./native-interop.md#objective-c-のヘッダーからの自動生成)）。
 
@@ -503,7 +503,7 @@ CoreFoundation や Cocoa の C 関数に対しても、Objective-C クラス・�
 - [macOS アプリケーションバンドル（`--emit app`）](./macos-app-bundle.md)
 - [MainThread](../stdlib/sync/mainthread.md)
 - [対応プラットフォームとクロスコンパイル](./platforms.md)
-- [契約と属性](../expressions/contracts-and-attributes.md)
+- [コントラクトと属性](../expressions/contracts-and-attributes.md)
 - [診断メッセージとエラーコード](./diagnostics.md)
 - [標準ライブラリの設計規約と引数順序](../stdlib/conventions.md)
 - [tzroutine による軽量並行処理](../concurrency/tzroutine.md)

@@ -1,4 +1,4 @@
-# 契約と属性
+# コントラクトと属性
 
 Tsuzuri は、関数の事前条件・事後条件をコードとして明記する**動的コントラクト（`@requires`・`@ensures`）**および**静的リファインメントコントラクト（`@refines`・`@returns`）**と、定数化・ゼロコストノミナル型・オーバーフロー検査・インライン展開／コールド経路制御・CPU 命令セット振り分け・ターゲットごとの宣言の選択・静的効果検証・ビットパック／列指向コンテナ生成・FFI メモリ配置などをコンパイラに指示する **23 種類の組み込み属性**を提供します。コントラクトと効果表明は、コンパイル時の内蔵ソルバー証明、実行時検査、プロパティベーステスト、および外部 SMT ソルバーによる形式証明まで一貫した仕組みで統合されています。
 
@@ -14,9 +14,9 @@ Tsuzuri は、関数の事前条件・事後条件をコードとして明記す
 
 ---
 
-## 契約（@requires・@ensures・@old）
+## 動的コントラクト（@requires・@ensures・@old）
 
-### 契約の構文と配置規則
+### コントラクトの構文と配置規則
 
 トップレベル関数の本体先頭（`=` や最内ラムダ `->` の直後の行）に、本体の文と同じインデントで `@requires` と `@ensures` を連続して記述します。
 
@@ -30,51 +30,31 @@ clamp 0 8 20
 ```
 
 - **評価時点**: `@requires` は関数入口で上から順に評価され、偽なら `contract requires failed` でトラップします。`@ensures` は戻り値をラムダ引数（`\r -> ...`、不要なら `\_ -> ...`）に束縛して関数出口の合流ブロックで上から順に評価され、偽なら `contract ensures failed` でトラップします。通常の末尾返却だけでなく、[早期リターン（`return`）](./functions.md#早期リターンreturn)で抜ける経路でも必ず `@ensures` が評価されます。
-- **純粋性と不変性（`E1033`）**: 契約の条件式は `pure def` と同じ純粋性規則を満たす `bool` 式でなければならず、かつ引数や戻り値を書き換える操作（再代入、`ref mut` 借用、`mut` 引数関数への受け渡しなど）はすべて `E1033`（`contract_writes`）で禁止されます。また、`@requires`・`@ensures`・`@old` の条件式内部に `return` を書くことは `E1023` で拒否されます。これにより `off` と `check` で関数の計算結果が変わらないことが保証されます。
+- **純粋性と不変性（`E1033`）**: コントラクトの条件式は `pure def` と同じ純粋性規則を満たす `bool` 式でなければならず、かつ引数や戻り値を書き換える操作（再代入、`ref mut` 借用、`mut` 引数関数への受け渡しなど）はすべて `E1033`（`contract_writes`）で禁止されます。また、`@requires`・`@ensures`・`@old` の条件式内部に `return` を書くことは `E1023` で拒否されます。これにより `off` と `check` で関数の計算結果が変わらないことが保証されます。
 - **`@old (式)` による入口値の参照**: `@ensures` の内部に限り、`@old (xs[0])` のように書くことで、可変スライスや `ref mut` 引数が関数本体で書き換えられる前の「入口時点の値」を参照できます。`@old` は数値や `bool` などのフラット `Copy` 型の式のみを受け取り、入れ子にはできません（違反は `E1033`）。
 - **適用対象と制約**: 通常の `def`、`pure def`、`export` / `private`、`def rec`、`@cpu` 関数、ジェネリック関数（`<const ...>` 定数パラメータ付き関数を含む）に記述できます。一方、`const def`、型クラスの `instance` メソッドや既定実装、カリー化の途中段階で返される内側ラムダ、および参照（`ref T`）を含む戻り値型の `@ensures` には記述できません（`E1033`）。また `@ensures` を持つ再帰関数は出口検査を行うため自己末尾呼び出しのループ化が行われません（`@requires` のみであれば末尾再帰最適化は維持されます）。
 
-### 契約の 4 モードと CLI 連携
+### コントラクトの 4 モードと CLI 連携
 
 | モード | 動作内容 | 実行時コスト | 主な利用場面 |
 | --- | --- | --- | --- |
 | `off` | 型検査・所有権検査・純粋性検査のみ実施し、検査コードを出力しない | 0（IR 完全一致） | `tsuzuri build`、`tsuzuri bench` の既定 |
-| `check` | 入口と出口（早期 `return` を含む）で契約式を評価し、偽の場合に位置情報付きでトラップする | 条件式の評価分 | `tsuzuri run`、`tsuzuri script`、`tsuzuri test` の既定 |
-| `test` | `check` に加え、契約を持つ関数ごとにプロパティテストを自動生成・実行する | テスト実行時のみ | `tsuzuri test --contracts test` |
+| `check` | 入口と出口（早期 `return` を含む）でコントラクト式を評価し、偽の場合に位置情報付きでトラップする | 条件式の評価分 | `tsuzuri run`、`tsuzuri script`、`tsuzuri test` の既定 |
+| `test` | `check` に加え、コントラクトを持つ関数ごとにプロパティテストを自動生成・実行する | テスト実行時のみ | `tsuzuri test --contracts test` |
 | `prove` | SMT ソルバーで事前証明を実行し、証明成功後に `check` として続行する | コンパイル時の証明時間 | `tsuzuri prove`、`--contracts prove` |
 
-- **プロパティテスト自動生成（`tsuzuri test --contracts test`）**: 契約を持つ関数に対して `Arbitrary` インスタンスからランダム入力を生成し、`@requires` を満たす入力について（早期 `return` の返却値を含め）`@ensures` を検証します。違反が見つかると最小化された反例（shrunk counterexample）と再現用 `--seed` 値を報告します。型パラメータを持つジェネリック関数、コンパイル時定数パラメータ `<const ...>` を持つ関数（実行時引数からは定数実引数を自動合成できないため）、および `Arbitrary` を持たない引数型の関数はスキップされ、警告 **`W1009`**（`contract_test_skipped`）で通知されます。
+- **プロパティテスト自動生成（`tsuzuri test --contracts test`）**: コントラクトを持つ関数に対して `Arbitrary` インスタンスからランダム入力を生成し、`@requires` を満たす入力について（早期 `return` の返却値を含め）`@ensures` を検証します。違反が見つかると最小化された反例（shrunk counterexample）と再現用 `--seed` 値を報告します。型パラメータを持つジェネリック関数、コンパイル時定数パラメータ `<const ...>` を持つ関数（実行時引数からは定数実引数を自動合成できないため）、および `Arbitrary` を持たない引数型の関数はスキップされ、警告 **`W1009`**（`contract_test_skipped`）で通知されます。
 - **SMT ソルバーによる静的証明（`tsuzuri prove`）**:
   ```sh
   tsuzuri prove [source.tz|directory] [--function NAME]... [--prove-timeout SECONDS] [--json]
   ```
-  `@requires` の仮定のもとで「関数本体・`@requires`・利用者定義 `Drop.drop` がゼロ除算・オーバーフロー除算・`assert` 失敗などのトラップを起こさないこと（`trap_free`）」および「すべての `@ensures` が成立すること」をビットベクトル論理（SMT-LIB `QF_BV`）へ変換し、外部ソルバー（環境変数 `TSUZURI_SMT`、`z3`、`cvc5` の順で探索）で検証します。契約を持つジェネリック関数の単相化インスタンス（`Module.name::<T, ...>`）およびアクティブパターンも対象に含まれ、インスタンス化されていないルートパッケージ内のジェネリック宣言（または `--function` で明示指定した宣言）はソルバーを呼ばずに `unsupported`（`E1034`）として報告されます。反例が存在する場合は具体的な引数と失敗理由を `E1034` で出力します。整数・`bool`・タプル・通常レコード・ペイロードなし共用体・`if`・`match`・`let`・非再帰関数呼び出し（深さ 8 まで展開）・`Int.min` / `max` / `abs`・`assert` に対応し、ループ・再帰・浮動小数点・配列・文字列・`@packed` レコードを含む関数は `unsupported` として報告されます。
+  `@requires` の仮定のもとで「関数本体・`@requires`・利用者定義 `Drop.drop` がゼロ除算・オーバーフロー除算・`assert` 失敗などのトラップを起こさないこと（`trap_free`）」および「すべての `@ensures` が成立すること」をビットベクトル論理（SMT-LIB `QF_BV`）へ変換し、外部ソルバー（環境変数 `TSUZURI_SMT`、`z3`、`cvc5` の順で探索）で検証します。コントラクトを持つジェネリック関数の単相化インスタンス（`Module.name::<T, ...>`）およびアクティブパターンも対象に含まれ、インスタンス化されていないルートパッケージ内のジェネリック宣言（または `--function` で明示指定した宣言）はソルバーを呼ばずに `unsupported`（`E1034`）として報告されます。反例が存在する場合は具体的な引数と失敗理由を `E1034` で出力します。整数・`bool`・タプル・通常レコード・ペイロードなし共用体・`if`・`match`・`let`・非再帰関数呼び出し（深さ 8 まで展開）・`Int.min` / `max` / `abs`・`assert` に対応し、ループ・再帰・浮動小数点・配列・文字列・`@packed` レコードを含む関数は `unsupported` として報告されます。
 
 ### 静的リファインメントコントラクト（`@refines`・`@returns`）
 
 トップレベル関数（`const def` を含む）の本体の先頭行には、動的コントラクト `@requires`・`@ensures` と並記して、コンパイル時の内蔵ソルバーで静的に証明される **`@refines <bool式>`**（静的入口条件）および **`@returns \<結果名> -> <bool式>`**（静的出口条件）を記述できます。
 
-```tsuzuri run=30
-@no_trap
-def at_safe :: i64 -> ref [i32] -> i32 = \i xs ->
-    @refines i >= 0 && i < xs.length
-    xs[i]
-
-@no_trap
-def clamp_index :: i64 -> ref [i32] -> i64 = \i xs ->
-    @refines xs.length > 0
-    @returns \r -> r >= 0 && r < xs.length
-    if i < 0 then 0
-    elif i >= xs.length then xs.length - 1
-    else i
-
-let data = [10, 20, 30]
-let idx = clamp_index 10 (ref data)
-at_safe idx (ref data)
-```
-
-- **コンパイル時証明とゼロコスト性**: `@refines` は呼び出し側で証明できなければ `E1003`（`refinement_precondition_unproven`）、`@returns` は早期 `return` を含むすべての終了経路で証明できなければ `E1003`（`refinement_postcondition_unproven`）となります。どの `--contracts` モードでも実行時検査命令を生成せず、自己末尾再帰のループ化と `own` 引数の無複製ムーブを維持します。
-- **部分適用の規則とツール連携**: 複数引数を参照する `@refines`、または引数と戻り値を参照する `@returns` を持つ関数は直接の飽和呼び出しまたは飽和パイプラインでのみ呼び出せ、部分適用や未適用関数値化は `E1005`（`dependent_refinement_partial_application`）となります。`tsuzuri api-diff` では `@refines` の追加と `@returns` の削除が `breaking` 変更として検出されます。述語断片の仕様や `@newtype` との組み合わせは[リファインメント型（篩型）と `@newtype`](../types/refinement-types.md#静的リファインメントコントラクト-refines-と-returns)を参照してください。
+動的コントラクトと異なり、未証明時はコンパイルエラー `E1003` となり、どの `--contracts` モードでも実行時検査命令を生成しません。自己末尾再帰のループ化と `own` 引数の無複製ムーブを維持したまま、`@no_trap` 検査や配列境界チェック・除算・`@checked` のトラップ除去に直結します。構文・コード例・部分適用規則（`E1005`）・ツール連携の詳細は[リファインメント型と `@newtype`](../types/refinement-types.md#静的リファインメントコントラクト-refines-と-returns)を参照してください。
 
 ---
 
@@ -96,7 +76,7 @@ Tsuzuri で使用可能な全 23 属性と、同じく `@` で始まる関連記
 | `@no_copy` | トップレベル `def` の前 | 要素数に比例する暗黙のディープコピーを行わないことを静的に検証 | `E1031`, `E1032`, `W1008` |
 | `@no_trap` | トップレベル `def` の前 | ゼロ除算や未証明の添字アクセスなどの論理トラップがないことを静的に検証 | `E1031`, `E1032`, `W1008` |
 | `@terminates` | トップレベル `def` の前 | `while`・再帰・外部待機を含まず構造的に停止することを静的に検証 | `E1031`, `E1032`, `W1008` |
-| `@trusted` | `extern` 関数・`extern type`・`extern class`・`extern category` の前 | 外部宣言の契約を人間が確認した印、および効果性質（`pure` 等、`extern` 関数のみ）の付与 | `E1037`, `W1010` |
+| `@trusted` | `extern` 関数・`extern type`・`extern class`・`extern category` の前 | 外部宣言のコントラクトを人間が確認した印、および効果性質（`pure` 等、`extern` 関数のみ）の付与 | `E1037`, `W1010` |
 | `@link("name")` / `@link(framework = "name")` | 明示リンク名を持つ `extern` 関数・C データシンボル・`export` でない `extern class` の前 | 到達したネイティブリンク時に `-l<name>` または macOS の `-framework <name>` を自動付与 | `E0002`, `E1008`, `E2000` |
 | `@weak` | 明示リンク名を持つ `extern` 関数・C データシンボル、`extern class` の前（Apple ターゲット） | シンボルを Mach-O の weak import とし、実行環境での存在を実行時に検査 | `E0002`, `E1008`, `E1037` |
 | `@returns_retained` / `@returns_not_retained` | `extern` 関数・`extern class` / `category` メンバーの前 | Objective-C オブジェクト戻り値の所有権規約を `+1`（所有受領）または `+0`（受領直後に retain）として指定 | `E0002`, `E1008` |
@@ -114,7 +94,7 @@ Tsuzuri で使用可能な全 23 属性と、同じく `@` で始まる関連記
 | 記法 | 分類 | 説明 |
 | --- | --- | --- |
 | `@requires` / `@ensures` / `@old` | 動的コントラクト行 | トップレベル関数本体の先頭に置く実行時・SMT コントラクト指定（前節参照） |
-| `@refines` / `@returns` | 静的コントラクト行 | トップレベル関数本体の先頭に置くコンパイル時証明専用の静的リファインメントコントラクト（[リファインメント型と `@newtype`](../types/refinement-types.md#静的リファインメントコントラクト-refines-と-returns)） |
+| `@refines` / `@returns` | 静的リファインメントコントラクト行 | トップレベル関数本体の先頭に置くコンパイル時証明専用の記述（[リファインメント型と `@newtype`](../types/refinement-types.md#静的リファインメントコントラクト-refines-と-returns)） |
 | `@'a : Eq` | 型クラス制約行 | `def` シグネチャの次行に深くインデントして書く型パラメータ制約（[型クラスと制約](../types/type-classes.md)） |
 | `/// @deprecated 理由` | ドキュメントタグ | 公開 `def`・`record`・`union` のドキュメントコメント内に記述。依存先パッケージからの参照時に非推奨警告 `W1005` を出力（`@deprecated def` のような属性構文は存在せず `E0002`） |
 | `@custom` 等 | 未定義の属性 | ユーザー定義属性や任意名のデコレータは存在せず、組み込み属性以外を記述すると `E0002` になる |
@@ -330,7 +310,7 @@ record PacketHeader { tag: i8u, length: i32u }
 extern "crc32_buf" def c_crc32 :: ref [i8u] -> i32u
 ```
 
-- **`@trusted [性質...]`**: `extern` 関数・`extern type`・`extern class`・`extern category` の直前に置き、ホスト側の実装契約を人間が監査済みであることを記録します（未付与の外部宣言は `--warn untrusted-extern` や `tsuzuri audit` で `W1010` の対象になります）。`extern` 関数では同じ行に `pure`・`no_alloc`・`no_copy`・`no_trap`・`terminates` を列挙することで、対応する `pure def` や効果表明付き関数からの呼び出しが許可されます（配置や性質名の誤りは `E1037`）。
+- **`@trusted [性質...]`**: `extern` 関数・`extern type`・`extern class`・`extern category` の直前に置き、ホスト側の実装コントラクトを人間が監査済みであることを記録します（未付与の外部宣言は `--warn untrusted-extern` や `tsuzuri audit` で `W1010` の対象になります）。`extern` 関数では同じ行に `pure`・`no_alloc`・`no_copy`・`no_trap`・`terminates` を列挙することで、対応する `pure def` や効果表明付き関数からの呼び出しが許可されます（配置や性質名の誤りは `E1037`）。
 - **`@link("名前")` / `@link(framework = "名前")`**: 明示リンク名を持つ `extern "symbol" def`、C データシンボル（`extern "symbol" view def`）、または `export` でない `extern class`（シンボルはクラスオブジェクトの `OBJC_CLASS_$_<実行時名>`）の直前に高々 1 つ配置します。そのシンボルが最終成果物へ到達したときに限り、ネイティブリンク引数へ `-l<名前>`、または macOS の `-framework <名前>` を自動付与します（CLI の `-l` / `--framework` と重複する指定は自動的に重複排除されます）。構文誤りは `E0002`（`link_attribute_syntax`）、対象外宣言への付与は `E0002`（`misplaced_link_attribute`）、非 macOS ネイティブターゲットでの `framework` 到達は `E2000`（`link_framework_target`）、WebAssembly での到達は `E2000`（`link_attribute_wasm`）となります。到達した `extern class` は Objective-C の使用なので、macOS 以外のターゲットでは先に `E1008`（`abi_apple_only`・`abi_native_only`）になります。
 - **`@weak`**: Apple ターゲット（macOS Arm64）において、明示リンク名を持つ `extern "symbol" def`、`Maybe` を返す C データシンボル、または `extern class`（実行時クラス名文字列は省略可能で、省略時は型名が使用される）の直前に置き、対象シンボルを Mach-O の weak import にします。実行環境の OS バージョンにシンボルが存在しない場合、関数呼び出しおよびクラス参照では `the weak symbol '<sym>' is not available on this system` を出力してトラップし、データシンボルの読み取りでは安全に `None` を返します。引数指定は `E0002`（`weak_attribute_syntax`）、対象外宣言への付与は `E0002`（`misplaced_weak_attribute`）、リンク名なしの関数は `E1008`（`weak_needs_symbol`）、`Maybe` 以外のデータシンボルは `E1008`（`weak_data_symbol_result`）、`@trusted no_trap` との併用は `E1037`（`trusted_no_trap_weak`）となり、非 Apple ターゲットや WebAssembly で到達した場合は `E1008`（`abi_apple_only` / `abi_native_only`）になります（[Objective-C 連携](../compiler/objective-c.md)）。
 - **`@returns_retained` / `@returns_not_retained`**: Objective-C オブジェクトを返す `extern` 関数、または `extern class` / `extern category` のメソッド宣言の直前に置き、戻り値オブジェクトの参照カウント規約を明示します。`@returns_retained` は呼び出し側が所有権を受け取る `+1` 戻り値（Clang の `NS_RETURNS_RETAINED` 相当）、`@returns_not_retained` は受領直後に `objc_retain` を行う `+0` 戻り値を表します（省略時は `extern` 関数が `+0`、メソッドが Cocoa のメソッドファミリ規則に従います）。重複や同時指定は `E0002`（`returns_retained_conflict`）、対象外宣言への付与は `E0002`（`misplaced_returns_retained_attribute`）、オブジェクト以外の戻り値型への付与は `E1008`（`objc_returns_retained_not_object`）です（[Objective-C 連携](../compiler/objective-c.md)）。
@@ -365,7 +345,7 @@ $"{String.from_utf8 (ref u_json)} {String.from_utf8 (ref s_json)}"
 - [エラー処理と例外](./error-handling.md)
 - [リソース管理とアサーション](./resources-and-assertions.md)
 - [型クラスと制約](../types/type-classes.md)
-- [リファインメント型（篩型）と `@newtype`](../types/refinement-types.md)
+- [リファインメント型と `@newtype`](../types/refinement-types.md)
 - [ドキュメントコメント](../modules/doc-comments.md)
 - [Json](../stdlib/encoding/json.md)
 - [Gen](../stdlib/testing/gen.md)

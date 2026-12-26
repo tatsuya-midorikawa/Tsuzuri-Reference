@@ -89,7 +89,7 @@ flowchart TD
   lexOk -->|OK| parse["構文解析・正準表記検査"]
   parse --> parseOk{"E0002 / E0003 / E0004 なし?"}
   parseOk -->|エラーあり| stop2["型検査へ進まず報告（終了コード 1）"]
-  parseOk -->|OK| check["名前解決・型検査・ABI・契約・効果検査"]
+  parseOk -->|OK| check["名前解決・型検査・ABI・コントラクト・効果検査"]
   check --> own["所有権・借用・生存期間検査"]
   own --> hasErr{"エラーあり?"}
   hasErr -->|はい| stop3["コード生成を行わず報告（終了コード 1）"]
@@ -123,7 +123,7 @@ flowchart TD
 | `E1001` | 同一スコープ・モジュール・グループ内での識別子名の重複（関数シグネチャや定義の重複、公開 `export` シンボル名の衝突、重複する `extern` 宣言、`deriving` クラスの重複、`@cfg` で条件を変えて並べた同名の宣言が同じターゲットに 2 つ残った場合など）。最初の宣言の位置（`first_defined_here`）と、両方に `@cfg` があるときは両条件がこのターゲットで真である注記が付く |
 | `E1002` | 未定義の値・関数・モジュールメンバー・共用体ケース・型クラスメソッド・固定長配列の長さ定数の参照（編集距離の近い候補やモジュール修飾候補があれば `help` と `maybe` 修正案を付与。パッケージ範囲外の名前は候補・修正案から除いて `[dependencies]` への追加案内を表示し、`@cfg` で除外された公開宣言や同一モジュールの宣言は条件・`declared_here` を表示し修正案を出さない） |
 | `E1003` | 型の不一致（`expected ..., found ...`）。固定長配列リテラルの要素数不一致、添字の型不備、文字列補間書式と型の不整合、匿名共用体の要素外の型や部分集合でない匿名共用体の受け渡し、リファインメント型・`@refines`・`@returns` の静的未証明（`refinement_unproven`・`refinement_precondition_unproven`・`refinement_postcondition_unproven`）やリファインメント型への直接 `as` キャストを含む。接尾辞のない整数リテラルの型を後続の式が整数でない型に決定した場合（`expected an integer, found ...`）は、その式を主位置にし、リテラルを関連位置（`required_by`）に持つ。名前空間を別のパッケージと共有するパッケージ（同じパッケージの互換の範囲が違う 2 つの版など）の型には、`Acme::Common::Token (package common 1.2.0)` のようにパッケージ名と版が付く |
-| `E1004` | 曖昧な識別子・パターン名・ビルダー別名、未知の型名、型引数の個数不一致、`dyn` への非型クラス指定、型注釈のない空リストリテラル、型と長さパラメーターの混同（パッケージ範囲外の型は候補・修正案から除いて `[dependencies]` への追加案内を表示し、`@cfg` で除外された宣言は条件・`declared_here` を表示し修正案を出さない） |
+| `E1004` | 曖昧な識別子・パターン名・ビルダー別名、未知の型名、型引数の個数不一致、`dyn` への非型クラス指定、型注釈のない空リストリテラル、型と長さパラメータの混同（パッケージ範囲外の型は候補・修正案から除いて `[dependencies]` への追加案内を表示し、`@cfg` で除外された宣言は条件・`declared_here` を表示し修正案を出さない） |
 | `E1005` | 関数・演算子・添字・反復の適用不備。非関数値の呼び出し、型クラスインスタンスの不在、満たせない制約、関数値に捕捉できない値（排他借用・`Rc`・同期プリミティブ・非 `Send` 値・`local` ハンドル）の捕捉、複数引数 `@refines` や引数参照 `@returns` を持つ関数の部分適用・未適用関数値化（`dependent_refinement_partial_application`）、固定長配列へのスライスや `new`、不正な `own` / `mut` 引数指定、`ZString.literal` への非リテラルまたは内部 NUL 指定、`use` への非 `Drop` 型指定など |
 | `E1006` | 関数定義と型シグネチャの仮引数個数の不一致、過剰な引数適用、インスタンスメソッドやアクティブパターン・`Owned.function` の引数個数不整合 |
 | `E1007` | レコード以外の値に対するフィールド参照、レコード構築時の必須フィールド欠落、存在しないフィールド名の指定 |
@@ -142,18 +142,18 @@ flowchart TD
 | `E1020` | パターン構文・分解の不備。共用体ケースのペイロード有無・形状不一致、OR パターン両辺での束縛変数不一致、固定長配列に対する可変長配列パターン、アクティブパターンのケース数・引数違反 |
 | `E1021` | パターンマッチの網羅性不足。`match` 式、関数ガード、単一パターン `let` 束縛、ラムダ引数、`for ... in`、および計算式束縛における反駁可能パターンの不足ケース検出 |
 | `E1022` | 可視性とカプセル化の違反。他モジュールの `private` 宣言の参照、公開シグネチャでの `private` 型の使用（リーク）、`private export`、オペークな標準ライブラリレコード（`Map`・`HashMap`・`PriorityQueue`・`SmallBytes`・`SmallVec`・`Random.Pcg`・`Random.Pcg64`・`Random.SeedSequence`・`File.Handle`・`BigInt`・`Arena`・`Arena.Handle`・`BumpArena`・`Net.Address`・`Atomic`・`Mutex` 等）および `@newtype` 内部表現の直接構築・フィールド参照、標準ライブラリ内部専用プリミティブ（`Os.__*`・`Net.__*`・`Arena.__next_id`・`BumpArena.__*`・`Array.__blit`・`Array.__fill`・`Array.__copy_within` 等）の呼び出し |
-| `E1023` | ループ外または関数・`tzroutine`・ビルダー境界・`finally` 節を跨ぐ不正な `break` / `continue`、および関数外またはビルダー境界・`finally` 節・契約式内での不正な `return` |
-| `E1024` | 型宣言のパラメーター・命名規則違反。型名や共用体ケース名の小文字始まり、重複・未使用・未宣言の型パラメーターや定数長パラメーター、循環する型エイリアス |
+| `E1023` | ループ外または関数・`tzroutine`・ビルダー境界・`finally` 節を跨ぐ不正な `break` / `continue`、および関数外またはビルダー境界・`finally` 節・コントラクト式内での不正な `return` |
+| `E1024` | 型宣言のパラメータ・命名規則違反。型名や共用体ケース名の小文字始まり、重複・未使用・未宣言の型パラメータや定数長パラメータ、循環する型エイリアス |
 | `E1025` | `deriving` 自動導出の違反。導出非対応クラスや非対応フィールド型、停止しない再帰 `Default`、`@newtype` の `deriving (Default)` 述語違反（`newtype_default_violates_refinement`）および `deriving (Arbitrary)` の非連続整数述語、`Encode` / `Decode` を持たない型への `@json`、重複 `@json` 名、JSON トークン種別が衝突する匿名共用体の `Decode` |
 | `E1026` | コンパイル時定数（`const` / `const def`）の評価エラー。定数評価中のトラップ（ゼロ除算等）、循環参照、評価ステップ数または呼び出し深さ上限超過、`const def` で許可されない借用・関数値・副作用式、4 MiB を超える静的定数データ |
 | `E1027` | 型クラスのスーパークラス循環、インスタンス文脈での未宣言制約や具体型制約の不備 |
 | `E1028` | 動的ディスパッチ型 `dyn` として使用できないオブジェクト非互換な型クラスの指定 |
-| `E1029` | 純粋性（`pure def` / `pure (T -> U)`）契約の違反。副作用を持つ処理や未証明コールバックへの到達、参照やカスタム `Drop`・共有状態を含む `own` 引数の使用、宣言段階と実装ラムダ引数段階の不一致 |
+| `E1029` | 純粋性（`pure def` / `pure (T -> U)`）コントラクトの違反。副作用を持つ処理や未証明コールバックへの到達、参照やカスタム `Drop`・共有状態を含む `own` 引数の使用、宣言段階と実装ラムダ引数段階の不一致 |
 | `E1030` | 型付きホール（`?` / `?name`）の検出。期待される型、スコープ内のローカル変数、型が一致する候補一覧を提示してコード生成を抑止 |
 | `E1031` | 効果表明属性（`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`）に対する推論効果の違反（未検証 `extern` やオペーク呼び出しを含む） |
 | `E1032` | 効果表明属性の配置誤り（トップレベル `def` 以外への付与、重複指定、`extern` への付与など） |
 | `E1033` | コントラクト属性（`@requires`・`@ensures`・`@old`・`@refines`・`@returns`）およびリファインメント述語の記述違反。配置誤り、`bool` 以外の条件式、不純な条件式や書き込み、リファインメント述語における決定可能純粋断片外の式（`refinement_predicate_unsupported`）、参照を返す関数への `@ensures`、`const def` への動的コントラクト付与、`@old` の非 Copy 型適用や入れ子 |
-| `E1034` | `tsuzuri prove` / `--contracts prove` における契約証明の失敗（反例検出、SMT 非対応構文、タイムアウト、ソルバー未導入または実行エラー） |
+| `E1034` | `tsuzuri prove` / `--contracts prove` におけるコントラクト証明の失敗（反例検出、SMT 非対応構文、タイムアウト、ソルバー未導入または実行エラー） |
 | `E1036` | パッケージの `[capabilities]` ポリシーで許可されていない権限（`fs`・`net`・`ffi` 等）の使用（`tsuzuri audit` では、ほかのターゲットのソースの `extern` の宣言と、`@cfg` がターゲットから除いた `extern` の宣言も `ffi` の使用に数える） |
 | `E1037` | `@trusted` 属性の記述違反（`extern` 以外への付与、未知または重複した効果性質名、`extern type` への効果性質指定、`extern view` への不正な性質指定） |
 | `E1038` | 純粋トラップ隔離領域 `Domain.run` の使用条件違反（間接呼び出し、不純な本体、プレーンデータでない捕捉値または戻り値、非対応ターゲットでの使用） |
@@ -167,7 +167,7 @@ flowchart TD
 | `E2002` | 外部ツールチェーン（Clang・LLD・`llvm-link`・`llvm-profdata`・`wasm-opt`・`codesign`・`notarytool`・`stapler`）の起動失敗またはリンク・アセンブル・署名エラー、公証の不受理、`--backend fast` 非対応 IR 構造、`bindgen` の非対応ターゲットまたはヘッダー解析エラー、Windows COFF の C ランタイム埋め込みオブジェクト拒否 |
 | `E2003` | 出力先ファイル保護による書き込み拒否（手書きソースや入力ファイル自身の上書き防止、依存または入力の `.tzlib` と `[sources]` のほかのターゲットのソースの上書き防止、依存の `.tzlib` を含む `.app` の置き換え防止（`--emit app`）、管理マーカーのない既存 `doc` / `bindgen` 出力先、整形中の外部変更検出） |
 | `E2004` | エントリーポイントおよび公開シンボルの要件違反。`Main.tz` に実行コードも `def main` もない実行ファイルビルド、両方書いた重複、`def main` の不正シグネチャ、`Main.tz` 以外のトップレベル実行コード、`export def` を持たない共有ライブラリ・バインディング出力、エクスポート数が 1 でない GPU シェーダー出力 |
-| `E2005` | プログラムまたはベンチマークの実行時異常終了。ゼロ除算・境界外アクセス・`assert`・契約違反（`contract_requires` / `contract_ensures`）・スタック枯渇・メモリ確保失敗などのトラップ、`def main` の非ゼロ終了コード、REPL やベンチマークの制限時間超過 |
+| `E2005` | プログラムまたはベンチマークの実行時異常終了。ゼロ除算・境界外アクセス・`assert`・コントラクト違反（`contract_requires` / `contract_ensures`）・スタック枯渇・メモリ確保失敗などのトラップ、`def main` の非ゼロ終了コード、REPL やベンチマークの制限時間超過 |
 | `E2006` | `tsuzuri test` の単体・プロパティテスト失敗（`tests_failed`）、または `tsuzuri test --doc` のドキュメントコード例失敗（`doc_test_failed`） |
 | `E2007` | パッケージ依存の取得・ロック検証エラー。`Tsuzuri.lock` の欠落（単体 `.tzlib` には `tsuzuri fetch <pkg.tzlib>` を案内）・不整合・チェックサム不一致、未取得パッケージ、`git` コマンド失敗・バージョン不足、危険なパスやシンボリックリンクを含むリポジトリ、レジストリインデックスの不整合（`dependencies` 配列形式の不正を含む）、`publish` 時のローカル内容とコミットの不一致、`.tzlib` の形式の誤り（`tzlib_invalid`）と内容のハッシュの不一致（`tzlib_checksum_mismatch`）、URL の `.tzlib` を取得できない・タイムアウトした（`tzlib_download_failed`）、`publish --tzlib` のファイルとディレクトリの不一致（`published_package_mismatch`） |
 | `E2008` | `tsuzuri fix` の自動修正中止（適用により診断が増加する `fix_verification_failed`、実行中の競合変更、書き込み失敗など） |
@@ -187,8 +187,8 @@ flowchart TD
 | `W1006` | `--warn implicit-copy` 指定時に検出される、配列・リスト・`dyn` 値の暗黙ディープコピー。`ref` で借用するか `Array.copy` / `List.copy` で明示する |
 | `W1007` | 旧互換検査モードにおける非正準表記の報告（通常の CLI 実行では `E0004` として拒否される） |
 | `W1008` | 具体化インスタンスが 1 つもないジェネリック関数上の効果属性（`effect_attribute_unchecked_generic`）、または実行時本体のみ検査される `const def` 上の効果属性（`effect_attribute_on_const_def`） |
-| `W1009` | 常に真となる自明な契約条件（`contract_always_true`）、`@ensures` で未使用の結果束縛名（`\_ -> ...` で解消）、または `--contracts test` で自動テスト生成をスキップした関数 |
-| `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。`tsuzuri audit` では、`[sources]` がほかのターゲットに割り当てたディレクトリの `extern` の宣言（`... is in a source for another target and not marked '@trusted'; ...`）と、`@cfg` がターゲットから除いた `extern` の宣言（`... is left out by '@cfg' on this target and not marked '@trusted'; ...`）も、使用がなくても対象。契約を確認したうえで `@trusted` を宣言する |
+| `W1009` | 常に真となる自明なコントラクト条件（`contract_always_true`）、`@ensures` で未使用の結果束縛名（`\_ -> ...` で解消）、または `--contracts test` で自動テスト生成をスキップした関数 |
+| `W1010` | `--warn untrusted-extern` 指定時または `tsuzuri audit` 実行時に検出される、`@trusted` 未付与の `extern` 関数・`extern class`・`extern category` の使用。`tsuzuri audit` では、`[sources]` がほかのターゲットに割り当てたディレクトリの `extern` の宣言（`... is in a source for another target and not marked '@trusted'; ...`）と、`@cfg` がターゲットから除いた `extern` の宣言（`... is left out by '@cfg' on this target and not marked '@trusted'; ...`）も、使用がなくても対象。コントラクトを確認したうえで `@trusted` を宣言する |
 | `W1011` | `--warn unwrap` 指定時に、ルートパッケージのコードの `Maybe.get`・`Result.get`・`Result.err`（強制アンラップ）の使用を報告（`unchecked_unwrap`） |
 | `W1012` | 旧互換検査モードにおけるラムダ引数・`for ... in`・計算式束縛での反駁可能パターンやガードの報告（通常の CLI 実行ではエラー `E1021`） |
 | `W1013` | 旧互換検査モードにおける終端付きの無修飾 `..` スライス警告（現行単一仕様では閉区間として確定） |

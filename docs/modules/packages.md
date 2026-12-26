@@ -410,7 +410,7 @@ windows = ["Windows"]
 
 ### `check` と `audit` の `--target`
 
-`tsuzuri check <入力> --target <native|wasm32|wasm64|TRIPLE>` は、指定したターゲットのソースを型検査します。macOS の上で `tsuzuri check app --target x86_64-pc-windows-msvc` を実行すると、Windows のディレクトリのコードを検査できます。リンカーも SDK も要りません。
+`tsuzuri check <入力> --target <native|wasm32|wasm64|TRIPLE>` は、指定したターゲットのソースを型検査します。macOS の上で `tsuzuri check app --target x86_64-pc-windows-msvc` を実行すると、Windows のディレクトリのコードを検査できます。リンカも SDK も要りません。
 
 ```sh
 tsuzuri check app --target x86_64-pc-windows-msvc
@@ -448,7 +448,7 @@ tsuzuri audit app --target wasm32
 
 ### `@trusted` と `tsuzuri audit` による監査
 
-外部 C 関数（`extern`）を宣言する際は、ABI・所有権・メモリ安全性の契約を人間が監査済みであることを示す [`@trusted` 属性](../expressions/contracts-and-attributes.md)（および `pure`・`no_alloc`・`no_trap`・`terminates` の性質表明）を付与できます。
+外部 C 関数（`extern`）を宣言する際は、ABI・所有権・メモリ安全性のコントラクトを人間が監査済みであることを示す [`@trusted` 属性](../expressions/contracts-and-attributes.md)（および `pure`・`no_alloc`・`no_trap`・`terminates` の性質表明）を付与できます。
 
 ```sh
 # 未監査の extern 使用を警告 W1010 として検出
@@ -493,7 +493,7 @@ tsuzuri new my-app
 - [名前空間とモジュール](namespaces-and-modules.md)
 - [インポート（using）と可視性](imports-and-visibility.md)
 - [ドキュメントコメントと doctest](doc-comments.md)
-- [契約と属性](../expressions/contracts-and-attributes.md)
+- [コントラクトと属性](../expressions/contracts-and-attributes.md)
 - [型クラス](../types/type-classes.md)
 - [CLI コマンドリファレンス](../compiler/cli.md)
 - [コンパイラオプションと環境変数](../compiler/options.md)

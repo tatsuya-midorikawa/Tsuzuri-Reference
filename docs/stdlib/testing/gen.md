@@ -93,7 +93,7 @@ test "導出した Arbitrary で自己等価性を検証する" =
     Gen.for_all (Arbitrary.arbitrary()) (\(act: Action) -> act == act)
 ```
 
-関数の事前・事後契約から自動生成される契約テスト（`tsuzuri test --contracts test`）でも、この `Arbitrary` インスタンスが使用されます（[契約と属性](../../expressions/contracts-and-attributes.md)）。
+関数の事前・事後コントラクトから自動生成されるコントラクトテスト（`tsuzuri test --contracts test`）でも、この `Arbitrary` インスタンスが使用されます（[コントラクトと属性](../../expressions/contracts-and-attributes.md)）。
 
 ## シュリンク（最小反例探索）の仕組み
 
@@ -173,5 +173,5 @@ Arbitrary<'a> { arbitrary :: Gen<'a> }
 - [Random](../sys/random.md)
 - [標準ライブラリの規約](../conventions.md)
 - [型クラス](../../types/type-classes.md)
-- [契約と属性](../../expressions/contracts-and-attributes.md)
+- [コントラクトと属性](../../expressions/contracts-and-attributes.md)
 - [CLI コマンド](../../compiler/cli.md)

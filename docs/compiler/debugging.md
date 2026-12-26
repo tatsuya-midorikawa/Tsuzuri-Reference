@@ -1,13 +1,13 @@
 # デバッグ
 
-`tsuzuri build -g`（`--debug-info`）は、関数・ソース行・ローカル変数・型の構造を表す DWARF デバッグ情報を生成します。LLDB に同梱の Python フォーマッタースクリプトを読み込むと、文字列・配列・連結リスト・`Vec`・共用体・匿名共用体・`Maybe`・`Result`・`Map`・`Set`・クロージャを C の低レベル構造体ではなく Tsuzuri 本来の値表記で観察できます。また、Windows で MSVC リンカーを使用する場合は CodeView と `.pdb` ファイルおよび Visual Studio 用の natvis 定義が出力され、`tsuzuri run` ではトラップ発生時のコールスタックが自動表示されます。
+`tsuzuri build -g`（`--debug-info`）は、関数・ソース行・ローカル変数・型の構造を表す DWARF デバッグ情報を生成します。LLDB に同梱の Python フォーマッタースクリプトを読み込むと、文字列・配列・連結リスト・`Vec`・共用体・匿名共用体・`Maybe`・`Result`・`Map`・`Set`・クロージャを C の低レベル構造体ではなく Tsuzuri 本来の値表記で観察できます。また、Windows で MSVC リンカを使用する場合は CodeView と `.pdb` ファイルおよび Visual Studio 用の natvis 定義が出力され、`tsuzuri run` ではトラップ発生時のコールスタックが自動表示されます。
 
 ## 要点
 
 - ソースレベルで変数の値まで観察するには `-g -O0`（既定の `--backend llvm`）でビルドします。macOS では実行ファイルの隣に `<output>.dwarf` が生成され、Linux では実行ファイル内に直接 DWARF が格納されます。
 - macOS の大規模プロジェクトで編集とデバッグを繰り返す場合は `tsuzuri build -g -O0 --debug-map` を使用できます。DWARF をビルドキャッシュのオブジェクトに残すため `dsymutil` の実行と `.dwarf` の生成が省略され、LLDB は `target symbols add` なしでデバッグ情報を読み込みます（[macOS の debug map ビルド](#macos-の-debug-map-ビルド--debug-map)）。VS Code 拡張機能のデバッグ起動は macOS で自動的にこの形式を使用し、macOS の `tsuzuri run -g -O0` も同じ形式でビルドし、`dsymutil` はトラップのバックトレースを解決するときだけ実行します。
 - LLDB では `command script import <配布物>/share/lldb/tsuzuri_lldb.py` で Tsuzuri 型フォーマッターを有効化できます（VS Code 拡張機能でのデバッグ起動時は自動適用されます）。
-- ブレークポイント設定やコールスタック表示には、内部リンカーシンボルではなく `Main.show` のような Tsuzuri の関数名をそのまま使用できます。
+- ブレークポイント設定やコールスタック表示には、内部リンカシンボルではなく `Main.show` のような Tsuzuri の関数名をそのまま使用できます。
 - 単一のテストケースだけをデバッガーで追うには `tsuzuri test . --index N -g -o PATH` で専用ランナーバイナリをビルドし、引数 `0` を渡して起動します。
 - `tsuzuri run` でプログラムがトラップすると、`E2005` 診断の直下にトラップ地点からエントリーポイントまでのバックトレースが出力されます（macOS / Linux ネイティブ）。
 - macOS で Finder・Dock・`open`・`launchd` から起動され標準エラーが `/dev/null` 等になっている実行ファイルでは、トラップおよびランタイムの致命的エラー報告が自動的に Unified Logging（subsystem `dev.tsuzuri.runtime`）へ記録され、Console.app や `/usr/bin/log show` で確認できます（[Finder から起動したアプリの報告](#finder-から起動したアプリの報告)）。
@@ -42,7 +42,7 @@ tsuzuri build . -g -O0 --debug-map -o app
 lldb -o "command script import .../share/lldb/tsuzuri_lldb.py" app
 ```
 
-- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<キー>/artifact.o`。キャッシュ項目の `artifact` のハードリンク）から直接リンクします。Apple のリンカーは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
+- **動作**: ビルドを環境変数 `TSUZURI_CODEGEN_UNITS` の値によらず codegen unit に分割し、unit のオブジェクトをビルドキャッシュ（`<cache>/units/<キー>/artifact.o`。キャッシュ項目の `artifact` のハードリンク）から直接リンクします。Apple のリンカは、DWARF を持つオブジェクトのパスと更新時刻を実行ファイルの debug map（シンボル表の `N_OSO`）に記録し、LLDB は必要なオブジェクトの DWARF だけをそのパスから読み込みます。`dsymutil` は実行されず、`<output>.dwarf` は生成されません（同じ出力先に以前のビルドの `.dwarf` があれば削除されます）。
 - **LLDB の操作**: `target symbols add` は不要です。ブレークポイント・ステップ実行・変数とフォーマッターの表示は `.dwarf` のビルドと同一です。
 - **`.dwarf` を生成する場合**: 全 unit のオブジェクトをキャッシュに保持できないビルド（`-O0` 以外（`--lto thin` を含む）、`--no-cache`、キャッシュディレクトリが使用できない環境、リンク入力（`--link`・`-l`・`-L`・`--framework` など）のあるビルド、`--trap-mode return`・PGO など codegen unit の対象外の構成、Clang が警告を出した unit を含むビルド）は、オプションなしの `-g` と同じく `dsymutil` を実行して `<output>.dwarf` を生成します。どちらの形式になったかは `.dwarf` の有無で判別できます。
 - **制約**: 実行ファイルは自己完結しません。デバッグ情報を読み込めるのは、ビルドした機械のビルドキャッシュに unit のオブジェクトがビルド時のまま残っている間だけです（`units/` は上限 2 GiB・未使用 30 日で古い項目から削除されます）。別の機械へ渡す実行ファイルや保存する実行ファイルには、オプションなしの `-g` を使用してください。
@@ -124,7 +124,7 @@ LLDB で `frame variable` を実行すると、各ローカル変数が次のよ
 
 ## 関数名とステップ実行の挙動
 
-DWARF 内のサブルーチン名はリンカー用のマングル名ではなく、Tsuzuri ソース上の名前で記録されます。`breakpoint set -n Main.inspect_values` や `breakpoint set -f Main.tz -l 20` でそのまま停止できます。
+DWARF 内のサブルーチン名はリンカ用のマングル名ではなく、Tsuzuri ソース上の名前で記録されます。`breakpoint set -n Main.inspect_values` や `breakpoint set -f Main.tz -l 20` でそのまま停止できます。
 
 | 対象 | DWARF 上の関数名 |
 | --- | --- |
@@ -153,15 +153,15 @@ lldb \
 
 ## Windows における PDB と natvis
 
-Windows 環境で外部の LLVM `clang` と MSVC リンカー（`link.exe`）を組み合わせて `-g` ビルドを行うと、DWARF に加えて CodeView デバッグ情報と `<output>.pdb` が出力され、配布物の `share/natvis/tsuzuri.natvis` が `/NATVIS` オプションで PDB 内に自動埋め込みされます。
+Windows 環境で外部の LLVM `clang` と MSVC リンカ（`link.exe`）を組み合わせて `-g` ビルドを行うと、DWARF に加えて CodeView デバッグ情報と `<output>.pdb` が出力され、配布物の `share/natvis/tsuzuri.natvis` が `/NATVIS` オプションで PDB 内に自動埋め込みされます。
 
 - Visual Studio デバッガーや WinDbg で開くと、`string`・`utf8string`・`Vec`・`Map`・`Set`・`Maybe`・`Result` が Tsuzuri の値として整形表示されます（非 ASCII の Latin-1 文字列のみ、natvis の仕様制約により UTF-8 として解釈されます）。
-- `--emit object -g` で出力した `.obj` をホスト側でリンクする場合は、リンカー引数に `/DEBUG` と `/NATVIS:<配布物>/share/natvis/tsuzuri.natvis` を渡すことで同じ表示が得られます。
+- `--emit object -g` で出力した `.obj` をホスト側でリンクする場合は、リンカ引数に `/DEBUG` と `/NATVIS:<配布物>/share/natvis/tsuzuri.natvis` を渡すことで同じ表示が得られます。
 - 公式配布アーカイブ（`tsuzuri-clang`）および VS Code 拡張機能の同梱ツールチェーンは MinGW LLD でリンクするため、PDB ではなく DWARF + CodeLLDB（`tsuzuri_lldb.py`）の組み合わせでデバッグを行います。
 
 ## トラップのバックトレースとクラッシュレポート
 
-macOS および Linux のネイティブ環境で `tsuzuri run`（`script`・`repl` を含む）を実行中にゼロ除算・配列境界外アクセス・`assert`・契約違反などでトラップすると、`E2005` 診断のソース引用直下にトラップ箇所（最内フレーム）から `main` までのコールスタックが出力されます。
+macOS および Linux のネイティブ環境で `tsuzuri run`（`script`・`repl` を含む）を実行中にゼロ除算・配列境界外アクセス・`assert`・コントラクト違反などでトラップすると、`E2005` 診断のソース引用直下にトラップ箇所（最内フレーム）から `main` までのコールスタックが出力されます。
 
 ```text
 trap: integer division by zero at ./Main.tz:2:15
