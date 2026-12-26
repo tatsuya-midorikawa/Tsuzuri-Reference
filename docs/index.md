@@ -18,7 +18,7 @@
 | コンパイラの導入・サブコマンドの使い方を知りたい | [CLI とサブコマンド](./compiler/cli.md)・[コンパイラオプションと環境変数](./compiler/options.md) |
 | エラーコード（`E1012` 等）や警告の意味を調べたい | [診断メッセージとエラーコード](./compiler/diagnostics.md) |
 | スライス範囲演算子・末尾相対添字 `^k`・安定性ポリシーを知りたい | [安定性と互換性ポリシー](./compiler/stability.md)・[Slice](./stdlib/numeric/slice.md)・[Array](./stdlib/collections/array.md) |
-| 配列境界・ドメイン制約・ゼロコスト名目型（`@newtype`）を静的に保証したい | [リファインメント型（篩型）と `@newtype`](./types/refinement-types.md)・[契約と属性](./expressions/contracts-and-attributes.md) |
+| 配列境界・ドメイン制約・ゼロコストノミナル型（`@newtype`）を静的に保証したい | [リファインメント型（篩型）と `@newtype`](./types/refinement-types.md)・[契約と属性](./expressions/contracts-and-attributes.md) |
 | 所有権エラーや借用の競合・ライフタイムを解決したい | [所有権とムーブ](./ownership/ownership-and-move.md)・[借用と参照](./ownership/borrowing.md)・[ライフタイムとリージョン](./ownership/lifetimes.md) |
 | パイプライン `\|>` に合わせた標準ライブラリの引数順を確認したい | [標準ライブラリの設計規約と引数順序](./stdlib/conventions.md) |
 | C / C++ / C# / Python や WebAssembly（JS / TS）と連携したい | [ネイティブ連携と C ABI](./compiler/native-interop.md)・[WebAssembly 出力](./compiler/webassembly.md) |
@@ -67,7 +67,7 @@
 - [レコード型](./types/records.md) — 名前付きフィールド構造体、レコード更新構文、アライメント最適化、フィールド単位の可変更新
 - [判別共用体（union）](./types/unions.md) — 代数的データ型、ケースコンストラクタ、再帰型、タグ・ニッチ最適化によるメモリ表現
 - [匿名共用体](./types/anonymous-unions.md) — 事前宣言不要の `(A | B)` 型、自動注入と拡大、型テストパターン `:? T as x` と JSON 変換
-- [リファインメント型（篩型）と `@newtype`](./types/refinement-types.md) — ゼロコスト透過リファインメント型 `{ v: T | P }`、名目的 `@newtype`、静的コントラクト `@refines`・`@returns`、整数区間ニッチ最適化
+- [リファインメント型（篩型）と `@newtype`](./types/refinement-types.md) — ゼロコスト透過リファインメント型 `{ v: T | P }`、ノミナル `@newtype`、静的コントラクト `@refines`・`@returns`、整数区間ニッチ最適化
 - [ジェネリックと高階型](./types/generics.md) — 型パラメーター `'a`、定数長配列パラメーター `const N: i64`、ランク 1 高階型（HKT）、静的単相化
 - [型クラス・制約・動的ディスパッチ](./types/type-classes.md) — `.tt` によるクラス宣言、`instance` とオーファン規則、`deriving`、モジュール関数制約 `#fn`、`dyn` 型
 
