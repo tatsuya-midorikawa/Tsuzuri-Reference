@@ -54,7 +54,7 @@
 | `--warn untrusted-extern` | オフ | ルートパッケージで宣言・使用されている `@trusted` 未付与の `extern` 関数に警告 `W1010` を報告 |
 | `--warn unwrap` | オフ | ルートパッケージ内の `Maybe.get`・`Result.get`・`Result.err` の使用箇所に警告 `W1011` を報告 |
 | `--report parallel` | オフ | `check` 専用。`Parallel` への置換提案とコールバック純粋性判定を標準出力へ報告（`--contracts prove` とは併用不可） |
-| `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | 動的契約 `@requires`・`@ensures` の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可）。静的リファインメント契約 `@refines`・`@returns` はすべてのモードでコンパイル時のみ検証され実行時コードを生成しない |
+| `--contracts off\|check\|test\|prove` | `build` は `off`、`run` / `test` / `script` は `check` | 動的コントラクト `@requires`・`@ensures` の扱い。`off` は検査省略、`check` は実行時トラップ、`test` はプロパティテスト自動生成（`test` 専用）、`prove` は SMT 証明後に `check` として継続（`check` では `prove` のみ指定可）。静的リファインメントコントラクト `@refines`・`@returns` はすべてのモードでコンパイル時のみ検証され実行時コードを生成しない |
 | `--prove-timeout SECONDS` | `10` | `prove` および `--contracts prove` における 1 検証あたりのソルバー制限時間（1〜3,600 秒） |
 | `--function NAME` | 全関数 | `prove` および `--contracts prove` で証明対象を `Module.name` に限定（複数回指定可。ジェネリック関数名を指定すると全単相化インスタンスが対象になり、未インスタンス化の宣言は依存パッケージ内でも `unsupported` / `E1034` として報告される） |
 | `-g`, `--debug-info` | オフ | `build`・`run`・`test`（単一 `--index` と `-o` 併用時）でソースレベル DWARF デバッグ情報を生成（Windows MSVC リンカー使用時は CodeView と `.pdb` / natvis も出力） |

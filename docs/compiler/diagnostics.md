@@ -152,7 +152,7 @@ flowchart TD
 | `E1030` | 型付きホール（`?` / `?name`）の検出。期待される型、スコープ内のローカル変数、型が一致する候補一覧を提示してコード生成を抑止 |
 | `E1031` | 効果表明属性（`@no_alloc`・`@no_copy`・`@no_trap`・`@terminates`）に対する推論効果の違反（未検証 `extern` やオペーク呼び出しを含む） |
 | `E1032` | 効果表明属性の配置誤り（トップレベル `def` 以外への付与、重複指定、`extern` への付与など） |
-| `E1033` | 契約属性（`@requires`・`@ensures`・`@old`・`@refines`・`@returns`）およびリファインメント述語の記述違反。配置誤り、`bool` 以外の条件式、不純な条件式や書き込み、リファインメント述語における決定可能純粋断片外の式（`refinement_predicate_unsupported`）、参照を返す関数への `@ensures`、`const def` への動的契約付与、`@old` の非 Copy 型適用や入れ子 |
+| `E1033` | コントラクト属性（`@requires`・`@ensures`・`@old`・`@refines`・`@returns`）およびリファインメント述語の記述違反。配置誤り、`bool` 以外の条件式、不純な条件式や書き込み、リファインメント述語における決定可能純粋断片外の式（`refinement_predicate_unsupported`）、参照を返す関数への `@ensures`、`const def` への動的コントラクト付与、`@old` の非 Copy 型適用や入れ子 |
 | `E1034` | `tsuzuri prove` / `--contracts prove` における契約証明の失敗（反例検出、SMT 非対応構文、タイムアウト、ソルバー未導入または実行エラー） |
 | `E1036` | パッケージの `[capabilities]` ポリシーで許可されていない権限（`fs`・`net`・`ffi` 等）の使用（`tsuzuri audit` では、ほかのターゲットのソースの `extern` の宣言と、`@cfg` がターゲットから除いた `extern` の宣言も `ffi` の使用に数える） |
 | `E1037` | `@trusted` 属性の記述違反（`extern` 以外への付与、未知または重複した効果性質名、`extern type` への効果性質指定、`extern view` への不正な性質指定） |

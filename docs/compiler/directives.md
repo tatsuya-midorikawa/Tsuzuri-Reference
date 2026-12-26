@@ -98,8 +98,8 @@ if String.len (config_dir ()) > 0 then "ok" else "empty"
 
 | 属性 | 付与対象 | 役割 |
 | --- | --- | --- |
-| `@requires` / `@ensures` | 関数本体の先頭 | 事前条件・事後条件の動的契約記述（`run`・`test` での実行時検査および `prove` での SMT 証明） |
-| `@refines` / `@returns` | 関数本体の先頭 | コンパイル時の内蔵ソルバーで証明する静的リファインメント契約（実行時コスト 0、`@no_trap` とトラップ除去に連動） |
+| `@requires` / `@ensures` | 関数本体の先頭 | 事前条件・事後条件の動的コントラクト記述（`run`・`test` での実行時検査および `prove` での SMT 証明） |
+| `@refines` / `@returns` | 関数本体の先頭 | コンパイル時の内蔵ソルバーで証明する静的リファインメントコントラクト（実行時コスト 0、`@no_trap` とトラップ除去に連動） |
 | `@newtype` | `type` | 基底型と同一のゼロコスト物理レイアウトを持つ名目的不透明型・リファインメント型を定義 |
 | `@no_alloc` / `@no_copy` / `@no_trap` / `@terminates` | トップレベル `def` | 関数の効果上限の静的表明（違反時は `E1031`、コード生成自体は変化しない） |
 | `@trusted [pure no_alloc ...]` | `extern def` / `extern type` | 人間が契約を確認した外部宣言の記録と効果解析への性質付与 |
