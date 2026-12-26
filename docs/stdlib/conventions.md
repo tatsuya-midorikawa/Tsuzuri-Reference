@@ -64,7 +64,7 @@ let shouted = "  hi " |> shout
 $"stock={HashMap.len stock} label={label} parsed={parsed} shouted={shouted}"
 ```
 
-`String.trim >> String.repeat 2` は部分適用された関数同士を合成し、「文字列を受け取って前後空白を除去し2回繰り返す関数」を作ります。
+`String.trim >> String.repeat 2` は部分適用された関数同士を合成し、「文字列を受け取って前後空白を除去し2回繰り返す関数」を作ります。パイプの段 `x |> M.f a` では右辺の引数に一時値を直接渡せますが、部分適用（`let g = String.join ", "`）や関数合成（`String.join ", " >> String.len`）は一時値より長く生存する関数値となるため、渡す一時値は先に `let` で束縛します（束縛しない場合は `E1013`）。
 
 ### F# 標準ライブラリとの比較
 
